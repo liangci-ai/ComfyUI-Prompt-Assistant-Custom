@@ -693,8 +693,8 @@ class APIConfigManager {
         const subTabContent = document.createElement('div');
         subTabContent.className = 'service-sub-content';
 
-        // 获取通用服务商
-        const genericServices = this.services.filter(s => s.type === 'openai_compatible');
+        // 获取通用服务商（OpenAI 兼容 + Anthropic 协议都归在通用服务商标签页下）
+        const genericServices = this.services.filter(s => s.type === 'openai_compatible' || s.type === 'anthropic');
 
         // 创建服务商标签
         genericServices.forEach((service, index) => {
@@ -1041,6 +1041,39 @@ class APIConfigManager {
             }
         });
 
+        // ---接口协议选择---
+        // 决定用哪种协议格式发请求：
+        //   openai_compatible → POST {base_url}/chat/completions，Authorization: Bearer
+        //   anthropic         → POST {base_url}/messages，x-api-key + anthropic-version
+        // Ollama 有独立的原生分支，不在这里提供切换。
+        let protocolSelect = null;
+        if (service.type !== 'ollama') {
+            const protocolOptions = [
+                { value: 'openai_compatible', text: 'OpenAI 兼容 (/chat/completions)' },
+                { value: 'anthropic', text: 'Anthropic / Claude (/v1/messages)' }
+            ];
+            const currentProtocol = service.type === 'anthropic' ? 'anthropic' : 'openai_compatible';
+            protocolSelect = createSelectGroup('接口协议', protocolOptions, currentProtocol);
+
+            // 预置服务商的协议固定，不允许修改
+            if (service.id === 'zhipu' || service.id === 'xFlow') {
+                protocolSelect.select.disabled = true;
+                protocolSelect.group.style.opacity = '0.6';
+                protocolSelect.group.style.pointerEvents = 'none';
+                protocolSelect.group.title = tUI('该预置服务商的接口协议不可修改');
+            } else {
+                protocolSelect.select.addEventListener('change', async (e) => {
+                    const newType = e.target.value;
+                    if (newType === service.type) return;
+                    await this._updateService(service.id, { type: newType });
+                    service.type = newType;
+                });
+            }
+        }
+
+        if (protocolSelect) {
+            card.appendChild(protocolSelect.group);
+        }
         card.appendChild(baseUrlInput.group);
         card.appendChild(apiKeyInput.group);
 

@@ -53,7 +53,7 @@ def get_models_from_service(base_url: str, api_key: str, service_type: str) -> D
     参数:
         base_url: API基础URL
         api_key: API密钥
-        service_type: 服务类型 ('openai_compatible', 'ollama', 'zhipu')
+        service_type: 服务类型 ('openai_compatible', 'anthropic', 'ollama', 'zhipu')
     
     返回:
         Dict: {
@@ -73,6 +73,16 @@ def get_models_from_service(base_url: str, api_key: str, service_type: str) -> D
         # 智谱使用预定义列表,不需要API Key验证
         if service_type == 'zhipu':
             return _get_zhipu_models()
+        
+        # Anthropic Messages 协议：认证头不同，单独走一条分支
+        if service_type == 'anthropic':
+            if not api_key:
+                return {
+                    "success": False,
+                    "error": "请填写API Key"
+                }
+            from .anthropic_protocol import fetch_models as _fetch_anthropic_models
+            return _fetch_anthropic_models(base_url, api_key)
         
         if service_type == 'openai_compatible' and not api_key:
             return {

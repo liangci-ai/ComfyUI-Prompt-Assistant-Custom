@@ -142,7 +142,8 @@ class OpenAICompatibleService(BaseAPIService):
         cancel_event: Optional[Any] = None,
         task_type: str = None,
         source: str = None,
-        filter_thinking_output: bool = True
+        filter_thinking_output: bool = True,
+        protocol: str = 'openai'
     ) -> Dict[str, Any]:
         """
         使用HTTP直连调用/chat/completions接口
@@ -150,8 +151,17 @@ class OpenAICompatibleService(BaseAPIService):
         
         参数:
             enable_advanced_params: 是否发送高级参数(temperature/top_p/max_tokens)
+            protocol: 请求协议。'openai' = OpenAI /chat/completions（默认）；
+                      'anthropic' = Anthropic Messages /v1/messages。
+                      仅影响"URL / 请求头 / 请求体 / 流式解析"这四处，
+                      重试、进度条、中断、超时等管线两种协议完全共用。
         """
         from ..server import is_streaming_progress_enabled
+        
+        # 是否走 Anthropic Messages 协议
+        is_anthropic = (protocol or 'openai').lower() == 'anthropic'
+        if is_anthropic:
+            from . import anthropic_protocol
         
         try:
             # 清理输入参数
@@ -160,6 +170,8 @@ class OpenAICompatibleService(BaseAPIService):
             
             # 构建请求URL
             url = cls.parse_api_url(base_url)
+            if is_anthropic:
+                url = anthropic_protocol.parse_api_url(base_url)
             
             # 预处理：合并System Prompts (Level 0 默认应用)
             merged_messages = cls._merge_system_prompts(messages)
@@ -192,15 +204,33 @@ class OpenAICompatibleService(BaseAPIService):
             if thinking_extra:
                 initial_payload.update(thinking_extra)
             
+            # Anthropic 协议：整体改用 Messages 请求体
+            # （不透传 thinking_extra —— 那些是 OpenAI 生态方言，Anthropic 会因未知字段 400）
+            if is_anthropic:
+                initial_payload = anthropic_protocol.build_payload(
+                    model=model,
+                    messages=merged_messages,
+                    temperature=temperature,
+                    top_p=top_p,
+                    max_tokens=max_tokens,
+                    enable_advanced_params=enable_advanced_params,
+                    is_vision_task=is_vision_task,
+                )
+            
             # 构建请求头
             headers = {"Content-Type": "application/json"}
             if api_key and api_key.strip():
                 headers["Authorization"] = f"Bearer {api_key}"
             
+            # Anthropic 协议：x-api-key + anthropic-version
+            if is_anthropic:
+                headers = anthropic_protocol.build_headers(api_key)
+            
             # 获取HTTP客户端
-            request_timeout = 180.0
+            # 公益站/慢模型（如 Grok 4.5）首包可能超过 160s，原 180/300 过紧
+            request_timeout = 480.0
             if task_type in (TASK_IMAGE_CAPTION, TASK_VIDEO_CAPTION):
-                request_timeout = 300.0
+                request_timeout = 600.0
             client = HTTPClientPool.get_client(
                 provider=provider_display_name,
                 base_url=base_url,
@@ -227,6 +257,8 @@ class OpenAICompatibleService(BaseAPIService):
             # 三级降级重试循环 (Level 0 -> Level 2)
             for retry_level in range(3):
                 current_payload = cls._filter_payload(initial_payload, retry_level)
+                if is_anthropic:
+                    current_payload = anthropic_protocol.filter_payload(initial_payload, retry_level)
                 
                 # 如果不是Level 0，打印降级重试警告（换行输出）
                 if retry_level > 0:
@@ -290,6 +322,33 @@ class OpenAICompatibleService(BaseAPIService):
                                 if not line or line == "data: [DONE]" or line == "data:[DONE]": continue
                                 if line.startswith("data: "): line = line[6:]
                                 elif line.startswith("data:"): line = line[5:]
+                                
+                                # --- Anthropic Messages 协议：命名事件流解析 ---
+                                if is_anthropic:
+                                    try:
+                                        parsed = anthropic_protocol.parse_stream_line(line)
+                                    except Exception as parse_err:
+                                        print(f"\n{WARN_PREFIX} Anthropic SSE 块解析异常: {parse_err}", flush=True)
+                                        continue
+                                    if not parsed:
+                                        continue
+                                    if parsed.get('error'):
+                                        stream_error = parsed.get('error')
+                                        break
+                                    _reasoning = parsed.get('reasoning') or ''
+                                    _content = parsed.get('content') or ''
+                                    if _reasoning:
+                                        reasoning_content += _reasoning
+                                        _progress = len(full_content) + len(reasoning_content)
+                                        pbar.set_generating(_progress)
+                                        pbar.update(_progress)
+                                    if _content:
+                                        full_content += _content
+                                        if stream_callback: stream_callback(_content)
+                                        _progress = len(full_content) + len(reasoning_content)
+                                        pbar.set_generating(_progress)
+                                        pbar.update(_progress)
+                                    continue
                                 
                                 try:
                                     chunk = json.loads(line)

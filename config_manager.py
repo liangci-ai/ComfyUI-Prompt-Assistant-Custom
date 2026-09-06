@@ -1159,7 +1159,7 @@ class ConfigManager:
         创建新的服务商
         
         参数:
-            service_type: 服务类型 ('openai_compatible' 或 'ollama')
+            service_type: 服务类型 ('openai_compatible'、'anthropic' 或 'ollama')
             name: 服务商名称（如果为空，自动生成）
             base_url: Base URL
             api_key: API Key（明文存储）
@@ -1246,6 +1246,10 @@ class ConfigManager:
             "openai_compatible": {
                 "name_prefix": "通用服务",
                 "id_prefix": "service"
+            },
+            "anthropic": {
+                "name_prefix": "Claude服务",
+                "id_prefix": "claude"
             }
         }
         
@@ -1444,6 +1448,12 @@ class ConfigManager:
             
             if 'auto_unload' in kwargs and service.get('type') == 'ollama':
                 service['auto_unload'] = kwargs['auto_unload']
+            
+            # 接口协议切换（OpenAI 兼容 <-> Anthropic Messages）
+            # 只允许在这两种通用协议之间切换，避免把 ollama 服务改坏
+            if 'type' in kwargs and kwargs['type'] in ('openai_compatible', 'anthropic'):
+                if service.get('type') in ('openai_compatible', 'anthropic'):
+                    service['type'] = kwargs['type']
             
             if 'disable_thinking' in kwargs:
                 service['disable_thinking'] = kwargs['disable_thinking']

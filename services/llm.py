@@ -415,7 +415,8 @@ class LLMService(OpenAICompatibleService):
                 cancel_event=cancel_event,
                 task_type=task_type or TASK_EXPAND,
                 source=source,
-                filter_thinking_output=effective_filter_thinking_output
+                filter_thinking_output=effective_filter_thinking_output,
+                protocol=('anthropic' if (service and service.get('type') == 'anthropic') else 'openai')
             )
 
             if result["success"]:
@@ -656,7 +657,8 @@ class LLMService(OpenAICompatibleService):
                 cancel_event=cancel_event,
                 task_type=task_type or TASK_TRANSLATE,
                 source=source,
-                filter_thinking_output=effective_filter_thinking_output
+                filter_thinking_output=effective_filter_thinking_output,
+                protocol=('anthropic' if (service and service.get('type') == 'anthropic') else 'openai')
             )
 
             if result["success"]:

@@ -395,7 +395,8 @@ class VisionService(OpenAICompatibleService):
                 cancel_event=cancel_event,
                 task_type=task_type or TASK_IMAGE_CAPTION,
                 source=source,
-                filter_thinking_output=effective_filter_thinking_output
+                filter_thinking_output=effective_filter_thinking_output,
+                protocol=('anthropic' if (service and service.get('type') == 'anthropic') else 'openai')
             )
 
             if result["success"]:
@@ -611,7 +612,8 @@ class VisionService(OpenAICompatibleService):
                 cancel_event=cancel_event,
                 task_type=task_type or TASK_VIDEO_CAPTION,
                 source=source,
-                filter_thinking_output=effective_filter_thinking_output
+                filter_thinking_output=effective_filter_thinking_output,
+                protocol=('anthropic' if (service and service.get('type') == 'anthropic') else 'openai')
             )
 
             if result["success"]:
