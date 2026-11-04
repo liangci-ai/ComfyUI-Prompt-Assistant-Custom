@@ -12,3 +12,21 @@ skills-lock.json
 js/version.js
 doc/
 AGENTS.md
+
+# ---- 本地改版额外忽略（不要把这些本地备份/临时文件推到公开仓库）----
+_locales_backup/
+_pa_backup*/
+*.bak
+*.bak-*
+*.orig
+*.rej
+.venv/
+venv/
+.env
+.env.*
+*.log
+
+# 个人配置/密钥绝不入库（插件运行时配置实际存放在 ComfyUI/user 下，这里再加一道保险）
+config/config.json
+config/*_custom.json
+user/

@@ -1,25 +1,29 @@
 [project]
 name = "prompt-assistant"
-version = "2.0.6"
-description = "Prompt Assistant is a versatile, all-in-one prompt utility that offers one-click access to any online or local LLM. It features seamless prompt translation, refinement, expansion, and image/video-to-prompt reverse engineering, plus prompt collections for instant invocation.提示词小助手可以一键调用任意在线以及本地大模型。实现提示词翻译、润色扩写、图片视频反推等功能。同时支持提示词收藏一键调用等功能。是一个全能型提示词插件。"
+version = "2.1.0"
+description = "【社区改版 / Community fork】ComfyUI Prompt Assistant 提示词小助手：在 yawiii/ComfyUI-Prompt-Assistant 2.0.6 基础上增加图片压缩开关、max_tokens 全局控制、设置界面修复与全量多语言悬停说明。A versatile all-in-one prompt utility offering one-click access to any online or local LLM: prompt translation, refinement, expansion, image/video-to-prompt reverse engineering, plus prompt collections for instant invocation."
 readme = "README.md"
 license = {text = "GNU General Public License v3"}
 classifiers = [
-    "Operating System :: OS Independent"  
+    "Operating System :: OS Independent"
 ]
 dependencies = [
     "comfyui-frontend-package>=1.39.16"
 ]
 
 [project.urls]
-Repository = "https://github.com/yawiii/ComfyUI-Prompt-Assistant"
-
+Repository = "https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom"
+Issues = "https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues"
+Upstream = "https://github.com/yawiii/ComfyUI-Prompt-Assistant"
 
 [tool.setuptools.dynamic]
 dependencies = {file = ["requirements.txt"]}
 
 [tool.comfy]
-
-PublisherId = "yawiii"
-DisplayName = "Prompt Assistant" 
-Icon = "https://raw.githubusercontent.com/yawiii/assets/refs/heads/main/prompt_assistant/icon.png" 
+# ComfyUI Registry 相关元数据（只有主动发布到 Registry 时才生效）。
+# PublisherId 需与 Registry 上注册的 publisher 一致；未注册不影响本地安装使用。
+PublisherId = "liangci-ai"
+DisplayName = "Prompt Assistant (Community Fork)"
+# Icon：上游图标托管在原作者仓库，本改版不引用原作者资产，故留空。
+# 如需在 Registry 界面显示图标，取消注释并填入自己的图片直链：
+# Icon = "https://raw.githubusercontent.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/main/icon.png"
