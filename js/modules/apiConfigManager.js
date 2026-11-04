@@ -1154,7 +1154,7 @@ class APIConfigManager {
         // 添加 tooltip
         createTooltip({
             target: advancedParamsIcon,
-            content: '启用后将发送 temperature、top_p、max_tokens 参数以精细控制模型行为,限制最大tonken数来提升速度。如果关闭则可以提升兼容性。',
+            content: '启用后会额外发送 temperature、top_p、max_tokens 参数来精细控制模型行为，并限制最大 token 数，输出更快、更稳定；关闭则最大程度兼容那些不认识这些参数的服务商。',
             position: 'top'
         });
 
@@ -1271,7 +1271,7 @@ class APIConfigManager {
             // 添加 tooltip
             createTooltip({
                 target: autoUnloadIcon,
-                content: '请求完成后自动卸载模型以释放显存。⚠️该选项对针对前端小助手生效，节点有独立的选项。',
+                content: '请求完成后自动卸载模型以释放显存。⚠️ 该选项只对前端小助手生效，各节点上有各自独立的同名选项。',
                 position: 'top'
             });
 
@@ -1559,15 +1559,48 @@ class APIConfigManager {
                 topPInput.group.style.width = '135px';
                 formContainer.appendChild(topPInput.group);
 
-                // 最大Token数
-                const maxTokensInput = createInputGroup('最大Token数', '1 - 8192', 'number');
+                // 最大Token数（不再封顶 8192，可填任意值；真正能输出多少由服务商与模型决定）
+                const maxTokensInput = createInputGroup('最大Token数', '≥1，不设上限', 'number');
                 maxTokensInput.input.min = '1';
-                maxTokensInput.input.max = '8192';
+                maxTokensInput.input.removeAttribute('max');
                 maxTokensInput.input.step = '1';
                 maxTokensInput.input.value = selectedModel.max_tokens ?? 4096;
                 maxTokensInput.input.dataset.fieldName = 'max_tokens';
                 maxTokensInput.group.style.width = '135px';
                 formContainer.appendChild(maxTokensInput.group);
+
+                // 常用档位：各家模型的上限基本都是 2 的整数次幂，点一下就能填进去；
+                // 仍然可以手打任意整数（不强制按 256/1024 对齐）
+                const tokenPresets = [1024, 2048, 4096, 8192, 16384, 32768];
+                const presetRow = document.createElement('div');
+                presetRow.className = 'pa-token-presets';
+
+                const syncPresetActive = () => {
+                    const current = parseInt(maxTokensInput.input.value);
+                    presetRow.querySelectorAll('.pa-token-preset').forEach((btn) => {
+                        const value = parseInt(btn.dataset.tokenValue);
+                        btn.classList.toggle('active', !isNaN(current) && current === value);
+                    });
+                };
+
+                tokenPresets.forEach((value) => {
+                    const btn = document.createElement('button');
+                    btn.type = 'button';
+                    btn.className = 'pa-token-preset';
+                    btn.dataset.tokenValue = String(value);
+                    btn.textContent = String(value);
+                    btn.title = `把最大Token数设为 ${value}`;
+                    btn.addEventListener('click', () => {
+                        maxTokensInput.input.value = String(value);
+                        maxTokensInput.input.dispatchEvent(new Event('input', { bubbles: true }));
+                        syncPresetActive();
+                    });
+                    presetRow.appendChild(btn);
+                });
+
+                maxTokensInput.input.addEventListener('input', syncPresetActive);
+                formContainer.appendChild(presetRow);
+                syncPresetActive();
             },
             onConfirm: async (formContainer) => {
                 try {
@@ -1597,11 +1630,11 @@ class APIConfigManager {
                         throw new Error('核采样值无效');
                     }
 
-                    if (isNaN(max_tokens) || max_tokens < 1 || max_tokens > 8192) {
+                    if (isNaN(max_tokens) || max_tokens < 1) {
                         app.extensionManager.toast.add({
                             severity: "warn",
                             summary: "最大Token数无效",
-                            detail: "最大Token数应在 1 到 8192 之间",
+                            detail: "最大Token数应填大于等于 1 的整数",
                             life: 2000
                         });
                         throw new Error('最大Token数无效');

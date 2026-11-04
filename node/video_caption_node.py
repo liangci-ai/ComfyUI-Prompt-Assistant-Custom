@@ -81,46 +81,60 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
                 # IMAGE batch 输入（兼容大多数图像序列节点）
                 io.Image.Input(
                     "video_frames",
-                    tooltip="The video frames to analyze (IMAGE batch)",
+                    tooltip=(
+                        "视频帧序列（IMAGE batch，[帧数,H,W,C]），适合接图像序列类节点。"
+                        "抽帧后先在本地按帧数压一次（≤4 帧最长边 1024/质量 85，≤8 帧 896/80，更多帧 768/75），"
+                        "发给 AI 前还会按图片数量再压一次（如 4-6 帧 768/质量 70），"
+                        "所以实际发送尺寸会比本地这一步更小；本节点暂未提供压缩开关"
+                    ),
                     optional=True
                 ),
                 # VIDEO 类型输入（兼容 VHS 等专用视频节点）
                 io.Video.Input(
                     "video",
-                    tooltip="Compatible with VIDEO type nodes (like VHS)",
+                    tooltip=(
+                        "VIDEO 类型输入端口，兼容 VHS 等视频节点；"
+                        "与上面的视频帧端口同时连接时优先使用视频帧"
+                    ),
                     optional=True
                 ),
                 io.Combo.Input(
                     "rule",
                     options=prompt_template_options,
                     default=default_template_name,
-                    tooltip="Preset rule for video captioning",
+                    tooltip=(
+                        "视频反推规则模板：在「提示词小助手设置 → 提示词优化和反推规则修改」里编辑，"
+                        "模板里的系统提示词就是本次发给视觉模型的指令"
+                    ),
                 ),
                 io.Boolean.Input(
                     "custom_rule",
                     default=False,
                     label_on="Enable",
                     label_off="Disable",
-                    tooltip="Enable custom rule input"
+                    tooltip="打开后改用下面的「自定义规则内容」，忽略上面选择的规则模板"
                 ),
                 io.String.Input(
                     "custom_rule_content",
                     multiline=True,
                     default="",
-                    tooltip="Custom rule content, only used when Custom Rule is enabled"
+                    tooltip="临时的自定义反推规则，只在「自定义规则」打开时生效"
                 ),
                 io.String.Input(
                     "user_prompt",
                     multiline=True,
                     default="",
-                    tooltip="Enter additional prompts here, sent with the rule"
+                    tooltip="附加给模型的用户消息，会拼在规则模板的系统提示词之后；留空则只使用规则模板"
                 ),
                 # 抽帧模式：自动均匀 / 手动索引
                 io.Combo.Input(
                     "sampling_mode",
                     options=["Auto (Uniform)", "Manual (Indices)"],
                     default="Auto (Uniform)",
-                    tooltip="Auto: uniformly sample frames. Manual: specify indices via manual_indices",
+                    tooltip=(
+                        "抽帧方式。自动：在整段视频上均匀取帧；"
+                        "手动：按下面「手动帧索引」指定的位置取帧"
+                    ),
                 ),
                 io.Int.Input(
                     "frame_count",
@@ -128,25 +142,31 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
                     min=1,
                     max=32,
                     step=1,
-                    tooltip="Number of frames to sample (only for Auto mode)"
+                    tooltip="自动模式下要抽取的帧数（1~32）；帧越多越容易触达服务商的图片数量上限"
                 ),
                 io.String.Input(
                     "manual_indices",
                     default="",
-                    tooltip="Specific frame indices for Manual mode, e.g. 0,10,20 or 0-10"
+                    tooltip=(
+                        "手动模式下的帧序号，支持 0,10,20 这种逗号列表，也支持 0-10 这种范围写法；"
+                        "自动模式下本项被忽略"
+                    )
                 ),
                 io.Combo.Input(
                     "vlm_service",
                     options=service_options,
                     default=default_service,
-                    tooltip="Select VLM Service"
+                    tooltip=(
+                        "本次视频反推使用的视觉模型服务。"
+                        "服务商与模型在设置里的「API 管理器」配置，也可以在反推按钮上右键切换"
+                    )
                 ),
                 io.Boolean.Input(
                     "ollama_auto_unload",
                     default=True,
                     label_on="Enable",
                     label_off="Disable",
-                    tooltip="Auto unload Ollama model after generation"
+                    tooltip="只对 Ollama 服务有效：生成结束后自动卸载模型，释放显存"
                 ),
                 io.Int.Input(
                     "seed",
@@ -154,12 +174,21 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
                     min=0,
                     max=0xffffffffffffffff,
                     control_after_generate=True,
-                    tooltip="Controls randomness. Set to non-fixed mode to force re-execution"
+                    tooltip=(
+                        "反推本身是确定性的，这个值只用于判断是否重跑："
+                        "改成非固定值（randomize 等）会强制重新执行"
+                    )
                 ),
             ],
             outputs=[
-                io.String.Output("caption_text"),
-                io.Image.Output("preview_frames"),
+                io.String.Output(
+                    "caption_text",
+                    tooltip="视频反推得到的描述文本；开启合并模式时是所有帧结果合并后的一段文本"
+                ),
+                io.Image.Output(
+                    "preview_frames",
+                    tooltip="实际送去反推的那几帧图像，方便核对抽帧位置是否正确"
+                ),
             ],
             hidden=[io.Hidden.unique_id],
         )

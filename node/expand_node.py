@@ -1,4 +1,4 @@
-"""
+﻿"""
 提示词增强节点 - V3 版本
 
 V3 迁移说明：
@@ -83,7 +83,10 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                     "rule",
                     options=prompt_template_options,
                     default=default_template_name,
-                    tooltip="Choose a preset rule for prompt enhancement",
+                    tooltip=(
+                        "扩写规则模板：在「提示词小助手设置 → 提示词优化和反推规则修改」里编辑。"
+                        "模板里的系统提示词就是本次发给大模型的扩写指令"
+                    ),
                 ),
                 # 临时规则开关
                 io.Boolean.Input(
@@ -91,7 +94,7 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                     default=False,
                     label_on="Enable",
                     label_off="Disable",
-                    tooltip="Enable to use custom rule content below instead of preset",
+                    tooltip="打开后改用下面的「自定义规则内容」，忽略上面选择的规则模板",
                 ),
                 # 临时规则内容输入框
                 io.String.Input(
@@ -99,7 +102,10 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                     multiline=True,
                     default="",
                     placeholder="Enter custom rule here, only effective when 'Custom Rule' is enabled",
-                    tooltip="Enter your custom rule content here",
+                    tooltip=(
+                        "临时的自定义扩写规则，只在「自定义规则」打开时生效；"
+                        "开关关闭时写在这里不会起作用"
+                    ),
                 ),
                 # 用户提示词
                 io.String.Input(
@@ -107,14 +113,20 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                     multiline=True,
                     default="",
                     placeholder="Enter the prompt to enhance; if source_text is also connected, both will be merged",
-                    tooltip="The original prompt to enhance",
+                    tooltip=(
+                        "要扩写的原始提示词。若下面的「source_text」输入端口也接了文本，"
+                        "两段会合并后再一起扩写"
+                    ),
                 ),
                 # 扩写服务
                 io.Combo.Input(
                     "llm_service",
                     options=service_options,
                     default=default_service,
-                    tooltip="Select LLM service and model",
+                    tooltip=(
+                        "本次扩写使用的大语言模型服务。"
+                        "服务商与模型在设置里的「API 管理器」配置，也可以在优化按钮上右键切换"
+                    ),
                 ),
                 # Ollama 自动释放显存
                 io.Boolean.Input(
@@ -122,7 +134,7 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                     default=True,
                     label_on="Enable",
                     label_off="Disable",
-                    tooltip="Auto unload Ollama model after generation",
+                    tooltip="只对 Ollama 服务有效：生成结束后自动卸载模型，释放显存",
                 ),
                 io.Int.Input(
                     "seed",
@@ -130,6 +142,10 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                     min=0,
                     max=0xffffffffffffffff,
                     control_after_generate=True,
+                    tooltip=(
+                        "扩写本身不是随机的，这个值只用于判断是否重跑："
+                        "改成非固定值（randomize 等）会强制重新执行，用同一种子+提示词时结果仍由模型决定"
+                    ),
                 ),
                 # 原文输入端口（可选），默认为连接端口
                 io.String.Input(
@@ -139,11 +155,17 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                     default="",
                     force_input=True,
                     placeholder="Input text to enhance...",
-                    tooltip="Optional input text",
+                    tooltip=(
+                        "可选的文本输入端口：接上后与「user_prompt」合并一起扩写；"
+                        "常用来接上游节点输出的提示词"
+                    ),
                 ),
             ],
             outputs=[
-                io.String.Output("enhanced_text"),
+                io.String.Output(
+                    "enhanced_text",
+                    tooltip="优化后的提示词（纯文本），可直接接到生成节点的正面提示词输入"
+                ),
             ],
             hidden=[io.Hidden.unique_id],
         )

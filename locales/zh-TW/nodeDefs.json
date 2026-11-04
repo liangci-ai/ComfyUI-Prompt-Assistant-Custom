@@ -1,234 +1,303 @@
 {
-    "PromptExpand": {
-        "display_name": "✨提示詞增強",
-        "description": "使用LLM增強或擴寫您的提示詞",
-        "inputs": {
-            "rule": {
-                "name": "規則預設",
-                "tooltip": "選擇提示詞增強的預設規則"
-            },
-            "custom_rule": {
-                "name": "自定義規則",
-                "tooltip": "啟用下方自定義規則輸入"
-            },
-            "custom_rule_content": {
-                "name": "自定義規則內容",
-                "tooltip": "在此輸入您的自定義規則內容"
-            },
-            "user_prompt": {
-                "name": "用戶提示詞",
-                "tooltip": "想要增強的原始提示詞"
-            },
-            "llm_service": {
-                "name": "LLM服務",
-                "tooltip": "選擇LLM服務和模型"
-            },
-            "ollama_auto_unload": {
-                "name": "自動釋放顯存",
-                "tooltip": "生成完成後自動釋放Ollama模型顯存"
-            },
-            "source_text": {
-                "name": "原文輸入",
-                "tooltip": "可選的輸入文本"
-            },
-            "seed": {
-                "name": "隨機種子",
-                "tooltip": "控制生成的隨機性。選擇非固定模式可強制節點重新執行"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "提示詞輸出",
-                "tooltip": "增強後的提示詞結果"
-            }
-        }
+  "PromptExpand": {
+    "display_name": "✨提示詞增強",
+    "description": "使用LLM增強或擴寫您的提示詞",
+    "inputs": {
+      "rule": {
+        "name": "規則預設",
+        "tooltip": "選擇提示詞優化的預設規則；選「自訂」時才讀取下方自訂規則內容"
+      },
+      "custom_rule": {
+        "name": "自定義規則",
+        "tooltip": "開啟後使用下方填寫的規則內容，覆蓋上面的預設"
+      },
+      "custom_rule_content": {
+        "name": "自定義規則內容",
+        "tooltip": "自訂規則的具體內容，會替換預設規則"
+      },
+      "user_prompt": {
+        "name": "用戶提示詞",
+        "tooltip": "想要增強的原始提示詞"
+      },
+      "llm_service": {
+        "name": "LLM服務",
+        "tooltip": "選擇這次用哪個 API 服務與模型；下拉框裡可右鍵切換服務"
+      },
+      "ollama_auto_unload": {
+        "name": "自動釋放顯存",
+        "tooltip": "本輪請求完成後讓 Ollama 卸載模型釋放顯存（只管本節點；設定裡的同名項只管前端小助手）"
+      },
+      "source_text": {
+        "name": "原文輸入",
+        "tooltip": "可選的原始文本，會當作上下文一起送給模型"
+      },
+      "seed": {
+        "name": "隨機種子",
+        "tooltip": "節點輸出是確定的，固定種子每次結果相同；改成隨機或增加數值才會強制節點重跑（ComfyUI 靠它判斷能否重用快取）"
+      }
     },
-    "ImageCaptionNode": {
-        "display_name": "✨圖像反推提示詞",
-        "description": "使用VLM生成圖像描述",
-        "inputs": {
-            "image": {
-                "name": "圖像",
-                "tooltip": "輸入圖像"
-            },
-            "rule": {
-                "name": "規則預設",
-                "tooltip": "選擇圖像反推的預設規則"
-            },
-            "custom_rule": {
-                "name": "自定義規則",
-                "tooltip": "啟用下方自定義規則輸入"
-            },
-            "custom_rule_content": {
-                "name": "自定義規則內容",
-                "tooltip": "在此輸入您的自定義規則內容"
-            },
-            "user_prompt": {
-                "name": "使用者提示詞",
-                "tooltip": "在此輸入補充提示詞，將與規則一起發送"
-            },
-            "vlm_service": {
-                "name": "視覺服務",
-                "tooltip": "選擇視覺服務和模型"
-            },
-            "ollama_auto_unload": {
-                "name": "自動釋放顯存",
-                "tooltip": "生成完成後自動釋放Ollama模型顯存"
-            },
-            "seed": {
-                "name": "隨機種子",
-                "tooltip": "控制生成的隨機性。選擇非固定模式可強制節點重新執行"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "提示詞輸出",
-                "tooltip": "生成的圖像描述（批量時合併輸出）"
-            },
-            "1": {
-                "name": "提示詞列表",
-                "tooltip": "批量處理時每張圖像的獨立描述列表"
-            }
-        }
-    },
-    "PromptTranslate": {
-        "display_name": "✨提示詞翻譯",
-        "description": "多語言提示詞翻譯",
-        "inputs": {
-            "source_text": {
-                "name": "原文",
-                "tooltip": "需要翻譯的文本"
-            },
-            "target_language": {
-                "name": "目標語言",
-                "tooltip": "翻譯的目標語言",
-                "options": {
-                    "English": "英文",
-                    "Chinese": "中文"
-                }
-            },
-            "translate_service": {
-                "name": "翻譯服務",
-                "tooltip": "選擇翻譯服務和模型"
-            },
-            "ollama_auto_unload": {
-                "name": "自動釋放顯存",
-                "tooltip": "生成完成後自動釋放Ollama模型顯存"
-            },
-            "seed": {
-                "name": "隨機種子",
-                "tooltip": "控制生成的隨機性。選擇非固定模式可強制節點重新執行"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "提示詞輸出",
-                "tooltip": "翻譯後的文本"
-            }
-        }
-    },
-    "VideoCaptionNode": {
-        "display_name": "✨視頻反推提示詞",
-        "description": "使用VLM生成視頻描述",
-        "inputs": {
-            "rule": {
-                "name": "規則預設",
-                "tooltip": "選擇視頻反推的預設規則"
-            },
-            "custom_rule": {
-                "name": "自定義規則",
-                "tooltip": "啟用下方自定義規則輸入"
-            },
-            "custom_rule_content": {
-                "name": "自定義規則內容",
-                "tooltip": "在此輸入您的自定義規則內容"
-            },
-            "user_prompt": {
-                "name": "使用者提示詞",
-                "tooltip": "在此輸入補充提示詞，將與規則一起發送"
-            },
-            "vlm_service": {
-                "name": "視覺服務",
-                "tooltip": "選擇視覺服務和模型"
-            },
-            "sampling_mode": {
-                "name": "抽幀策略",
-                "tooltip": "選擇Auto (Uniform)將按照影片長度，均勻抽幀。Manual (Indices)模式，可透過「🎬選取反推幀」按鈕手動選擇幀",
-                "options": {
-                    "Auto (Uniform)": "自動(均勻)",
-                    "Manual (Indices)": "手動(幀索引)"
-                }
-            },
-            "frame_count": {
-                "name": "抽幀數量",
-                "tooltip": "需要採樣的幀數 (自動模式)"
-            },
-            "manual_indices": {
-                "name": "手動幀索引",
-                "tooltip": "指定幀索引，支持逗號分隔或範圍 (手動模式)"
-            },
-            "ollama_auto_unload": {
-                "name": "自動釋放顯存",
-                "tooltip": "生成完成後自動釋放Ollama模型顯存"
-            },
-            "video": {
-                "name": "影片",
-                "tooltip": "輸入視頻"
-            },
-            "seed": {
-                "name": "隨機種子",
-                "tooltip": "控制生成的隨機性。選擇非固定模式可強制節點重新執行"
-            },
-            "video_frames": {
-                "name": "圖片",
-                "tooltip": "輸入圖片序列（IMAGE batch）"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "提示詞輸出",
-                "tooltip": "生成的視頻描述"
-            },
-            "1": {
-                "name": "預覽幀",
-                "tooltip": "採樣的預覽幀"
-            }
-        }
-    },
-    "KontextPresetNode": {
-        "display_name": "✨Kontext預設",
-        "description": "使用Kontext預設生成創意指令",
-        "inputs": {
-            "image": {
-                "name": "圖像",
-                "tooltip": "輸入圖像"
-            },
-            "kontext_preset": {
-                "name": "預設集",
-                "tooltip": "選擇Kontext預設"
-            },
-            "user_prompt": {
-                "name": "使用者提示詞",
-                "tooltip": "在此輸入補充提示詞,將與預設一起發送"
-            },
-            "vlm_service": {
-                "name": "視覺服務",
-                "tooltip": "選擇視覺服務和模型"
-            },
-            "ollama_auto_unload": {
-                "name": "自動釋放顯存",
-                "tooltip": "生成完成後自動釋放Ollama模型顯存"
-            },
-            "seed": {
-                "name": "隨機種子",
-                "tooltip": "控制生成的隨機性。選擇非固定模式可強制節點重新執行"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "提示詞輸出",
-                "tooltip": "生成的創意轉換指令"
-            }
-        }
+    "outputs": {
+      "0": {
+        "name": "提示詞輸出",
+        "tooltip": "增強後的提示詞結果"
+      }
     }
+  },
+  "ImageCaptionNode": {
+    "display_name": "✨圖像反推提示詞",
+    "description": "使用VLM生成圖像描述，支援動態多圖輸入（接圖後自動在下方新增接口）；送出前可控制圖片壓縮",
+    "inputs": {
+      "images": {
+        "name": "圖像",
+        "tooltip": "動態多圖輸入。連接後會在下方自動新增空介面，順序為 image_0、image_1…"
+      },
+      "image_0": {
+        "name": "圖像1",
+        "tooltip": "第1張圖像。連接後會在下方自動新增空介面"
+      },
+      "multi_image_mode": {
+        "name": "多圖模式",
+        "tooltip": "合併：一次API綜合分析全部圖像；分別：每張圖像獨立反推"
+      },
+      "rule": {
+        "name": "規則預設",
+        "tooltip": "選擇這次反推用的預設規則；選「自訂」時才讀取下方自訂規則內容"
+      },
+      "custom_rule": {
+        "name": "自訂規則",
+        "tooltip": "開啟後使用下方填寫的規則內容，覆蓋上面的預設"
+      },
+      "custom_rule_content": {
+        "name": "自訂規則內容",
+        "tooltip": "自訂規則的具體內容，會替換預設規則"
+      },
+      "user_prompt": {
+        "name": "使用者提示詞",
+        "tooltip": "在此輸入補充提示詞，將與規則一起發送"
+      },
+      "compress_mode": {
+        "name": "壓縮模式",
+        "tooltip": "送給 AI 前的圖片壓縮方式。自動：依圖片數量自動選尺寸/品質（1 張 1024px、品質75，張數越多越小）；關閉：原圖直送，最清晰但更慢更貴，長邊超過 4096 或總體積過大仍會強制壓縮；自訂：使用下方兩個參數",
+        "options": {
+          "自动（推荐）": "自動（推薦）",
+          "关闭（原图）": "關閉（原圖）",
+          "自定义": "自訂"
+        }
+      },
+      "compress_max_edge": {
+        "name": "壓縮最大邊長",
+        "tooltip": "僅「壓縮模式=自訂」時生效。等比縮放，讓長邊不超過此值（256-8192，步長64），短邊按比例跟隨；預設 1024"
+      },
+      "compress_quality": {
+        "name": "壓縮品質",
+        "tooltip": "僅「壓縮模式=自訂」時生效。JPEG 品質 40-100，越高越清晰、體積越大；預設 75"
+      },
+      "vlm_service": {
+        "name": "視覺服務",
+        "tooltip": "選擇這次用哪個 API 服務與模型；下拉框裡可右鍵切換服務"
+      },
+      "ollama_auto_unload": {
+        "name": "自動釋放顯存",
+        "tooltip": "本輪請求完成後讓 Ollama 卸載模型釋放顯存（只管本節點；設定裡的同名項只管前端小助手）"
+      },
+      "seed": {
+        "name": "隨機種子",
+        "tooltip": "節點輸出是確定的，固定種子每次結果相同；改成隨機或增加數值才會強制節點重跑（ComfyUI 靠它判斷能否重用快取）"
+      },
+      "image_1": {
+        "name": "圖像2",
+        "tooltip": "第2張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_2": {
+        "name": "圖像3",
+        "tooltip": "第3張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_3": {
+        "name": "圖像4",
+        "tooltip": "第4張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_4": {
+        "name": "圖像5",
+        "tooltip": "第5張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_5": {
+        "name": "圖像6",
+        "tooltip": "第6張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_6": {
+        "name": "圖像7",
+        "tooltip": "第7張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_7": {
+        "name": "圖像8",
+        "tooltip": "第8張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_8": {
+        "name": "圖像9",
+        "tooltip": "第9張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_9": {
+        "name": "圖像10",
+        "tooltip": "第10張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_10": {
+        "name": "圖像11",
+        "tooltip": "第11張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_11": {
+        "name": "圖像12",
+        "tooltip": "第12張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_12": {
+        "name": "圖像13",
+        "tooltip": "第13張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_13": {
+        "name": "圖像14",
+        "tooltip": "第14張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_14": {
+        "name": "圖像15",
+        "tooltip": "第15張圖像。連接後會在下方自動新增空介面"
+      },
+      "image_15": {
+        "name": "圖像16",
+        "tooltip": "第16張圖像。連接後會在下方自動新增空介面"
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "提示詞輸出",
+        "tooltip": "生成的圖像描述"
+      },
+      "1": {
+        "name": "提示詞列表",
+        "tooltip": "每張圖像或每次呼叫的結果列表"
+      },
+      "2": {
+        "name": "實際發送尺寸",
+        "tooltip": "本次實際送給 AI 的尺寸與體積，例如 1536x2304→683x1024（縮放 0.445x） 4KB；關閉壓縮時顯示「未壓縮」。反推結果的座標以此尺寸為準"
+      }
+    }
+  },
+  "PromptTranslate": {
+    "display_name": "✨提示詞翻譯",
+    "description": "多語言提示詞翻譯",
+    "inputs": {
+      "source_text": {
+        "name": "原文",
+        "tooltip": "需要翻譯的文本"
+      },
+      "target_language": {
+        "name": "目標語言",
+        "tooltip": "翻譯成哪種語言；若文字已是目標語言會原樣返回",
+        "options": {
+          "English": "英文",
+          "Chinese": "中文"
+        }
+      },
+      "translate_service": {
+        "name": "翻譯服務",
+        "tooltip": "選擇這次用哪個 API 服務與模型；下拉框裡可右鍵切換服務"
+      },
+      "ollama_auto_unload": {
+        "name": "自動釋放顯存",
+        "tooltip": "本輪請求完成後讓 Ollama 卸載模型釋放顯存（只管本節點；設定裡的同名項只管前端小助手）"
+      },
+      "seed": {
+        "name": "隨機種子",
+        "tooltip": "節點輸出是確定的，固定種子每次結果相同；改成隨機或增加數值才會強制節點重跑（ComfyUI 靠它判斷能否重用快取）"
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "提示詞輸出",
+        "tooltip": "翻譯後的文本"
+      }
+    }
+  },
+  "VideoCaptionNode": {
+    "display_name": "✨視頻反推提示詞",
+    "description": "使用VLM生成視頻描述",
+    "inputs": {
+      "rule": {
+        "name": "規則預設",
+        "tooltip": "選擇這次影片反推用的預設規則；選「自訂」時才讀取下方自訂規則內容"
+      },
+      "custom_rule": {
+        "name": "自定義規則",
+        "tooltip": "開啟後使用下方填寫的規則內容，覆蓋上面的預設"
+      },
+      "custom_rule_content": {
+        "name": "自定義規則內容",
+        "tooltip": "自訂規則的具體內容，會替換預設規則"
+      },
+      "user_prompt": {
+        "name": "使用者提示詞",
+        "tooltip": "在此輸入補充提示詞，將與規則一起發送"
+      },
+      "vlm_service": {
+        "name": "視覺服務",
+        "tooltip": "選擇這次用哪個 API 服務與模型；下拉框裡可右鍵切換服務"
+      },
+      "sampling_mode": {
+        "name": "抽幀策略",
+        "tooltip": "選擇Auto (Uniform)將按照影片長度，均勻抽幀。Manual (Indices)模式，可透過「🎬選取反推幀」按鈕手動選擇幀",
+        "options": {
+          "Auto (Uniform)": "自動(均勻)",
+          "Manual (Indices)": "手動(幀索引)"
+        }
+      },
+      "frame_count": {
+        "name": "抽幀數量",
+        "tooltip": "需要採樣的幀數 (自動模式)"
+      },
+      "manual_indices": {
+        "name": "手動幀索引",
+        "tooltip": "指定幀索引，支持逗號分隔或範圍 (手動模式)"
+      },
+      "ollama_auto_unload": {
+        "name": "自動釋放顯存",
+        "tooltip": "本輪請求完成後讓 Ollama 卸載模型釋放顯存（只管本節點；設定裡的同名項只管前端小助手）"
+      },
+      "video": {
+        "name": "影片",
+        "tooltip": "輸入視頻"
+      },
+      "seed": {
+        "name": "隨機種子",
+        "tooltip": "節點輸出是確定的，固定種子每次結果相同；改成隨機或增加數值才會強制節點重跑（ComfyUI 靠它判斷能否重用快取）"
+      },
+      "video_frames": {
+        "name": "圖片",
+        "tooltip": "輸入影像序列（IMAGE batch）。本地會依幀數先壓一次（≤4 幀 1024/品質85、≤8 幀 896/80、更多 768/75），服務層再依圖片張數壓一次（如 4-6 張 768/70）；本節點暫未提供壓縮開關"
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "提示詞輸出",
+        "tooltip": "生成的視頻描述"
+      },
+      "1": {
+        "name": "預覽幀",
+        "tooltip": "採樣的預覽幀"
+      }
+    }
+  },
+  "KontextPresetNode": {
+    "display_name": "✨Kontext預設",
+    "description": "只讀取預設內容，不呼叫任何模型",
+    "inputs": {
+      "kontext": {
+        "name": "Kontext預設",
+        "tooltip": "選擇一個 Kontext 預設；節點只輸出該預設中儲存的系統提示詞，不會呼叫模型"
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "系統提示詞",
+        "tooltip": "所選預設中儲存的系統提示詞原文"
+      }
+    }
+  }
 }

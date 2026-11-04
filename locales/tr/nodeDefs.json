@@ -1,234 +1,303 @@
 {
-    "PromptExpand": {
-        "display_name": "✨Genişlet",
-        "description": "LLM kullanarak istemi geliştirin ve genişletin",
-        "inputs": {
-            "rule": {
-                "name": "Kural",
-                "tooltip": "İstem genişletmek için önceden tanımlanmış kural"
-            },
-            "custom_rule": {
-                "name": "Özel Kural",
-                "tooltip": "Aşağıdaki özel kural girişini etkinleştir"
-            },
-            "custom_rule_content": {
-                "name": "Özel Kural İçeriği",
-                "tooltip": "Özel kuralınızı buraya girin"
-            },
-            "user_prompt": {
-                "name": "Kullanıcı İstemi",
-                "tooltip": "Geliştirilecek istem"
-            },
-            "llm_service": {
-                "name": "LLM Servisi",
-                "tooltip": "LLM Servisini Seçin"
-            },
-            "ollama_auto_unload": {
-                "name": "Otomatik Yüklemeyi Kaldır",
-                "tooltip": "Ollama modelini otomatik olarak kaldır"
-            },
-            "source_text": {
-                "name": "Kaynak Metin",
-                "tooltip": "İsteğe bağlı metin girişi"
-            },
-            "seed": {
-                "name": "Tohum",
-                "tooltip": "Üretimin rastgeleliğini kontrol eder. Yeniden yürütmeyi zorlamak için sabit olmayan bir mod seçin"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "İstem Çıktısı",
-                "tooltip": "Genişletme sonucu"
-            }
-        }
+  "PromptExpand": {
+    "display_name": "✨Genişlet",
+    "description": "LLM kullanarak istemi geliştirin ve genişletin",
+    "inputs": {
+      "rule": {
+        "name": "Kural",
+        "tooltip": "İstem iyileştirme için ön ayar kuralı; aşağıdaki özel kural yalnızca «Özel» modunda kullanılır"
+      },
+      "custom_rule": {
+        "name": "Özel Kural",
+        "tooltip": "Ön ayar yerine aşağıdaki özel kuralı kullanmak için açın"
+      },
+      "custom_rule_content": {
+        "name": "Özel Kural İçeriği",
+        "tooltip": "Ön ayar kuralının yerine geçen özel kural metni"
+      },
+      "user_prompt": {
+        "name": "Kullanıcı İstemi",
+        "tooltip": "Geliştirilecek istem"
+      },
+      "llm_service": {
+        "name": "LLM Servisi",
+        "tooltip": "Bu çalıştırmada kullanılacak API servisi/modeli; listede sağ tık ile servis değiştirilir"
+      },
+      "ollama_auto_unload": {
+        "name": "Otomatik Yüklemeyi Kaldır",
+        "tooltip": "İstek sonrası Ollama modelini boşaltıp VRAM'i serbest bırak (yalnızca bu düğüm; aynı adlı ayar sadece arayüzü etkiler)"
+      },
+      "source_text": {
+        "name": "Kaynak Metin",
+        "tooltip": "İsteğe bağlı kaynak metin, bağlam olarak gönderilir"
+      },
+      "seed": {
+        "name": "Tohum",
+        "tooltip": "Çıktı belirlidir: sabit tohumla sonuç hep aynı olur. Düğümün yeniden çalışması için rastgele/artır seçin (ComfyUI önbelleği buna göre kullanır)."
+      }
     },
-    "ImageCaptionNode": {
-        "display_name": "✨Görüntü Başlığı",
-        "description": "VLM kullanarak görüntü için başlık oluşturun",
-        "inputs": {
-            "image": {
-                "name": "Görüntü",
-                "tooltip": "Girdi görüntüsü"
-            },
-            "rule": {
-                "name": "Kural",
-                "tooltip": "Başlık oluşturma için önceden tanımlanmış kural"
-            },
-            "custom_rule": {
-                "name": "Özel Kural",
-                "tooltip": "Özel kural girişini etkinleştir"
-            },
-            "custom_rule_content": {
-                "name": "Özel Kural İçeriği",
-                "tooltip": "Özel kural içeriği"
-            },
-            "user_prompt": {
-                "name": "Kullanıcı İstemi",
-                "tooltip": "Kural ile gönderilecek ek istemleri buraya girin"
-            },
-            "vlm_service": {
-                "name": "VLM Servisi",
-                "tooltip": "VLM Servisini Seçin"
-            },
-            "ollama_auto_unload": {
-                "name": "Otomatik Yüklemeyi Kaldır",
-                "tooltip": "Ollama modelini otomatik olarak kaldır"
-            },
-            "seed": {
-                "name": "Tohum",
-                "tooltip": "Üretimin rastgeleliğini kontrol eder. Yeniden yürütmeyi zorlamak için sabit olmayan bir mod seçin"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "İstem Çıktısı",
-                "tooltip": "Oluşturulan başlık (toplu işlemde birleştirilir)"
-            },
-            "1": {
-                "name": "İstem Listesi",
-                "tooltip": "Toplu işlemdeki her görüntü için başlık listesi"
-            }
-        }
-    },
-    "PromptTranslate": {
-        "display_name": "✨Çeviri",
-        "description": "İstemi diller arasında çevirin",
-        "inputs": {
-            "source_text": {
-                "name": "Kaynak Metin",
-                "tooltip": "Çevrilecek metin"
-            },
-            "target_language": {
-                "name": "Hedef Dil",
-                "tooltip": "Çeviri için hedef dil",
-                "options": {
-                    "English": "İngilizce",
-                    "Chinese": "Çince"
-                }
-            },
-            "translate_service": {
-                "name": "Çeviri Servisi",
-                "tooltip": "Çeviri servisini seçin"
-            },
-            "ollama_auto_unload": {
-                "name": "Otomatik Yüklemeyi Kaldır",
-                "tooltip": "Ollama modelini otomatik olarak kaldır"
-            },
-            "seed": {
-                "name": "Tohum",
-                "tooltip": "Üretimin rastgeleliğini kontrol eder. Yeniden yürütmeyi zorlamak için sabit olmayan bir mod seçin"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "İstem Çıktısı",
-                "tooltip": "Çeviri sonucu"
-            }
-        }
-    },
-    "VideoCaptionNode": {
-        "display_name": "✨Video Başlığı",
-        "description": "VLM kullanarak video için başlık oluşturun",
-        "inputs": {
-            "rule": {
-                "name": "Kural",
-                "tooltip": "Video başlıklandırma için önceden tanımlanmış kural"
-            },
-            "custom_rule": {
-                "name": "Özel Kural",
-                "tooltip": "Özel kural girişini etkinleştir"
-            },
-            "custom_rule_content": {
-                "name": "Özel Kural İçeriği",
-                "tooltip": "Özel kural içeriği"
-            },
-            "user_prompt": {
-                "name": "Kullanıcı İstemi",
-                "tooltip": "Kural ile gönderilecek ek istemleri buraya girin"
-            },
-            "vlm_service": {
-                "name": "VLM Servisi",
-                "tooltip": "VLM Servisini Seçin"
-            },
-            "sampling_mode": {
-                "name": "Örnekleme Modu",
-                "tooltip": "Kareleri videonun uzunluğuna göre eşit örneklemek için Auto (Uniform) seçeneğini belirleyin. Manual seçeneği, kareleri manuel olarak seçmenizi sağlar",
-                "options": {
-                    "Auto (Uniform)": "Otomatik (Eşit)",
-                    "Manual (Indices)": "Manuel (İndeksler)"
-                }
-            },
-            "frame_count": {
-                "name": "Kare Sayısı",
-                "tooltip": "Örneklenecek kare sayısı (Otomatik Mod)"
-            },
-            "manual_indices": {
-                "name": "Manuel İndeksler",
-                "tooltip": "Belirli kare indeksleri (Manuel Mod)"
-            },
-            "ollama_auto_unload": {
-                "name": "Otomatik Yüklemeyi Kaldır",
-                "tooltip": "Ollama modelini otomatik olarak kaldır"
-            },
-            "video": {
-                "name": "Video",
-                "tooltip": "Girdi videosu"
-            },
-            "seed": {
-                "name": "Tohum",
-                "tooltip": "Üretimin rastgeleliğini kontrol eder. Yeniden yürütmeyi zorlamak için sabit olmayan bir mod seçin"
-            },
-            "video_frames": {
-                "name": "Görüntüler",
-                "tooltip": "Görüntü dizisi (IMAGE batch)"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "İstem Çıktısı",
-                "tooltip": "Oluşturulan video başlığı"
-            },
-            "1": {
-                "name": "Önizleme Kareleri",
-                "tooltip": "Önizleme kareleri"
-            }
-        }
-    },
-    "KontextPresetNode": {
-        "display_name": "✨Kontext Önayarı",
-        "description": "Kontext önayarlarını kullanarak yaratıcı talimatlar oluşturun",
-        "inputs": {
-            "image": {
-                "name": "Görüntü",
-                "tooltip": "Girdi görüntüsü"
-            },
-            "kontext_preset": {
-                "name": "Önayar",
-                "tooltip": "Kontext Önayarını Seçin"
-            },
-            "user_prompt": {
-                "name": "Kullanıcı İstemi",
-                "tooltip": "Önayar ile gönderilecek ek istemleri buraya girin"
-            },
-            "vlm_service": {
-                "name": "VLM Servisi",
-                "tooltip": "VLM Servisini Seçin"
-            },
-            "ollama_auto_unload": {
-                "name": "Otomatik Yüklemeyi Kaldır",
-                "tooltip": "Ollama modelini otomatik olarak kaldır"
-            },
-            "seed": {
-                "name": "Tohum",
-                "tooltip": "Üretimin rastgeleliğini kontrol eder. Yeniden yürütmeyi zorlamak için sabit olmayan bir mod seçin"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "İstem Çıktısı",
-                "tooltip": "Oluşturulan yaratıcı talimat"
-            }
-        }
+    "outputs": {
+      "0": {
+        "name": "İstem Çıktısı",
+        "tooltip": "Genişletme sonucu"
+      }
     }
+  },
+  "ImageCaptionNode": {
+    "display_name": "✨Görüntü Başlığı",
+    "description": "VLM ile görsel açıklaması üretir. Dinamik çoklu görsel girişi destekler; göndermeden önce sıkıştırma ayarlanabilir.",
+    "inputs": {
+      "images": {
+        "name": "Görseller",
+        "tooltip": "Dinamik çoklu görsel girişi. Bağlanınca aşağıda otomatik boş port açılır: image_0, image_1…"
+      },
+      "image_0": {
+        "name": "Görsel 1",
+        "tooltip": "1. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "multi_image_mode": {
+        "name": "Çoklu Görsel Modu",
+        "tooltip": "Birleşik: tek API çağrısı tüm görselleri analiz eder; Ayrı: her görsel bağımsız işlenir."
+      },
+      "rule": {
+        "name": "Kural",
+        "tooltip": "Bu açıklama için ön ayar kuralı; aşağıdaki özel kural yalnızca «Özel» modunda kullanılır"
+      },
+      "custom_rule": {
+        "name": "Özel Kural",
+        "tooltip": "Ön ayar yerine aşağıdaki özel kuralı kullanmak için açın"
+      },
+      "custom_rule_content": {
+        "name": "Özel Kural İçeriği",
+        "tooltip": "Ön ayar kuralının yerine geçen özel kural metni"
+      },
+      "user_prompt": {
+        "name": "Kullanıcı İstemi",
+        "tooltip": "Kural ile gönderilecek ek istemleri buraya girin"
+      },
+      "compress_mode": {
+        "name": "Sıkıştırma Modu",
+        "tooltip": "Görseller AI'ya gönderilmeden nasıl sıkıştırılsın. Otomatik: boyut/kalite görsel sayısına göre (1 -> 1024px, kalite 75; sayı arttıkça küçülür). Kapalı: orijinali gönder (en net ama daha yavaş/pahalı; uzun kenar 4096'yı aşar veya boyut çok büyükse yine zorla sıkıştırılır). Özel: aşağıdaki iki ayar.",
+        "options": {
+          "自动（推荐）": "Otomatik (önerilen)",
+          "关闭（原图）": "Kapalı (orijinal)",
+          "自定义": "Özel"
+        }
+      },
+      "compress_max_edge": {
+        "name": "Maks. Kenar",
+        "tooltip": "Yalnızca «Sıkıştırma Modu = Özel». Uzun kenar bu değeri geçmesin diye oranlı küçültür (256-8192, adım 64). Varsayılan 1024."
+      },
+      "compress_quality": {
+        "name": "Kalite",
+        "tooltip": "Yalnızca «Sıkıştırma Modu = Özel». JPEG kalitesi 40-100; yüksek = daha net ve büyük. Varsayılan 75."
+      },
+      "vlm_service": {
+        "name": "VLM Servisi",
+        "tooltip": "Bu çalıştırmada kullanılacak API servisi/modeli; listede sağ tık ile servis değiştirilir"
+      },
+      "ollama_auto_unload": {
+        "name": "Otomatik Yüklemeyi Kaldır",
+        "tooltip": "İstek sonrası Ollama modelini boşaltıp VRAM'i serbest bırak (yalnızca bu düğüm; aynı adlı ayar sadece arayüzü etkiler)"
+      },
+      "seed": {
+        "name": "Tohum",
+        "tooltip": "Çıktı belirlidir: sabit tohumla sonuç hep aynı olur. Düğümün yeniden çalışması için rastgele/artır seçin (ComfyUI önbelleği buna göre kullanır)."
+      },
+      "image_1": {
+        "name": "Görsel 2",
+        "tooltip": "2. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_2": {
+        "name": "Görsel 3",
+        "tooltip": "3. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_3": {
+        "name": "Görsel 4",
+        "tooltip": "4. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_4": {
+        "name": "Görsel 5",
+        "tooltip": "5. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_5": {
+        "name": "Görsel 6",
+        "tooltip": "6. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_6": {
+        "name": "Görsel 7",
+        "tooltip": "7. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_7": {
+        "name": "Görsel 8",
+        "tooltip": "8. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_8": {
+        "name": "Görsel 9",
+        "tooltip": "9. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_9": {
+        "name": "Görsel 10",
+        "tooltip": "10. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_10": {
+        "name": "Görsel 11",
+        "tooltip": "11. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_11": {
+        "name": "Görsel 12",
+        "tooltip": "12. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_12": {
+        "name": "Görsel 13",
+        "tooltip": "13. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_13": {
+        "name": "Görsel 14",
+        "tooltip": "14. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_14": {
+        "name": "Görsel 15",
+        "tooltip": "15. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "image_15": {
+        "name": "Görsel 16",
+        "tooltip": "16. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "İstem Çıktısı",
+        "tooltip": "Oluşturulan başlık (toplu işlemde birleştirilir)"
+      },
+      "1": {
+        "name": "İstem Listesi",
+        "tooltip": "Toplu işlemdeki her görüntü için başlık listesi"
+      },
+      "2": {
+        "name": "Gönderilen Boyut",
+        "tooltip": "Bu çalıştırmada AI'ya gerçekten gönderilen boyut/ağırlık, ör. 1536x2304 -> 683x1024 (ölçek 0.445x) 4KB; sıkıştırma kapalıysa «sıkıştırılmadı». Açıklamadaki koordinatlar bu boyuta göredir."
+      }
+    }
+  },
+  "PromptTranslate": {
+    "display_name": "✨Çeviri",
+    "description": "İstemi diller arasında çevirin",
+    "inputs": {
+      "source_text": {
+        "name": "Kaynak Metin",
+        "tooltip": "Çevrilecek metin"
+      },
+      "target_language": {
+        "name": "Hedef Dil",
+        "tooltip": "Hedef dil; metin zaten o dildeyse olduğu gibi döner",
+        "options": {
+          "English": "İngilizce",
+          "Chinese": "Çince"
+        }
+      },
+      "translate_service": {
+        "name": "Çeviri Servisi",
+        "tooltip": "Bu çalıştırmada kullanılacak API servisi/modeli; listede sağ tık ile servis değiştirilir"
+      },
+      "ollama_auto_unload": {
+        "name": "Otomatik Yüklemeyi Kaldır",
+        "tooltip": "İstek sonrası Ollama modelini boşaltıp VRAM'i serbest bırak (yalnızca bu düğüm; aynı adlı ayar sadece arayüzü etkiler)"
+      },
+      "seed": {
+        "name": "Tohum",
+        "tooltip": "Çıktı belirlidir: sabit tohumla sonuç hep aynı olur. Düğümün yeniden çalışması için rastgele/artır seçin (ComfyUI önbelleği buna göre kullanır)."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "İstem Çıktısı",
+        "tooltip": "Çeviri sonucu"
+      }
+    }
+  },
+  "VideoCaptionNode": {
+    "display_name": "✨Video Başlığı",
+    "description": "VLM kullanarak video için başlık oluşturun",
+    "inputs": {
+      "rule": {
+        "name": "Kural",
+        "tooltip": "Bu video açıklaması için ön ayar kuralı; aşağıdaki özel kural yalnızca «Özel» modunda kullanılır"
+      },
+      "custom_rule": {
+        "name": "Özel Kural",
+        "tooltip": "Ön ayar yerine aşağıdaki özel kuralı kullanmak için açın"
+      },
+      "custom_rule_content": {
+        "name": "Özel Kural İçeriği",
+        "tooltip": "Ön ayar kuralının yerine geçen özel kural metni"
+      },
+      "user_prompt": {
+        "name": "Kullanıcı İstemi",
+        "tooltip": "Kural ile gönderilecek ek istemleri buraya girin"
+      },
+      "vlm_service": {
+        "name": "VLM Servisi",
+        "tooltip": "Bu çalıştırmada kullanılacak API servisi/modeli; listede sağ tık ile servis değiştirilir"
+      },
+      "sampling_mode": {
+        "name": "Örnekleme Modu",
+        "tooltip": "Kareleri videonun uzunluğuna göre eşit örneklemek için Auto (Uniform) seçeneğini belirleyin. Manual seçeneği, kareleri manuel olarak seçmenizi sağlar",
+        "options": {
+          "Auto (Uniform)": "Otomatik (Eşit)",
+          "Manual (Indices)": "Manuel (İndeksler)"
+        }
+      },
+      "frame_count": {
+        "name": "Kare Sayısı",
+        "tooltip": "Örneklenecek kare sayısı (Otomatik Mod)"
+      },
+      "manual_indices": {
+        "name": "Manuel İndeksler",
+        "tooltip": "Belirli kare indeksleri (Manuel Mod)"
+      },
+      "ollama_auto_unload": {
+        "name": "Otomatik Yüklemeyi Kaldır",
+        "tooltip": "İstek sonrası Ollama modelini boşaltıp VRAM'i serbest bırak (yalnızca bu düğüm; aynı adlı ayar sadece arayüzü etkiler)"
+      },
+      "video": {
+        "name": "Video",
+        "tooltip": "Girdi videosu"
+      },
+      "seed": {
+        "name": "Tohum",
+        "tooltip": "Çıktı belirlidir: sabit tohumla sonuç hep aynı olur. Düğümün yeniden çalışması için rastgele/artır seçin (ComfyUI önbelleği buna göre kullanır)."
+      },
+      "video_frames": {
+        "name": "Görüntüler",
+        "tooltip": "Karelerin IMAGE yığını. İki aşamalı sıkıştırma: yerelde kare sayısına göre (<=4 -> 1024/85, <=8 -> 896/80, fazlası -> 768/75), sonra serviste görsel sayısına göre (ör. 4-6 -> 768/70). Bu düğümde sıkıştırma anahtarı yok."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "İstem Çıktısı",
+        "tooltip": "Oluşturulan video başlığı"
+      },
+      "1": {
+        "name": "Önizleme Kareleri",
+        "tooltip": "Önizleme kareleri"
+      }
+    }
+  },
+  "KontextPresetNode": {
+    "display_name": "✨Kontext Önayarı",
+    "description": "Yalnızca ön ayarı okur, model çağırmaz",
+    "inputs": {
+      "kontext": {
+        "name": "Kontext Ön Ayarı",
+        "tooltip": "Bir Kontext ön ayarı seçin; düğüm o ön ayarda kayıtlı sistem istemini olduğu gibi verir, model çağırmaz."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "Sistem İstemi",
+        "tooltip": "Seçilen ön ayarda kayıtlı sistem istemi."
+      }
+    }
+  }
 }

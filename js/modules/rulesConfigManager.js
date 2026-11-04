@@ -1745,7 +1745,11 @@ class RulesConfigManager {
             }
 
             const script = document.createElement('script');
-            script.src = '/custom_nodes/comfyui_prompt_assistant/js/lib/Sortable.min.js';
+            // 按模块自身 URL 解析静态资源路径：
+            // 旧版写死 '/custom_nodes/comfyui_prompt_assistant/js/lib/...'，
+            // 一旦插件目录名不同（如本改版仓库改为 ComfyUI-Prompt-Assistant-Custom）
+            // 或在区分大小写的 Linux 上，就会 404 导致拖拽排序不可用。
+            script.src = ResourceManager.getLibUrl('Sortable.min.js');
             script.onload = () => resolve();
             script.onerror = () => reject(new Error('Failed to load Sortable library'));
             document.head.appendChild(script);

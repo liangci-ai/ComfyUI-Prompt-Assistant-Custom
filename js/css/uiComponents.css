@@ -15,7 +15,8 @@
 
 /* ---Z-index 层级管理--- */
 /* 层级规划：
- * - ComfyUI 系统弹窗：约 9000-9999
+ * - ComfyUI 系统弹窗：基于 1700 基准（reka-ui Dialog + useModalLiftedZIndex，叠层时 +1）；
+ *   历史版本曾更高，这里只做参考，本插件层级始终明显高于它
  * - 本插件遮罩层：10199
  * - 本插件弹窗基础层级：10200
  * - 下拉菜单：10205
@@ -32,6 +33,68 @@
     --settings-multi-listbox-z-index: 10220;
     --settings-confirm-popup-z-index: 10225;
     --settings-tooltip-z-index: 10230;
+
+    /* ---ComfyUI 新版前端缺失主题变量的兜底---
+     * 新版 ComfyUI 前端（PrimeVue 4 styled mode）不再实例化 PrimeVue 的 Dialog /
+     * ScrollPanel 组件，因此运行时不会注入 --p-dialog-* 与 --p-scrollpanel-* 变量。
+     * 插件直接引用这些变量会得到无效值，导致 background-color / border / box-shadow
+     * 计算失败 —— 表现为自绘弹窗背景透明、边框消失。
+     * 这里改用 ComfyUI 自带且跟随明暗主题切换的变量补全；若运行时重新注入了同名变量，
+     * 以注入值为准。
+     */
+    --pa-dialog-background: var(--base-background, var(--comfy-menu-bg, #222222));
+    --pa-dialog-border-color: var(--border-default, #4e4e4e);
+    --pa-dialog-color: var(--fg-color, var(--base-foreground, #e5e5e5));
+    --pa-dialog-border-radius: 8px;
+    --pa-dialog-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+
+    --p-dialog-background: var(--pa-dialog-background);
+    --p-dialog-border-color: var(--pa-dialog-border-color);
+    --p-dialog-color: var(--pa-dialog-color);
+    --p-dialog-border-radius: var(--pa-dialog-border-radius);
+    --p-dialog-shadow: var(--pa-dialog-shadow);
+    --p-dialog-header-color: var(--pa-dialog-color);
+    --p-dialog-header-padding: 1rem 1.25rem;
+    --p-scrollpanel-bar-background: rgba(128, 128, 128, 0.5);
+
+    /* ---PrimeVue 组件级 token 兜底---
+     * 插件自绘控件（下拉框、列表框、右键菜单、气泡、输入框）大量引用 PrimeVue 组件级变量，
+     * 这些变量同样只在对应 PrimeVue 组件真正被挂载时才注入。新版 ComfyUI 前端已改用自研弹窗，
+     * 一旦没有组件注入这些变量，控件就会出现背景透明、边框消失、文字变色等异常。
+     * 统一映射到 ComfyUI 自带且跟随明暗主题切换的 token；运行时若真的注入了同名变量，
+     * 后注入的样式表会覆盖这里的兜底值。
+     */
+    --p-text-color: var(--fg-color, var(--base-foreground, #e5e5e5));
+    --p-text-muted-color: var(--muted-foreground, #8a8a8a);
+    --p-content-background: var(--base-background, #222222);
+    --p-content-border-color: var(--border-default, #4e4e4e);
+    --p-panel-border-color: var(--border-default, #4e4e4e);
+    --p-divider-color: var(--border-default, #4e4e4e);
+    --p-divider-border-color: var(--border-default, #4e4e4e);
+    --p-inputtext-background: var(--secondary-background, #2b2b2b);
+    --p-inputtext-color: var(--p-text-color);
+    --p-inputtext-border-color: var(--border-default, #4e4e4e);
+    --p-inputtext-border-radius: 6px;
+    --p-inputtext-shadow: none;
+    --p-inputtext-hover-border-color: var(--p-inputtext-border-color);
+    --p-inputtext-focus-border-color: var(--primary-background, #4a9eff);
+    --p-inputtext-focus-ring-shadow: none;
+    --p-form-field-hover-border-color: var(--p-inputtext-hover-border-color);
+    --p-form-field-focus-border-color: var(--p-inputtext-focus-border-color);
+    --p-select-background: var(--p-inputtext-background);
+    --p-select-color: var(--p-text-color);
+    --p-select-border-color: var(--p-inputtext-border-color);
+    --p-select-overlay-background: var(--base-background, #222222);
+    --p-select-overlay-border-color: var(--p-inputtext-border-color);
+    --p-select-overlay-shadow: var(--pa-dialog-shadow);
+    --p-listbox-background: var(--base-background, #222222);
+    --p-button-primary-background: var(--primary-background, #4a9eff);
+    --p-button-primary-color: #ffffff;
+    --p-button-primary-border-color: transparent;
+    --p-button-primary-hover-background: var(--primary-background-hover, #3b8ee8);
+    --p-button-secondary-background: var(--secondary-background, #2b2b2b);
+    --p-button-secondary-color: var(--p-text-color);
+    --p-button-text-secondary-color: var(--p-text-muted-color);
 }
 
 /* ===================================================
@@ -50,6 +113,10 @@
     opacity: 0;
     visibility: hidden;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    /* ComfyUI 设置弹窗打开时 (reka-ui DismissableLayer) 会把 document.body 的
+     * pointer-events 置为 none，插件遮罩/弹窗直接挂在 body 下会被继承，导致整层不可点击。
+     * 这里显式声明 auto 覆盖继承值，使插件弹窗不再受宿主页面的 pointer-events 影响。 */
+    pointer-events: auto;
 }
 
 .settings-modal-overlay.overlay-show {
@@ -155,6 +222,10 @@
     border-radius: var(--p-dialog-border-radius);
     box-shadow: var(--p-dialog-shadow);
     color: var(--p-dialog-color);
+    /* 与遮罩层同理：ComfyUI 设置弹窗打开时 document.body 的 pointer-events 为 none，
+     * 插件弹窗被 append 到 body 会继承该值，表现为弹窗内一切点击（含 ✕ 关闭）无响应。
+     * 显式声明 auto 让插件弹窗始终可交互。 */
+    pointer-events: auto;
     /* 添加弹性布局 */
     display: flex;
     flex-direction: column;
@@ -162,6 +233,16 @@
     opacity: 0;
     visibility: hidden;
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* 其余浮层同样会 append 到 document.body 上（下拉面板、右键菜单、确认气泡、多选列表），
+ * 与弹窗一样会被宿主页面的 pointer-events: none 拖累，这里统一显式恢复可点击。
+ * 注意：tooltip 故意不在此列，避免遮挡下层元素的点击。 */
+.pa-dropdown-panel,
+.pa-context-menu,
+.pa-confirm-popup,
+.pa-multi-listbox {
+    pointer-events: auto;
 }
 
 /* ---二次确认对话框独立样式--- */
@@ -600,7 +681,15 @@
     pointer-events: auto;
 }
 
-/* 隐藏辅助可访问性选择器 - 限定在插件作用域内 */
+/* 隐藏辅助可访问性选择器
+ * 说明：
+ * - .pa-visually-hidden 是插件自绘控件（下拉/多选等）内部原生 select|input 的外层容器，
+ *   需要“视觉隐藏但仍可聚焦、可被读屏”。新版 ComfyUI 前端不再提供 PrimeVue 的
+ *   .p-hidden-accessible 规则，因此这里用插件自有类名做全局兜底，避免原生控件
+ *   与自绘控件同时可见（ComfyUI 设置面板里尤其明显：出现两个重叠的选择框）。
+ * - 旧的 .p-hidden-accessible 仅在插件作用域内做兼容处理。
+ */
+.pa-visually-hidden,
 .pa-settings-root .p-hidden-accessible,
 .prompt-assistant-container .p-hidden-accessible {
     position: absolute !important;
@@ -2557,7 +2646,39 @@ body.column-resizing * {
 .pa-confirm-popup-form.model-params-form {
     display: flex;
     gap: 20px;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
+}
+
+/* ---最大Token数快捷档位--- */
+.pa-token-presets {
+    display: flex;
+    gap: 6px;
+    flex: 0 0 100%;
+    width: 100%;
+    margin-top: 2px;
+    flex-wrap: wrap;
+}
+
+.pa-token-preset {
+    padding: 4px 9px;
+    font-size: 12px;
+    line-height: 1.2;
+    border-radius: 8px;
+    cursor: pointer;
+    color: var(--p-text-color);
+    background: var(--interface-menu-component-surface-selected);
+    border: 1px solid transparent;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+
+.pa-token-preset:hover {
+    border-color: var(--p-primary-500);
+}
+
+.pa-token-preset.active {
+    background: var(--p-primary-500);
+    border-color: var(--p-primary-500);
+    color: #fff;
 }
 
 .pa-confirm-popup-form.model-params-form .settings-form-group {

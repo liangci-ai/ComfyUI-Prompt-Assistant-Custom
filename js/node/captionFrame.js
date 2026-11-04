@@ -757,7 +757,12 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
                 muteBtnObj.iconSpan.classList.add("pi-volume-up");
             }
         }
+        // 图标在静音/非静音间切换，悬停说明也要跟着变
+        muteBtnObj.btn.title = videoElement.muted ? "取消静音" : "静音";
+        muteBtnObj.btn.setAttribute("aria-label", muteBtnObj.btn.title);
     });
+    muteBtnObj.btn.title = "静音";
+    muteBtnObj.btn.setAttribute("aria-label", "静音");
     playbackControls.appendChild(muteBtnObj.btn);
 
     // 3. 标记控制按钮组 (右侧)

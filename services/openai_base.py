@@ -4,6 +4,7 @@ OpenAI兼容服务基类
 """
 
 import json
+import os
 import time
 import asyncio
 import httpx
@@ -16,6 +17,90 @@ from ..utils.common import (
     TASK_IMAGE_CAPTION, TASK_VIDEO_CAPTION
 )
 from .thinking_control import build_thinking_suppression
+
+
+# ---------------------------------------------------------------------------
+# ComfyUI 设置 → 最大输出 Token
+#
+# 「最大Token数」既可以在 API 管理器里按模型单独设，也可以在 ComfyUI 设置弹窗的
+# 提示词小助手分组里设一个全局值（PromptAssistant.Settings.VisionMaxTokens）。
+# 全局值 > 0 时优先生效，= 0 时用模型自己的配置；两边都没有就落到默认值。
+# 这里不再对上限做任何硬钳制（旧版本视觉分支曾 min(max_tokens, 1500)）。
+# ---------------------------------------------------------------------------
+_COMFY_SETTINGS_CACHE: Dict[str, Any] = {"path": None, "mtime": 0.0, "data": {}}
+
+SETTING_VISION_MAX_TOKENS = "PromptAssistant.Settings.VisionMaxTokens"
+SETTING_ALWAYS_SEND_MAX_TOKENS = "PromptAssistant.Settings.AlwaysSendMaxTokens"
+
+# 两边都没有配置时的兜底值（原先视觉分支是 1500，太短，反推长描述必被截断）
+DEFAULT_MAX_TOKENS = 8192
+
+
+def _comfy_user_settings() -> Dict[str, Any]:
+    """读取 user/default/comfy.settings.json，按 mtime 缓存，读不到就当空。"""
+    try:
+        import folder_paths
+        path = os.path.join(folder_paths.get_user_directory(), "default", "comfy.settings.json")
+    except Exception:
+        return {}
+    try:
+        mtime = os.path.getmtime(path)
+    except OSError:
+        return {}
+    if _COMFY_SETTINGS_CACHE["path"] == path and _COMFY_SETTINGS_CACHE["mtime"] == mtime:
+        return _COMFY_SETTINGS_CACHE["data"]
+    data: Dict[str, Any] = {}
+    try:
+        with open(path, "r", encoding="utf-8") as handle:
+            loaded = json.load(handle)
+        if isinstance(loaded, dict):
+            data = loaded
+    except Exception:
+        data = {}
+    _COMFY_SETTINGS_CACHE.update({"path": path, "mtime": mtime, "data": data})
+    return data
+
+
+def _setting_int(key: str, default: int = 0) -> int:
+    value = _comfy_user_settings().get(key, default)
+    try:
+        number = int(float(value))
+    except (TypeError, ValueError):
+        return default
+    return number
+
+
+def _setting_bool(key: str, default: bool = False) -> bool:
+    value = _comfy_user_settings().get(key, default)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        return value.strip().lower() in ("1", "true", "yes", "on")
+    return default
+
+
+def resolve_max_tokens(model_max_tokens: Any, is_vision_task: bool) -> int:
+    """决定本次请求真正发送的 max_tokens（不再有硬上限）。"""
+    # 1) 设置弹窗里的全局值优先
+    global_limit = _setting_int(SETTING_VISION_MAX_TOKENS, 0)
+    if global_limit > 0:
+        return global_limit
+    # 2) 模型自己的配置
+    try:
+        configured = int(model_max_tokens)
+    except (TypeError, ValueError):
+        configured = 0
+    if configured > 0:
+        return configured
+    # 3) 兜底
+    return DEFAULT_MAX_TOKENS if is_vision_task else 4096
+
+
+def always_send_max_tokens() -> bool:
+    """未开启「高级参数」时是否也发送 max_tokens。"""
+    return _setting_bool(SETTING_ALWAYS_SEND_MAX_TOKENS, False)
 
 
 class OpenAICompatibleService(BaseAPIService):
@@ -185,18 +270,18 @@ class OpenAICompatibleService(BaseAPIService):
             
             # 视觉任务(图像/视频反推)对于某些模型严格要求带有 max_tokens，否则会触发 openai_error，兼容 V1
             is_vision_task = task_type in [TASK_IMAGE_CAPTION, TASK_VIDEO_CAPTION] if task_type else False
-            
-            # 仅在用户开启"启用高级参数"时才发送 temperature、top_p、max_tokens（视觉任务强制发送）
+
+            # 本次请求真正发送的 max_tokens：设置弹窗全局值 > 模型配置 > 兜底，无上限钳制
+            resolved_max_tokens = resolve_max_tokens(max_tokens, is_vision_task)
+
+            # 开启「高级参数」或视觉任务时发送采样参数；另外允许用设置项让普通请求也总是带上
+            # max_tokens（部分服务商默认值很小，不显式传就会被提前截断）。
             if enable_advanced_params or is_vision_task:
                 initial_payload["temperature"] = temperature
                 initial_payload["top_p"] = top_p
-                if is_vision_task and not enable_advanced_params:
-                    # BUG-07 修复：视觉任务强制发送 max_tokens 时，使用保守上限
-                    # 部分中转站（如 Gemini Flash via 代理）的 max_tokens 上限为 1024-1500
-                    # 采用 min(max_tokens, 1500) 作为兜底，降低兼容性问题
-                    initial_payload["max_tokens"] = min(max_tokens, 1500)
-                else:
-                    initial_payload["max_tokens"] = max_tokens
+                initial_payload["max_tokens"] = resolved_max_tokens
+            elif always_send_max_tokens():
+                initial_payload["max_tokens"] = resolved_max_tokens
 
             
 
@@ -212,7 +297,7 @@ class OpenAICompatibleService(BaseAPIService):
                     messages=merged_messages,
                     temperature=temperature,
                     top_p=top_p,
-                    max_tokens=max_tokens,
+                    max_tokens=resolved_max_tokens,
                     enable_advanced_params=enable_advanced_params,
                     is_vision_task=is_vision_task,
                 )

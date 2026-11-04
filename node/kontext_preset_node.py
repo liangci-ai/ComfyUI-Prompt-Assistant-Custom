@@ -1,4 +1,4 @@
-"""
+﻿"""
 提示词内容提取预设节点 - V3 版本
 """
 
@@ -52,11 +52,18 @@ class KontextPresetNode(BaseNode, io.ComfyNode):
                 io.Combo.Input(
                     "kontext",
                     options=kontext_options,
-                    default=kontext_options[0] if kontext_options else None
+                    default=kontext_options[0] if kontext_options else None,
+                    tooltip=(
+                        "选择一个 KonText 预设（在「提示词小助手设置 → 提示词优化和反推规则修改」里维护），"
+                        "本节点会把它里面保存的系统提示词原样输出，供其他节点当强制输入使用"
+                    ),
                 ),
             ],
             outputs=[
-                io.String.Output("system_prompt"),
+                io.String.Output(
+                    "system_prompt",
+                    tooltip="所选 KonText 预设里保存的系统提示词原文，接给其他节点的系统提示词输入"
+                ),
             ],
         )
 

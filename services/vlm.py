@@ -10,7 +10,7 @@ from typing import Optional, Dict, Any, List, Callable
 from .openai_base import OpenAICompatibleService
 from .thinking_filter import postprocess_model_output
 from ..utils.common import (
-    format_api_error, preprocess_image, check_multi_image_support, ProgressBar,
+    format_api_error, preprocess_image, prepare_images_for_api, check_multi_image_support, ProgressBar,
     log_complete, log_error,
     PREFIX, PROCESS_PREFIX, WARN_PREFIX, ERROR_PREFIX, format_elapsed_time,
     TASK_IMAGE_CAPTION, TASK_VIDEO_CAPTION
@@ -228,7 +228,11 @@ class VisionService(OpenAICompatibleService):
         custom_provider_config: Optional[Dict[str, Any]] = None,
         cancel_event: Optional[Any] = None,
         task_type: str = None,
-        source: Optional[str] = None
+        source: Optional[str] = None,
+        compress_mode: Optional[str] = None,
+        compress_max_edge: Optional[int] = None,
+        compress_quality: Optional[int] = None,
+        sizes_out: Optional[list] = None,
     ) -> Dict[str, Any]:
         """
         使用视觉模型分析单张图像
@@ -281,8 +285,20 @@ class VisionService(OpenAICompatibleService):
             thinking_disabled = _thinking_check is not None
             model_display = format_model_with_thinking(model, thinking_disabled)
 
-            # 预处理图像
-            processed_image = preprocess_image(image_data, request_id=request_id)
+            # 预处理图像（按节点传来的压缩模式；关闭时原样透传）
+            _sizes_local: list = []
+            processed_image, _compress_level = prepare_images_for_api(
+                [image_data],
+                mode=compress_mode,
+                max_edge=compress_max_edge,
+                quality=compress_quality,
+                request_id=request_id,
+                silent=False,
+                sizes_out=_sizes_local,
+            )
+            processed_image = processed_image[0]
+            if sizes_out is not None:
+                sizes_out.extend(_sizes_local)
 
             # 获取系统提示词
             system_prompt = prompt_content or "请详细描述这张图片的内容，包括主要对象、场景、颜色、氛围等。"
@@ -426,7 +442,11 @@ class VisionService(OpenAICompatibleService):
         custom_provider_config: Optional[Dict[str, Any]] = None,
         cancel_event: Optional[Any] = None,
         task_type: str = None,
-        source: Optional[str] = None
+        source: Optional[str] = None,
+        compress_mode: Optional[str] = None,
+        compress_max_edge: Optional[int] = None,
+        compress_quality: Optional[int] = None,
+        sizes_out: Optional[list] = None,
     ) -> Dict[str, Any]:
         """
         使用视觉模型分析多张图像
@@ -485,18 +505,24 @@ class VisionService(OpenAICompatibleService):
             if len(images_data) > max_images:
                 images_data = images_data[:max_images]
 
-            # 预处理所有图像（智能压缩：根据图像数量动态调整质量）
+            # 预处理所有图像（按节点传来的压缩模式；关闭时原样透传）
             img_count = len(images_data)
-            from ..utils.common import get_optimal_image_params
-            _, _, compression_level = get_optimal_image_params(img_count)
-            
+
             # 使用 ProgressBar 管理预处理进度
             pbar = ProgressBar(request_id=request_id, service_name="图像预处理", streaming=False)
-            processed_images = []
-            for idx, img in enumerate(images_data, 1):
-                processed = preprocess_image(img, request_id=request_id, silent=True, image_count=img_count)
-                processed_images.append(processed)
-            
+            _sizes_local: list = []
+            processed_images, compression_level = prepare_images_for_api(
+                images_data,
+                mode=compress_mode,
+                max_edge=compress_max_edge,
+                quality=compress_quality,
+                request_id=request_id,
+                silent=True,
+                sizes_out=_sizes_local,
+            )
+            if sizes_out is not None:
+                sizes_out.extend(_sizes_local)
+
             pbar.done(f"{PREFIX} 🟡 预处理完成: {img_count}/{img_count} | 压缩:{compression_level}")
 
             # 获取系统提示词

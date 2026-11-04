@@ -1,234 +1,303 @@
 {
-    "PromptExpand": {
-        "display_name": "✨Mejora inmediata",
-        "description": "Mejore su mensaje usando LLM",
-        "inputs": {
-            "rule": {
-                "name": "Regla",
-                "tooltip": "Regla preestablecida para una mejora rápida"
-            },
-            "custom_rule": {
-                "name": "Regla personalizada",
-                "tooltip": "Habilite la entrada de reglas personalizadas a continuación"
-            },
-            "custom_rule_content": {
-                "name": "Contenido de regla personalizada",
-                "tooltip": "Ingrese su regla personalizada aquí"
-            },
-            "user_prompt": {
-                "name": "Aviso de usuario",
-                "tooltip": "Su mensaje para ser mejorado"
-            },
-            "llm_service": {
-                "name": "Servicio de Maestría en Derecho",
-                "tooltip": "Seleccione el servicio LLM"
-            },
-            "ollama_auto_unload": {
-                "name": "Descarga automática",
-                "tooltip": "Descarga automática modelo Ollama"
-            },
-            "source_text": {
-                "name": "Texto fuente",
-                "tooltip": "Texto de entrada opcional"
-            },
-            "seed": {
-                "name": "Semilla",
-                "tooltip": "Controla la aleatoriedad de la generación. Seleccione un modo no fijo para forzar la reejecución"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Salida rápida",
-                "tooltip": "Resultado de la mejora"
-            }
-        }
+  "PromptExpand": {
+    "display_name": "✨Mejora inmediata",
+    "description": "Mejore su mensaje usando LLM",
+    "inputs": {
+      "rule": {
+        "name": "Regla",
+        "tooltip": "Regla predefinida para mejorar el prompt; la regla personalizada de abajo solo se usa en modo Personalizado"
+      },
+      "custom_rule": {
+        "name": "Regla personalizada",
+        "tooltip": "Actívalo para usar la regla personalizada de abajo en lugar del preajuste"
+      },
+      "custom_rule_content": {
+        "name": "Contenido de regla personalizada",
+        "tooltip": "Texto de la regla personalizada que sustituye al preajuste"
+      },
+      "user_prompt": {
+        "name": "Aviso de usuario",
+        "tooltip": "Su mensaje para ser mejorado"
+      },
+      "llm_service": {
+        "name": "Servicio de Maestría en Derecho",
+        "tooltip": "Servicio/modelo de API a usar; clic derecho en la lista para cambiar de servicio"
+      },
+      "ollama_auto_unload": {
+        "name": "Descarga automática",
+        "tooltip": "Descargar el modelo Ollama tras la petición para liberar VRAM (solo este nodo; el ajuste homónimo solo afecta al frontend)"
+      },
+      "source_text": {
+        "name": "Texto fuente",
+        "tooltip": "Texto de origen opcional, se envía como contexto"
+      },
+      "seed": {
+        "name": "Semilla",
+        "tooltip": "La salida es determinista: con una semilla fija el resultado no cambia. Usa aleatoria/incremento para forzar una nueva ejecución (ComfyUI lo usa para decidir si reutiliza la caché)."
+      }
     },
-    "ImageCaptionNode": {
-        "display_name": "✨ Pie de foto",
-        "description": "Generar título para imagen usando VLM",
-        "inputs": {
-            "image": {
-                "name": "Imagen",
-                "tooltip": "Imagen de entrada"
-            },
-            "rule": {
-                "name": "Regla",
-                "tooltip": "Regla preestablecida para subtítulos"
-            },
-            "custom_rule": {
-                "name": "Regla personalizada",
-                "tooltip": "Habilitar la entrada de reglas personalizadas"
-            },
-            "custom_rule_content": {
-                "name": "Contenido de regla personalizada",
-                "tooltip": "Contenido de reglas personalizadas"
-            },
-            "user_prompt": {
-                "name": "Aviso de usuario",
-                "tooltip": "Introduzca aquí indicaciones adicionales, enviadas con la regla"
-            },
-            "vlm_service": {
-                "name": "Servicio VLM",
-                "tooltip": "Seleccione el servicio VLM"
-            },
-            "ollama_auto_unload": {
-                "name": "Descarga automática",
-                "tooltip": "Descarga automática modelo Ollama"
-            },
-            "seed": {
-                "name": "Semilla",
-                "tooltip": "Controla la aleatoriedad de la generación. Seleccione un modo no fijo para forzar la reejecución"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Salida rápida",
-                "tooltip": "Título generado (combinado por lote)"
-            },
-            "1": {
-                "name": "Lista de mensajes",
-                "tooltip": "Lista de títulos para cada imagen en lote"
-            }
-        }
-    },
-    "PromptTranslate": {
-        "display_name": "✨Traducción rápida",
-        "description": "Traducir mensaje entre idiomas",
-        "inputs": {
-            "source_text": {
-                "name": "Texto fuente",
-                "tooltip": "Texto a traducir"
-            },
-            "target_language": {
-                "name": "Lengua de llegada",
-                "tooltip": "Idioma de destino para la traducción",
-                "options": {
-                    "English": "English",
-                    "Chinese": "Chinese"
-                }
-            },
-            "translate_service": {
-                "name": "Servicio de traducción",
-                "tooltip": "Seleccionar servicio de traducción"
-            },
-            "ollama_auto_unload": {
-                "name": "Descarga automática",
-                "tooltip": "Descarga automática modelo Ollama"
-            },
-            "seed": {
-                "name": "Semilla",
-                "tooltip": "Controla la aleatoriedad de la generación. Seleccione un modo no fijo para forzar la reejecución"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Salida rápida",
-                "tooltip": "Resultado traducido"
-            }
-        }
-    },
-    "VideoCaptionNode": {
-        "display_name": "✨Subtítulo de video",
-        "description": "Generar subtítulos para video usando VLM",
-        "inputs": {
-            "rule": {
-                "name": "Regla",
-                "tooltip": "Regla preestablecida para subtítulos de video"
-            },
-            "custom_rule": {
-                "name": "Regla personalizada",
-                "tooltip": "Habilitar la entrada de reglas personalizadas"
-            },
-            "custom_rule_content": {
-                "name": "Contenido de regla personalizada",
-                "tooltip": "Contenido de reglas personalizadas"
-            },
-            "user_prompt": {
-                "name": "Aviso de usuario",
-                "tooltip": "Introduzca aquí indicaciones adicionales, enviadas con la regla"
-            },
-            "vlm_service": {
-                "name": "Servicio VLM",
-                "tooltip": "Seleccione el servicio VLM"
-            },
-            "sampling_mode": {
-                "name": "Modo de muestreo",
-                "tooltip": "Seleccione Auto (Uniforme) para muestrear cuadros de manera uniforme según la duración del video.El modo manual (índices) permite la selección manual de fotogramas mediante el botón '🎬Seleccionar fotogramas para subtítulos'",
-                "options": {
-                    "Auto (Uniform)": "Automático (uniforme)",
-                    "Manual (Indices)": "Manual (Índices)"
-                }
-            },
-            "frame_count": {
-                "name": "Recuento de fotogramas",
-                "tooltip": "Número de cuadros para muestrear (modo automático)"
-            },
-            "manual_indices": {
-                "name": "Índices manuales",
-                "tooltip": "Índices de cuadros específicos (modo manual)"
-            },
-            "ollama_auto_unload": {
-                "name": "Descarga automática",
-                "tooltip": "Descarga automática modelo Ollama"
-            },
-            "video": {
-                "name": "Video",
-                "tooltip": "Vídeo de entrada"
-            },
-            "seed": {
-                "name": "Semilla",
-                "tooltip": "Controla la aleatoriedad de la generación. Seleccione un modo no fijo para forzar la reejecución"
-            },
-            "video_frames": {
-                "name": "Imágenes",
-                "tooltip": "Secuencia de imágenes (IMAGE batch)"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Salida rápida",
-                "tooltip": "Subtítulo de vídeo generado"
-            },
-            "1": {
-                "name": "Vista previa de marcos",
-                "tooltip": "Vista previa de marcos"
-            }
-        }
-    },
-    "KontextPresetNode": {
-        "display_name": "✨Contexto preestablecido",
-        "description": "Genere instrucción creativa utilizando los ajustes preestablecidos de Kontext",
-        "inputs": {
-            "image": {
-                "name": "Imagen",
-                "tooltip": "Imagen de entrada"
-            },
-            "kontext_preset": {
-                "name": "Programar",
-                "tooltip": "Seleccione el preajuste Kontext"
-            },
-            "user_prompt": {
-                "name": "Aviso de usuario",
-                "tooltip": "Introduzca aquí indicaciones adicionales, enviadas con el valor preestablecido"
-            },
-            "vlm_service": {
-                "name": "Servicio VLM",
-                "tooltip": "Seleccione el servicio VLM"
-            },
-            "ollama_auto_unload": {
-                "name": "Descarga automática",
-                "tooltip": "Descarga automática modelo Ollama"
-            },
-            "seed": {
-                "name": "Semilla",
-                "tooltip": "Controla la aleatoriedad de la generación. Seleccione un modo no fijo para forzar la reejecución"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Salida rápida",
-                "tooltip": "Instrucción creativa generada"
-            }
-        }
+    "outputs": {
+      "0": {
+        "name": "Salida rápida",
+        "tooltip": "Resultado de la mejora"
+      }
     }
+  },
+  "ImageCaptionNode": {
+    "display_name": "✨ Pie de foto",
+    "description": "Genera descripciones con VLM. Entradas multi-imagen dinámicas; la compresión antes de enviar es configurable.",
+    "inputs": {
+      "images": {
+        "name": "Imágenes",
+        "tooltip": "Entrada multi-imagen dinámica. Al conectar aparece automáticamente un puerto vacío debajo: image_0, image_1…"
+      },
+      "image_0": {
+        "name": "Imagen 1",
+        "tooltip": "1.ª imagen. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "multi_image_mode": {
+        "name": "Modo multi-imagen",
+        "tooltip": "Combinado: una llamada API analiza todas las imágenes; Separado: cada imagen se procesa por separado."
+      },
+      "rule": {
+        "name": "Regla",
+        "tooltip": "Regla predefinida para esta descripción; la regla personalizada de abajo solo se usa en modo Personalizado"
+      },
+      "custom_rule": {
+        "name": "Regla personalizada",
+        "tooltip": "Actívalo para usar la regla personalizada de abajo en lugar del preajuste"
+      },
+      "custom_rule_content": {
+        "name": "Contenido de regla personalizada",
+        "tooltip": "Texto de la regla personalizada que sustituye al preajuste"
+      },
+      "user_prompt": {
+        "name": "Aviso de usuario",
+        "tooltip": "Introduzca aquí indicaciones adicionales, enviadas con la regla"
+      },
+      "compress_mode": {
+        "name": "Modo de compresión",
+        "tooltip": "Cómo comprimir las imágenes antes de enviarlas a la IA. Auto: tamaño/calidad según la cantidad (1 -> 1024px, calidad 75; más -> más pequeño). Desactivado: enviar el original (más nítido pero más lento y caro; se fuerza compresión si un lado supera 4096 o el volumen es excesivo). Personalizado: los dos ajustes de abajo.",
+        "options": {
+          "自动（推荐）": "Automático (recomendado)",
+          "关闭（原图）": "Desactivado (original)",
+          "自定义": "Personalizado"
+        }
+      },
+      "compress_max_edge": {
+        "name": "Lado máximo",
+        "tooltip": "Solo con «Modo de compresión = Personalizado». Escala proporcional para que el lado largo no supere este valor (256-8192, paso 64). Por defecto 1024."
+      },
+      "compress_quality": {
+        "name": "Calidad",
+        "tooltip": "Solo con «Modo de compresión = Personalizado». Calidad JPEG 40-100; más alto = más nítido y pesado. Por defecto 75."
+      },
+      "vlm_service": {
+        "name": "Servicio VLM",
+        "tooltip": "Servicio/modelo de API a usar; clic derecho en la lista para cambiar de servicio"
+      },
+      "ollama_auto_unload": {
+        "name": "Descarga automática",
+        "tooltip": "Descargar el modelo Ollama tras la petición para liberar VRAM (solo este nodo; el ajuste homónimo solo afecta al frontend)"
+      },
+      "seed": {
+        "name": "Semilla",
+        "tooltip": "La salida es determinista: con una semilla fija el resultado no cambia. Usa aleatoria/incremento para forzar una nueva ejecución (ComfyUI lo usa para decidir si reutiliza la caché)."
+      },
+      "image_1": {
+        "name": "Imagen 2",
+        "tooltip": "Imagen n.º 2. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_2": {
+        "name": "Imagen 3",
+        "tooltip": "Imagen n.º 3. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_3": {
+        "name": "Imagen 4",
+        "tooltip": "Imagen n.º 4. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_4": {
+        "name": "Imagen 5",
+        "tooltip": "Imagen n.º 5. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_5": {
+        "name": "Imagen 6",
+        "tooltip": "Imagen n.º 6. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_6": {
+        "name": "Imagen 7",
+        "tooltip": "Imagen n.º 7. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_7": {
+        "name": "Imagen 8",
+        "tooltip": "Imagen n.º 8. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_8": {
+        "name": "Imagen 9",
+        "tooltip": "Imagen n.º 9. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_9": {
+        "name": "Imagen 10",
+        "tooltip": "Imagen n.º 10. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_10": {
+        "name": "Imagen 11",
+        "tooltip": "Imagen n.º 11. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_11": {
+        "name": "Imagen 12",
+        "tooltip": "Imagen n.º 12. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_12": {
+        "name": "Imagen 13",
+        "tooltip": "Imagen n.º 13. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_13": {
+        "name": "Imagen 14",
+        "tooltip": "Imagen n.º 14. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_14": {
+        "name": "Imagen 15",
+        "tooltip": "Imagen n.º 15. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "image_15": {
+        "name": "Imagen 16",
+        "tooltip": "Imagen n.º 16. Al conectarla aparece el siguiente puerto vacío debajo."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "Salida rápida",
+        "tooltip": "Título generado (combinado por lote)"
+      },
+      "1": {
+        "name": "Lista de mensajes",
+        "tooltip": "Lista de títulos para cada imagen en lote"
+      },
+      "2": {
+        "name": "Tamaño enviado",
+        "tooltip": "Tamaño/peso real enviado a la IA en esta ejecución, p. ej. 1536x2304 -> 683x1024 (escala 0.445x) 4KB; «sin comprimir» si está desactivado. Las coordenadas del caption se refieren a este tamaño."
+      }
+    }
+  },
+  "PromptTranslate": {
+    "display_name": "✨Traducción rápida",
+    "description": "Traducir mensaje entre idiomas",
+    "inputs": {
+      "source_text": {
+        "name": "Texto fuente",
+        "tooltip": "Texto a traducir"
+      },
+      "target_language": {
+        "name": "Lengua de llegada",
+        "tooltip": "Idioma de destino; un texto que ya esté en él se devuelve sin cambios",
+        "options": {
+          "English": "English",
+          "Chinese": "Chinese"
+        }
+      },
+      "translate_service": {
+        "name": "Servicio de traducción",
+        "tooltip": "Servicio/modelo de API a usar; clic derecho en la lista para cambiar de servicio"
+      },
+      "ollama_auto_unload": {
+        "name": "Descarga automática",
+        "tooltip": "Descargar el modelo Ollama tras la petición para liberar VRAM (solo este nodo; el ajuste homónimo solo afecta al frontend)"
+      },
+      "seed": {
+        "name": "Semilla",
+        "tooltip": "La salida es determinista: con una semilla fija el resultado no cambia. Usa aleatoria/incremento para forzar una nueva ejecución (ComfyUI lo usa para decidir si reutiliza la caché)."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "Salida rápida",
+        "tooltip": "Resultado traducido"
+      }
+    }
+  },
+  "VideoCaptionNode": {
+    "display_name": "✨Subtítulo de video",
+    "description": "Generar subtítulos para video usando VLM",
+    "inputs": {
+      "rule": {
+        "name": "Regla",
+        "tooltip": "Regla predefinida para esta descripción de vídeo; la regla personalizada de abajo solo se usa en modo Personalizado"
+      },
+      "custom_rule": {
+        "name": "Regla personalizada",
+        "tooltip": "Actívalo para usar la regla personalizada de abajo en lugar del preajuste"
+      },
+      "custom_rule_content": {
+        "name": "Contenido de regla personalizada",
+        "tooltip": "Texto de la regla personalizada que sustituye al preajuste"
+      },
+      "user_prompt": {
+        "name": "Aviso de usuario",
+        "tooltip": "Introduzca aquí indicaciones adicionales, enviadas con la regla"
+      },
+      "vlm_service": {
+        "name": "Servicio VLM",
+        "tooltip": "Servicio/modelo de API a usar; clic derecho en la lista para cambiar de servicio"
+      },
+      "sampling_mode": {
+        "name": "Modo de muestreo",
+        "tooltip": "Seleccione Auto (Uniforme) para muestrear cuadros de manera uniforme según la duración del video.El modo manual (índices) permite la selección manual de fotogramas mediante el botón '🎬Seleccionar fotogramas para subtítulos'",
+        "options": {
+          "Auto (Uniform)": "Automático (uniforme)",
+          "Manual (Indices)": "Manual (Índices)"
+        }
+      },
+      "frame_count": {
+        "name": "Recuento de fotogramas",
+        "tooltip": "Número de cuadros para muestrear (modo automático)"
+      },
+      "manual_indices": {
+        "name": "Índices manuales",
+        "tooltip": "Índices de cuadros específicos (modo manual)"
+      },
+      "ollama_auto_unload": {
+        "name": "Descarga automática",
+        "tooltip": "Descargar el modelo Ollama tras la petición para liberar VRAM (solo este nodo; el ajuste homónimo solo afecta al frontend)"
+      },
+      "video": {
+        "name": "Video",
+        "tooltip": "Vídeo de entrada"
+      },
+      "seed": {
+        "name": "Semilla",
+        "tooltip": "La salida es determinista: con una semilla fija el resultado no cambia. Usa aleatoria/incremento para forzar una nueva ejecución (ComfyUI lo usa para decidir si reutiliza la caché)."
+      },
+      "video_frames": {
+        "name": "Imágenes",
+        "tooltip": "Lote IMAGE de fotogramas. Doble compresión: local según el número de fotogramas (<=4 -> 1024/85, <=8 -> 896/80, más -> 768/75) y luego en el servicio según las imágenes (p. ej. 4-6 -> 768/70). Este nodo aún no tiene interruptor de compresión."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "Salida rápida",
+        "tooltip": "Subtítulo de vídeo generado"
+      },
+      "1": {
+        "name": "Vista previa de marcos",
+        "tooltip": "Vista previa de marcos"
+      }
+    }
+  },
+  "KontextPresetNode": {
+    "display_name": "✨Contexto preestablecido",
+    "description": "Solo lee el preajuste, no llama a ningún modelo",
+    "inputs": {
+      "kontext": {
+        "name": "Preeset Kontext",
+        "tooltip": "Elige un preajuste Kontext; el nodo devuelve su prompt de sistema tal cual y no llama a ningún modelo."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "Prompt de sistema",
+        "tooltip": "El prompt de sistema guardado en el preajuste elegido."
+      }
+    }
+  }
 }

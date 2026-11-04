@@ -1,234 +1,303 @@
 {
-    "PromptExpand": {
-        "display_name": "✨신속한 강화",
-        "description": "LLM을 사용하여 프롬프트를 강화하세요",
-        "inputs": {
-            "rule": {
-                "name": "규칙",
-                "tooltip": "신속한 개선을 위한 사전 설정된 규칙"
-            },
-            "custom_rule": {
-                "name": "맞춤 규칙",
-                "tooltip": "아래에서 맞춤 규칙 입력을 활성화하세요."
-            },
-            "custom_rule_content": {
-                "name": "사용자 정의 규칙 콘텐츠",
-                "tooltip": "여기에 사용자 정의 규칙을 입력하십시오."
-            },
-            "user_prompt": {
-                "name": "사용자 프롬프트",
-                "tooltip": "귀하의 메시지를 향상시키십시오."
-            },
-            "llm_service": {
-                "name": "LLM 서비스",
-                "tooltip": "LLM 서비스 선택"
-            },
-            "ollama_auto_unload": {
-                "name": "자동 언로드",
-                "tooltip": "Ollama 모델 자동 언로드"
-            },
-            "source_text": {
-                "name": "소스 텍스트",
-                "tooltip": "선택적 입력 텍스트입니다."
-            },
-            "seed": {
-                "name": "시드",
-                "tooltip": "생성의 무작위성을 제어합니다. 고정되지 않은 모드를 선택하면 재실행이 강제됩니다"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "프롬프트 출력",
-                "tooltip": "개선 결과"
-            }
-        }
+  "PromptExpand": {
+    "display_name": "✨신속한 강화",
+    "description": "LLM을 사용하여 프롬프트를 강화하세요",
+    "inputs": {
+      "rule": {
+        "name": "규칙",
+        "tooltip": "프롬프트 최적화에 쓸 프리셋 규칙. '사용자 지정'일 때만 아래 규칙을 사용"
+      },
+      "custom_rule": {
+        "name": "맞춤 규칙",
+        "tooltip": "켜면 아래 사용자 지정 규칙을 사용해 프리셋을 덮어씁니다"
+      },
+      "custom_rule_content": {
+        "name": "사용자 정의 규칙 콘텐츠",
+        "tooltip": "프리셋 규칙을 대체할 사용자 지정 규칙 내용"
+      },
+      "user_prompt": {
+        "name": "사용자 프롬프트",
+        "tooltip": "귀하의 메시지를 향상시키십시오."
+      },
+      "llm_service": {
+        "name": "LLM 서비스",
+        "tooltip": "이번에 쓸 API 서비스/모델 선택. 드롭다운을 우클릭해 서비스 전환"
+      },
+      "ollama_auto_unload": {
+        "name": "자동 언로드",
+        "tooltip": "이번 요청 후 Ollama 모델을 언로드해 VRAM 확보(이 노드 한정. 설정의 같은 항목은 프런트엔드 전용)"
+      },
+      "source_text": {
+        "name": "소스 텍스트",
+        "tooltip": "선택 사항인 원문. 문맥으로 함께 전송됩니다"
+      },
+      "seed": {
+        "name": "시드",
+        "tooltip": "출력은 결정적입니다. 시드를 고정하면 항상 같은 결과가 나오고, 무작위/증가로 바꿔야 노드가 다시 실행됩니다(ComfyUI가 시드로 캐시 재사용 판단)."
+      }
     },
-    "ImageCaptionNode": {
-        "display_name": "✨이미지 캡션",
-        "description": "VLM을 사용하여 이미지 캡션 생성",
-        "inputs": {
-            "image": {
-                "name": "영상",
-                "tooltip": "입력 이미지"
-            },
-            "rule": {
-                "name": "규칙",
-                "tooltip": "캡션에 대한 사전 설정 규칙"
-            },
-            "custom_rule": {
-                "name": "맞춤 규칙",
-                "tooltip": "사용자 정의 규칙 입력 활성화"
-            },
-            "custom_rule_content": {
-                "name": "사용자 정의 규칙 콘텐츠",
-                "tooltip": "사용자 정의 규칙 콘텐츠"
-            },
-            "user_prompt": {
-                "name": "사용자 프롬프트",
-                "tooltip": "규칙과 함께 전송되는 추가 프롬프트를 여기에 입력하십시오."
-            },
-            "vlm_service": {
-                "name": "VLM 서비스",
-                "tooltip": "VLM 서비스 선택"
-            },
-            "ollama_auto_unload": {
-                "name": "자동 언로드",
-                "tooltip": "Ollama 모델 자동 언로드"
-            },
-            "seed": {
-                "name": "시드",
-                "tooltip": "생성의 무작위성을 제어합니다. 고정되지 않은 모드를 선택하면 재실행이 강제됩니다"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "프롬프트 출력",
-                "tooltip": "생성된 캡션(일괄적으로 결합)"
-            },
-            "1": {
-                "name": "프롬프트 목록",
-                "tooltip": "일괄적으로 각 이미지에 대한 캡션 목록"
-            }
-        }
-    },
-    "PromptTranslate": {
-        "display_name": "✨신속한 번역",
-        "description": "언어 간 프롬프트 번역",
-        "inputs": {
-            "source_text": {
-                "name": "소스 텍스트",
-                "tooltip": "번역할 텍스트"
-            },
-            "target_language": {
-                "name": "대상 언어",
-                "tooltip": "번역 대상 언어",
-                "options": {
-                    "English": "영어",
-                    "Chinese": "중국인"
-                }
-            },
-            "translate_service": {
-                "name": "번역 서비스",
-                "tooltip": "번역 서비스 선택"
-            },
-            "ollama_auto_unload": {
-                "name": "자동 언로드",
-                "tooltip": "Ollama 모델 자동 언로드"
-            },
-            "seed": {
-                "name": "시드",
-                "tooltip": "생성의 무작위성을 제어합니다. 고정되지 않은 모드를 선택하면 재실행이 강제됩니다"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "프롬프트 출력",
-                "tooltip": "번역된 결과"
-            }
-        }
-    },
-    "VideoCaptionNode": {
-        "display_name": "✨비디오 캡션",
-        "description": "VLM을 사용하여 비디오 캡션 생성",
-        "inputs": {
-            "rule": {
-                "name": "규칙",
-                "tooltip": "비디오 캡션에 대한 사전 설정 규칙"
-            },
-            "custom_rule": {
-                "name": "맞춤 규칙",
-                "tooltip": "사용자 정의 규칙 입력 활성화"
-            },
-            "custom_rule_content": {
-                "name": "사용자 정의 규칙 콘텐츠",
-                "tooltip": "사용자 정의 규칙 콘텐츠"
-            },
-            "user_prompt": {
-                "name": "사용자 프롬프트",
-                "tooltip": "규칙과 함께 전송되는 추가 프롬프트를 여기에 입력하십시오."
-            },
-            "vlm_service": {
-                "name": "VLM 서비스",
-                "tooltip": "VLM 서비스 선택"
-            },
-            "sampling_mode": {
-                "name": "샘플링 모드",
-                "tooltip": "비디오 길이에 따라 프레임을 균일하게 샘플링하려면 자동(균일)을 선택합니다.수동(색인) 모드에서는 '🎬캡션용 프레임 선택' 버튼을 통해 수동 프레임 선택이 가능합니다.",
-                "options": {
-                    "Auto (Uniform)": "자동(유니폼)",
-                    "Manual (Indices)": "수동(지수)"
-                }
-            },
-            "frame_count": {
-                "name": "프레임 수",
-                "tooltip": "샘플링할 프레임 수(자동 모드)"
-            },
-            "manual_indices": {
-                "name": "수동 인덱스",
-                "tooltip": "특정 프레임 인덱스(수동 모드)"
-            },
-            "ollama_auto_unload": {
-                "name": "자동 언로드",
-                "tooltip": "Ollama 모델 자동 언로드"
-            },
-            "video": {
-                "name": "동영상",
-                "tooltip": "입력 비디오"
-            },
-            "seed": {
-                "name": "시드",
-                "tooltip": "생성의 무작위성을 제어합니다. 고정되지 않은 모드를 선택하면 재실행이 강제됩니다"
-            },
-            "video_frames": {
-                "name": "이미지",
-                "tooltip": "이미지 시퀀스 (IMAGE batch)"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "프롬프트 출력",
-                "tooltip": "생성된 비디오 캡션"
-            },
-            "1": {
-                "name": "미리보기 프레임",
-                "tooltip": "미리보기 프레임"
-            }
-        }
-    },
-    "KontextPresetNode": {
-        "display_name": "✨컨텍스트 사전 설정",
-        "description": "Kontext 사전 설정을 사용하여 창의적 지침 생성",
-        "inputs": {
-            "image": {
-                "name": "영상",
-                "tooltip": "입력 이미지"
-            },
-            "kontext_preset": {
-                "name": "프리셋",
-                "tooltip": "컨텍스트 사전 설정 선택"
-            },
-            "user_prompt": {
-                "name": "사용자 프롬프트",
-                "tooltip": "여기에 사전 설정과 함께 전송된 추가 프롬프트를 입력하세요."
-            },
-            "vlm_service": {
-                "name": "VLM 서비스",
-                "tooltip": "VLM 서비스 선택"
-            },
-            "ollama_auto_unload": {
-                "name": "자동 언로드",
-                "tooltip": "Ollama 모델 자동 언로드"
-            },
-            "seed": {
-                "name": "시드",
-                "tooltip": "생성의 무작위성을 제어합니다. 고정되지 않은 모드를 선택하면 재실행이 강제됩니다"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "프롬프트 출력",
-                "tooltip": "생성된 창의적 지침"
-            }
-        }
+    "outputs": {
+      "0": {
+        "name": "프롬프트 출력",
+        "tooltip": "개선 결과"
+      }
     }
+  },
+  "ImageCaptionNode": {
+    "display_name": "✨이미지 캡션",
+    "description": "VLM으로 이미지 설명 생성. 동적 다중 이미지 입력을 지원하며 전송 전 이미지 압축을 설정할 수 있습니다.",
+    "inputs": {
+      "images": {
+        "name": "이미지",
+        "tooltip": "동적 다중 이미지 입력. 연결하면 아래에 빈 포트가 자동 추가되며 순서는 image_0, image_1… 입니다."
+      },
+      "image_0": {
+        "name": "이미지 1",
+        "tooltip": "1번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "multi_image_mode": {
+        "name": "다중 이미지 모드",
+        "tooltip": "결합: 한 번의 API 호출로 모든 이미지 분석. 개별: 이미지마다 독립적으로 캡션 생성."
+      },
+      "rule": {
+        "name": "규칙",
+        "tooltip": "이번 캡션 생성에 쓸 프리셋 규칙. '사용자 지정'일 때만 아래 규칙을 사용"
+      },
+      "custom_rule": {
+        "name": "맞춤 규칙",
+        "tooltip": "켜면 아래 사용자 지정 규칙을 사용해 프리셋을 덮어씁니다"
+      },
+      "custom_rule_content": {
+        "name": "사용자 정의 규칙 콘텐츠",
+        "tooltip": "프리셋 규칙을 대체할 사용자 지정 규칙 내용"
+      },
+      "user_prompt": {
+        "name": "사용자 프롬프트",
+        "tooltip": "규칙과 함께 전송되는 추가 프롬프트를 여기에 입력하십시오."
+      },
+      "compress_mode": {
+        "name": "압축 모드",
+        "tooltip": "AI로 보내기 전 이미지 압축 방식. 자동: 이미지 수에 따라 크기/품질 자동 선택(1장 1024px·품질75, 많을수록 작게). 끄기: 원본 그대로 전송(가장 선명하지만 느리고 비쌈, 긴 변 4096 초과 또는 용량 과대 시 강제 압축). 사용자 지정: 아래 두 값 사용.",
+        "options": {
+          "自动（推荐）": "자동(권장)",
+          "关闭（原图）": "끄기(원본)",
+          "自定义": "사용자 지정"
+        }
+      },
+      "compress_max_edge": {
+        "name": "최대 변",
+        "tooltip": "'압축 모드=사용자 지정'일 때만 적용. 긴 변이 이 값을 넘지 않도록 비율 유지 축소(256-8192, 64 단위). 기본 1024."
+      },
+      "compress_quality": {
+        "name": "압축 품질",
+        "tooltip": "'압축 모드=사용자 지정'일 때만 적용. JPEG 품질 40-100, 높을수록 선명하고 용량 큼. 기본 75."
+      },
+      "vlm_service": {
+        "name": "VLM 서비스",
+        "tooltip": "이번에 쓸 API 서비스/모델 선택. 드롭다운을 우클릭해 서비스 전환"
+      },
+      "ollama_auto_unload": {
+        "name": "자동 언로드",
+        "tooltip": "이번 요청 후 Ollama 모델을 언로드해 VRAM 확보(이 노드 한정. 설정의 같은 항목은 프런트엔드 전용)"
+      },
+      "seed": {
+        "name": "시드",
+        "tooltip": "출력은 결정적입니다. 시드를 고정하면 항상 같은 결과가 나오고, 무작위/증가로 바꿔야 노드가 다시 실행됩니다(ComfyUI가 시드로 캐시 재사용 판단)."
+      },
+      "image_1": {
+        "name": "이미지 2",
+        "tooltip": "2번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_2": {
+        "name": "이미지 3",
+        "tooltip": "3번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_3": {
+        "name": "이미지 4",
+        "tooltip": "4번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_4": {
+        "name": "이미지 5",
+        "tooltip": "5번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_5": {
+        "name": "이미지 6",
+        "tooltip": "6번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_6": {
+        "name": "이미지 7",
+        "tooltip": "7번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_7": {
+        "name": "이미지 8",
+        "tooltip": "8번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_8": {
+        "name": "이미지 9",
+        "tooltip": "9번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_9": {
+        "name": "이미지 10",
+        "tooltip": "10번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_10": {
+        "name": "이미지 11",
+        "tooltip": "11번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_11": {
+        "name": "이미지 12",
+        "tooltip": "12번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_12": {
+        "name": "이미지 13",
+        "tooltip": "13번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_13": {
+        "name": "이미지 14",
+        "tooltip": "14번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_14": {
+        "name": "이미지 15",
+        "tooltip": "15번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      },
+      "image_15": {
+        "name": "이미지 16",
+        "tooltip": "16번째 이미지. 연결하면 아래에 다음 빈 포트가 추가됩니다."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "프롬프트 출력",
+        "tooltip": "생성된 캡션(일괄적으로 결합)"
+      },
+      "1": {
+        "name": "프롬프트 목록",
+        "tooltip": "일괄적으로 각 이미지에 대한 캡션 목록"
+      },
+      "2": {
+        "name": "전송 크기",
+        "tooltip": "이번에 AI로 실제 전송된 크기/용량, 예: 1536x2304→683x1024(배율 0.445x) 4KB. 압축 끄기면 '미압축'. 설명의 좌표는 이 크기 기준."
+      }
+    }
+  },
+  "PromptTranslate": {
+    "display_name": "✨신속한 번역",
+    "description": "언어 간 프롬프트 번역",
+    "inputs": {
+      "source_text": {
+        "name": "소스 텍스트",
+        "tooltip": "번역할 텍스트"
+      },
+      "target_language": {
+        "name": "대상 언어",
+        "tooltip": "번역할 대상 언어. 이미 그 언어면 원문을 그대로 반환합니다",
+        "options": {
+          "English": "영어",
+          "Chinese": "중국인"
+        }
+      },
+      "translate_service": {
+        "name": "번역 서비스",
+        "tooltip": "이번에 쓸 API 서비스/모델 선택. 드롭다운을 우클릭해 서비스 전환"
+      },
+      "ollama_auto_unload": {
+        "name": "자동 언로드",
+        "tooltip": "이번 요청 후 Ollama 모델을 언로드해 VRAM 확보(이 노드 한정. 설정의 같은 항목은 프런트엔드 전용)"
+      },
+      "seed": {
+        "name": "시드",
+        "tooltip": "출력은 결정적입니다. 시드를 고정하면 항상 같은 결과가 나오고, 무작위/증가로 바꿔야 노드가 다시 실행됩니다(ComfyUI가 시드로 캐시 재사용 판단)."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "프롬프트 출력",
+        "tooltip": "번역된 결과"
+      }
+    }
+  },
+  "VideoCaptionNode": {
+    "display_name": "✨비디오 캡션",
+    "description": "VLM을 사용하여 비디오 캡션 생성",
+    "inputs": {
+      "rule": {
+        "name": "규칙",
+        "tooltip": "이번 동영상 캡션 생성에 쓸 프리셋 규칙. '사용자 지정'일 때만 아래 규칙을 사용"
+      },
+      "custom_rule": {
+        "name": "맞춤 규칙",
+        "tooltip": "켜면 아래 사용자 지정 규칙을 사용해 프리셋을 덮어씁니다"
+      },
+      "custom_rule_content": {
+        "name": "사용자 정의 규칙 콘텐츠",
+        "tooltip": "프리셋 규칙을 대체할 사용자 지정 규칙 내용"
+      },
+      "user_prompt": {
+        "name": "사용자 프롬프트",
+        "tooltip": "규칙과 함께 전송되는 추가 프롬프트를 여기에 입력하십시오."
+      },
+      "vlm_service": {
+        "name": "VLM 서비스",
+        "tooltip": "이번에 쓸 API 서비스/모델 선택. 드롭다운을 우클릭해 서비스 전환"
+      },
+      "sampling_mode": {
+        "name": "샘플링 모드",
+        "tooltip": "비디오 길이에 따라 프레임을 균일하게 샘플링하려면 자동(균일)을 선택합니다.수동(색인) 모드에서는 '🎬캡션용 프레임 선택' 버튼을 통해 수동 프레임 선택이 가능합니다.",
+        "options": {
+          "Auto (Uniform)": "자동(유니폼)",
+          "Manual (Indices)": "수동(지수)"
+        }
+      },
+      "frame_count": {
+        "name": "프레임 수",
+        "tooltip": "샘플링할 프레임 수(자동 모드)"
+      },
+      "manual_indices": {
+        "name": "수동 인덱스",
+        "tooltip": "특정 프레임 인덱스(수동 모드)"
+      },
+      "ollama_auto_unload": {
+        "name": "자동 언로드",
+        "tooltip": "이번 요청 후 Ollama 모델을 언로드해 VRAM 확보(이 노드 한정. 설정의 같은 항목은 프런트엔드 전용)"
+      },
+      "video": {
+        "name": "동영상",
+        "tooltip": "입력 비디오"
+      },
+      "seed": {
+        "name": "시드",
+        "tooltip": "출력은 결정적입니다. 시드를 고정하면 항상 같은 결과가 나오고, 무작위/증가로 바꿔야 노드가 다시 실행됩니다(ComfyUI가 시드로 캐시 재사용 판단)."
+      },
+      "video_frames": {
+        "name": "이미지",
+        "tooltip": "IMAGE 배치 프레임 입력. 로컬에서 프레임 수에 따라 1차 압축(≤4 1024/품질85, ≤8 896/80, 그 이상 768/75), 서비스 계층에서 이미지 수에 따라 2차 압축(예 4-6장 768/70). 이 노드에는 압축 스위치가 없습니다."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "프롬프트 출력",
+        "tooltip": "생성된 비디오 캡션"
+      },
+      "1": {
+        "name": "미리보기 프레임",
+        "tooltip": "미리보기 프레임"
+      }
+    }
+  },
+  "KontextPresetNode": {
+    "display_name": "✨컨텍스트 사전 설정",
+    "description": "프리셋만 읽고 모델은 호출하지 않습니다",
+    "inputs": {
+      "kontext": {
+        "name": "Kontext 프리셋",
+        "tooltip": "Kontext 프리셋 선택. 노드는 해당 프리셋에 저장된 시스템 프롬프트를 그대로 출력하며 모델을 호출하지 않습니다."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "시스템 프롬프트",
+        "tooltip": "선택한 프리셋에 저장된 시스템 프롬프트 원문."
+      }
+    }
+  }
 }

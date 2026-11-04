@@ -1,234 +1,303 @@
 {
-    "PromptExpand": {
-        "display_name": "✨Prompt Enhance",
-        "description": "Enhance your prompt using LLM",
-        "inputs": {
-            "rule": {
-                "name": "Rule",
-                "tooltip": "Preset rule for prompt enhancement"
-            },
-            "custom_rule": {
-                "name": "Custom Rule",
-                "tooltip": "Enable custom rule input below"
-            },
-            "custom_rule_content": {
-                "name": "Custom Rule Content",
-                "tooltip": "Enter your custom rule here"
-            },
-            "user_prompt": {
-                "name": "User Prompt",
-                "tooltip": "Your prompt to be enhanced"
-            },
-            "llm_service": {
-                "name": "LLM Service",
-                "tooltip": "Select LLM Service"
-            },
-            "ollama_auto_unload": {
-                "name": "Auto Unload",
-                "tooltip": "Auto unload Ollama model"
-            },
-            "source_text": {
-                "name": "Source Text",
-                "tooltip": "Optional input text"
-            },
-            "seed": {
-                "name": "Seed",
-                "tooltip": "Controls randomness of generation. Select non-fixed mode to force re-execution"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Prompt Output",
-                "tooltip": "Result of enhancement"
-            }
-        }
+  "PromptExpand": {
+    "display_name": "✨Prompt Enhance",
+    "description": "Enhance your prompt using LLM",
+    "inputs": {
+      "rule": {
+        "name": "Rule",
+        "tooltip": "Preset rule for prompt enhancement; the custom rule below is used only when set to Custom"
+      },
+      "custom_rule": {
+        "name": "Custom Rule",
+        "tooltip": "Enable to use the custom rule below, overriding the preset"
+      },
+      "custom_rule_content": {
+        "name": "Custom Rule Content",
+        "tooltip": "The custom rule text that replaces the preset rule"
+      },
+      "user_prompt": {
+        "name": "User Prompt",
+        "tooltip": "Your prompt to be enhanced"
+      },
+      "llm_service": {
+        "name": "LLM Service",
+        "tooltip": "Which API service/model to use for this run; right-click the dropdown to switch services"
+      },
+      "ollama_auto_unload": {
+        "name": "Auto Unload",
+        "tooltip": "Unload the Ollama model after this request to free VRAM (this node only; the same-named setting only affects the frontend assistant)"
+      },
+      "source_text": {
+        "name": "Source Text",
+        "tooltip": "Optional source text sent along as context"
+      },
+      "seed": {
+        "name": "Seed",
+        "tooltip": "Output is deterministic: a fixed seed always gives the same result. Use random/increment to force a re-run (ComfyUI uses the seed to decide whether it may reuse its cache)."
+      }
     },
-    "ImageCaptionNode": {
-        "display_name": "✨Image Caption",
-        "description": "Generate caption for image using VLM",
-        "inputs": {
-            "image": {
-                "name": "Image",
-                "tooltip": "Input image"
-            },
-            "rule": {
-                "name": "Rule",
-                "tooltip": "Preset rule for captioning"
-            },
-            "custom_rule": {
-                "name": "Custom Rule",
-                "tooltip": "Enable custom rule input"
-            },
-            "custom_rule_content": {
-                "name": "Custom Rule Content",
-                "tooltip": "Custom rule content"
-            },
-            "user_prompt": {
-                "name": "User Prompt",
-                "tooltip": "Enter additional prompts here, sent with the rule"
-            },
-            "vlm_service": {
-                "name": "VLM Service",
-                "tooltip": "Select VLM Service"
-            },
-            "ollama_auto_unload": {
-                "name": "Auto Unload",
-                "tooltip": "Auto unload Ollama model"
-            },
-            "seed": {
-                "name": "Seed",
-                "tooltip": "Controls randomness of generation. Select non-fixed mode to force re-execution"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Prompt Output",
-                "tooltip": "Generated caption (combined for batch)"
-            },
-            "1": {
-                "name": "Prompt List",
-                "tooltip": "List of captions for each image in batch"
-            }
-        }
-    },
-    "PromptTranslate": {
-        "display_name": "✨Prompt Translate",
-        "description": "Translate prompt between languages",
-        "inputs": {
-            "source_text": {
-                "name": "Source Text",
-                "tooltip": "Text to translate"
-            },
-            "target_language": {
-                "name": "Target Language",
-                "tooltip": "Target language for translation",
-                "options": {
-                    "English": "English",
-                    "Chinese": "Chinese"
-                }
-            },
-            "translate_service": {
-                "name": "Translate Service",
-                "tooltip": "Select Translation Service"
-            },
-            "ollama_auto_unload": {
-                "name": "Auto Unload",
-                "tooltip": "Auto unload Ollama model"
-            },
-            "seed": {
-                "name": "Seed",
-                "tooltip": "Controls randomness of generation. Select non-fixed mode to force re-execution"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Prompt Output",
-                "tooltip": "Translated result"
-            }
-        }
-    },
-    "VideoCaptionNode": {
-        "display_name": "✨Video Caption",
-        "description": "Generate caption for video using VLM",
-        "inputs": {
-            "rule": {
-                "name": "Rule",
-                "tooltip": "Preset rule for video captioning"
-            },
-            "custom_rule": {
-                "name": "Custom Rule",
-                "tooltip": "Enable custom rule input"
-            },
-            "custom_rule_content": {
-                "name": "Custom Rule Content",
-                "tooltip": "Custom rule content"
-            },
-            "user_prompt": {
-                "name": "User Prompt",
-                "tooltip": "Enter additional prompts here, sent with the rule"
-            },
-            "vlm_service": {
-                "name": "VLM Service",
-                "tooltip": "Select VLM Service"
-            },
-            "sampling_mode": {
-                "name": "Sampling Mode",
-                "tooltip": "Select Auto (Uniform) to uniformly sample frames based on video length. Manual (Indices) mode allows manual frame selection via the '🎬Select Frames for Captioning' button",
-                "options": {
-                    "Auto (Uniform)": "Auto (Uniform)",
-                    "Manual (Indices)": "Manual (Indices)"
-                }
-            },
-            "frame_count": {
-                "name": "Frame Count",
-                "tooltip": "Number of frames to sample (Auto mode)"
-            },
-            "manual_indices": {
-                "name": "Manual Indices",
-                "tooltip": "Specific frame indices (Manual mode)"
-            },
-            "ollama_auto_unload": {
-                "name": "Auto Unload",
-                "tooltip": "Auto unload Ollama model"
-            },
-            "video": {
-                "name": "Video",
-                "tooltip": "Input Video"
-            },
-            "video_frames": {
-                "name": "Images",
-                "tooltip": "Input image sequence (IMAGE batch)"
-            },
-            "seed": {
-                "name": "Seed",
-                "tooltip": "Controls randomness of generation. Select non-fixed mode to force re-execution"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Prompt Output",
-                "tooltip": "Generated video caption"
-            },
-            "1": {
-                "name": "Preview frames",
-                "tooltip": "Preview frames"
-            }
-        }
-    },
-    "KontextPresetNode": {
-        "display_name": "✨Kontext Preset",
-        "description": "Generate creative instruction using Kontext presets",
-        "inputs": {
-            "image": {
-                "name": "Image",
-                "tooltip": "Input image"
-            },
-            "kontext_preset": {
-                "name": "Preset",
-                "tooltip": "Select Kontext preset"
-            },
-            "user_prompt": {
-                "name": "User Prompt",
-                "tooltip": "Enter additional prompts here, sent with the preset"
-            },
-            "vlm_service": {
-                "name": "VLM Service",
-                "tooltip": "Select VLM Service"
-            },
-            "ollama_auto_unload": {
-                "name": "Auto Unload",
-                "tooltip": "Auto unload Ollama model"
-            },
-            "seed": {
-                "name": "Seed",
-                "tooltip": "Controls randomness of generation. Select non-fixed mode to force re-execution"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Prompt Output",
-                "tooltip": "Generated creative instruction"
-            }
-        }
+    "outputs": {
+      "0": {
+        "name": "Prompt Output",
+        "tooltip": "Result of enhancement"
+      }
     }
+  },
+  "ImageCaptionNode": {
+    "display_name": "✨Image Caption",
+    "description": "Generate captions with VLM. Multi-image ports grow automatically; image compression before sending is configurable.",
+    "inputs": {
+      "images": {
+        "name": "Images",
+        "tooltip": "Autogrow image inputs image_0, image_1, …"
+      },
+      "image_0": {
+        "name": "Image 1",
+        "tooltip": "Image #1. Connecting reveals the next port below."
+      },
+      "multi_image_mode": {
+        "name": "Multi Image Mode",
+        "tooltip": "Combined: one API call; Separate: per image"
+      },
+      "rule": {
+        "name": "Rule",
+        "tooltip": "Preset rule for this captioning run; the custom rule below is used only when set to Custom"
+      },
+      "custom_rule": {
+        "name": "Custom Rule",
+        "tooltip": "Enable to use the custom rule below, overriding the preset"
+      },
+      "custom_rule_content": {
+        "name": "Custom Rule Content",
+        "tooltip": "The custom rule text that replaces the preset rule"
+      },
+      "user_prompt": {
+        "name": "User Prompt",
+        "tooltip": "Extra instructions sent with the rule"
+      },
+      "compress_mode": {
+        "name": "Compress Mode",
+        "tooltip": "How images are compressed before being sent to the AI. Auto: size/quality picked by image count (1 image -> 1024px, quality 75; more images -> smaller). Off: send the original (sharpest, but slower and pricier; still force-compressed if an edge exceeds 4096 or the payload is too large). Custom: use the two settings below.",
+        "options": {
+          "自动（推荐）": "Auto (recommended)",
+          "关闭（原图）": "Off (original size)",
+          "自定义": "Custom"
+        }
+      },
+      "compress_max_edge": {
+        "name": "Max Edge",
+        "tooltip": "Only used when Compress Mode = Custom. Scales proportionally so the longest edge stays within this value (256-8192, step 64); default 1024."
+      },
+      "compress_quality": {
+        "name": "Quality",
+        "tooltip": "Only used when Compress Mode = Custom. JPEG quality 40-100; higher is sharper and heavier; default 75."
+      },
+      "vlm_service": {
+        "name": "VLM Service",
+        "tooltip": "Which API service/model to use for this run; right-click the dropdown to switch services"
+      },
+      "ollama_auto_unload": {
+        "name": "Auto Unload",
+        "tooltip": "Unload the Ollama model after this request to free VRAM (this node only; the same-named setting only affects the frontend assistant)"
+      },
+      "seed": {
+        "name": "Seed",
+        "tooltip": "Output is deterministic: a fixed seed always gives the same result. Use random/increment to force a re-run (ComfyUI uses the seed to decide whether it may reuse its cache)."
+      },
+      "image_1": {
+        "name": "Image 2",
+        "tooltip": "Image #2. Connecting reveals the next port below."
+      },
+      "image_2": {
+        "name": "Image 3",
+        "tooltip": "Image #3. Connecting reveals the next port below."
+      },
+      "image_3": {
+        "name": "Image 4",
+        "tooltip": "Image #4. Connecting reveals the next port below."
+      },
+      "image_4": {
+        "name": "Image 5",
+        "tooltip": "Image #5. Connecting reveals the next port below."
+      },
+      "image_5": {
+        "name": "Image 6",
+        "tooltip": "Image #6. Connecting reveals the next port below."
+      },
+      "image_6": {
+        "name": "Image 7",
+        "tooltip": "Image #7. Connecting reveals the next port below."
+      },
+      "image_7": {
+        "name": "Image 8",
+        "tooltip": "Image #8. Connecting reveals the next port below."
+      },
+      "image_8": {
+        "name": "Image 9",
+        "tooltip": "Image #9. Connecting reveals the next port below."
+      },
+      "image_9": {
+        "name": "Image 10",
+        "tooltip": "Image #10. Connecting reveals the next port below."
+      },
+      "image_10": {
+        "name": "Image 11",
+        "tooltip": "Image #11. Connecting reveals the next port below."
+      },
+      "image_11": {
+        "name": "Image 12",
+        "tooltip": "Image #12. Connecting reveals the next port below."
+      },
+      "image_12": {
+        "name": "Image 13",
+        "tooltip": "Image #13. Connecting reveals the next port below."
+      },
+      "image_13": {
+        "name": "Image 14",
+        "tooltip": "Image #14. Connecting reveals the next port below."
+      },
+      "image_14": {
+        "name": "Image 15",
+        "tooltip": "Image #15. Connecting reveals the next port below."
+      },
+      "image_15": {
+        "name": "Image 16",
+        "tooltip": "Image #16. Connecting reveals the next port below."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "Prompt Output",
+        "tooltip": "Generated caption"
+      },
+      "1": {
+        "name": "Prompt List",
+        "tooltip": "Per-image or per-call results"
+      },
+      "2": {
+        "name": "Sent Size",
+        "tooltip": "Actual size/weight sent to the AI this run, e.g. 1536x2304 -> 683x1024 (scale 0.445x) 4KB; shows \"uncompressed\" when compression is off. Caption coordinates refer to this size."
+      }
+    }
+  },
+  "PromptTranslate": {
+    "display_name": "✨Prompt Translate",
+    "description": "Translate prompt between languages",
+    "inputs": {
+      "source_text": {
+        "name": "Source Text",
+        "tooltip": "Text to translate"
+      },
+      "target_language": {
+        "name": "Target Language",
+        "tooltip": "Target language; text that is already in it is returned unchanged",
+        "options": {
+          "English": "English",
+          "Chinese": "Chinese"
+        }
+      },
+      "translate_service": {
+        "name": "Translate Service",
+        "tooltip": "Which API service/model to use for this run; right-click the dropdown to switch services"
+      },
+      "ollama_auto_unload": {
+        "name": "Auto Unload",
+        "tooltip": "Unload the Ollama model after this request to free VRAM (this node only; the same-named setting only affects the frontend assistant)"
+      },
+      "seed": {
+        "name": "Seed",
+        "tooltip": "Output is deterministic: a fixed seed always gives the same result. Use random/increment to force a re-run (ComfyUI uses the seed to decide whether it may reuse its cache)."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "Prompt Output",
+        "tooltip": "Translated result"
+      }
+    }
+  },
+  "VideoCaptionNode": {
+    "display_name": "✨Video Caption",
+    "description": "Generate caption for video using VLM",
+    "inputs": {
+      "rule": {
+        "name": "Rule",
+        "tooltip": "Preset rule for this video captioning run; the custom rule below is used only when set to Custom"
+      },
+      "custom_rule": {
+        "name": "Custom Rule",
+        "tooltip": "Enable to use the custom rule below, overriding the preset"
+      },
+      "custom_rule_content": {
+        "name": "Custom Rule Content",
+        "tooltip": "The custom rule text that replaces the preset rule"
+      },
+      "user_prompt": {
+        "name": "User Prompt",
+        "tooltip": "Enter additional prompts here, sent with the rule"
+      },
+      "vlm_service": {
+        "name": "VLM Service",
+        "tooltip": "Which API service/model to use for this run; right-click the dropdown to switch services"
+      },
+      "sampling_mode": {
+        "name": "Sampling Mode",
+        "tooltip": "Select Auto (Uniform) to uniformly sample frames based on video length. Manual (Indices) mode allows manual frame selection via the '🎬Select Frames for Captioning' button",
+        "options": {
+          "Auto (Uniform)": "Auto (Uniform)",
+          "Manual (Indices)": "Manual (Indices)"
+        }
+      },
+      "frame_count": {
+        "name": "Frame Count",
+        "tooltip": "Number of frames to sample (Auto mode)"
+      },
+      "manual_indices": {
+        "name": "Manual Indices",
+        "tooltip": "Specific frame indices (Manual mode)"
+      },
+      "ollama_auto_unload": {
+        "name": "Auto Unload",
+        "tooltip": "Unload the Ollama model after this request to free VRAM (this node only; the same-named setting only affects the frontend assistant)"
+      },
+      "video": {
+        "name": "Video",
+        "tooltip": "Input Video"
+      },
+      "video_frames": {
+        "name": "Images",
+        "tooltip": "IMAGE batch of frames. Frames are compressed twice: first locally by count (<=4 frames 1024/q85, <=8 frames 896/80, more 768/75), then in the service by image count (e.g. 4-6 images 768/70). This node has no compression switch yet."
+      },
+      "seed": {
+        "name": "Seed",
+        "tooltip": "Output is deterministic: a fixed seed always gives the same result. Use random/increment to force a re-run (ComfyUI uses the seed to decide whether it may reuse its cache)."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "Prompt Output",
+        "tooltip": "Generated video caption"
+      },
+      "1": {
+        "name": "Preview frames",
+        "tooltip": "Preview frames"
+      }
+    }
+  },
+  "KontextPresetNode": {
+    "display_name": "✨Kontext Preset",
+    "description": "Only reads the preset; calls no model",
+    "inputs": {
+      "kontext": {
+        "name": "Kontext Preset",
+        "tooltip": "Pick a Kontext preset; the node outputs that preset's saved system prompt verbatim and calls no model."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "System Prompt",
+        "tooltip": "The saved system prompt of the selected preset."
+      }
+    }
+  }
 }

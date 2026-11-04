@@ -227,6 +227,7 @@ let versionCheckCache = {
 
 /**
  * 从 jsDelivr 获取最新版本号（通过读取 pyproject.toml）
+ * 注意：本仓库是社区改版，版本检查对比的是**本仓库**的 main 分支，不是上游仓库。
  * @returns {Promise<string|null>} 返回最新版本号，格式如 "1.2.3"，失败返回 null
  */
 async function fetchLatestVersion() {
@@ -236,7 +237,7 @@ async function fetchLatestVersion() {
     }
 
     try {
-        const response = await fetch('https://cdn.jsdelivr.net/gh/yawiii/ComfyUI-Prompt-Assistant@main/pyproject.toml', {
+        const response = await fetch('https://cdn.jsdelivr.net/gh/liangci-ai/ComfyUI-Prompt-Assistant-Custom@main/pyproject.toml', {
             cache: 'no-cache'
         });
 
@@ -333,14 +334,17 @@ function showRulesConfigModal() {
  * @returns {HTMLElement} 设置行元素
  */
 function createServiceSelector(type, label) {
-    const row = document.createElement("tr");
+    // 注意：新版 ComfyUI 前端会把自定义设置项渲染进一个普通 <div>（CustomFormValue 容器），
+    // 并不存在 <table>，所以这里用 div 代替原来的 tr/td，避免出现表格结构之外的非法布局。
+    const row = document.createElement("div");
     row.className = "promptwidget-settings-row";
 
-    const labelCell = document.createElement("td");
+    const labelCell = document.createElement("div");
     labelCell.className = "comfy-menu-label";
     row.appendChild(labelCell);
 
-    const selectCell = document.createElement("td");
+    const selectCell = document.createElement("div");
+    selectCell.className = "promptwidget-settings-value";
 
     // 创建加载占位容器
     const container = document.createElement("div");
@@ -352,12 +356,16 @@ function createServiceSelector(type, label) {
 
     let currentOptions = []; // 存储当前选项引用
     let updateDropdownOptions = null; // 存储更新函数
+    // 递增令牌：防止“初始加载”与“配置更新通知”等并发调用同时走首次加载逻辑，
+    // 否则会向同一容器插入两个下拉框（表现为两个选择框重叠）。
+    let updateToken = 0;
 
     /**
      * 更新下拉框内容
      * @param {boolean} force - 是否强制刷新数据
      */
     const updateContent = async (force = false) => {
+        const token = ++updateToken;
         try {
             if (force) {
                 // 如果是强制刷新（如配置变更或点击触发），先清除缓存
@@ -369,6 +377,11 @@ function createServiceSelector(type, label) {
                 serviceSelector.getServiceOptions(type),
                 serviceSelector.getCurrentService(type)
             ]);
+
+            // 已有更新的请求在路上，丢弃本次结果，避免重复渲染
+            if (token !== updateToken) {
+                return;
+            }
 
             // 如果已经存在下拉框实例，则尝试增量更新
             if (updateDropdownOptions) {
@@ -388,12 +401,16 @@ function createServiceSelector(type, label) {
             currentOptions = options;
             const res = createSelectGroup(label, options, currentService, { showLabel: false });
             const { group, select } = res;
-            updateDropdownOptions = res.updateOptions;
+
+            // 容器内若已有下拉框（宿主重复调用渲染函数等），先清空，保证只保留一个控件
+            container.innerHTML = '';
 
             // 将 group 的子元素添加到容器
             while (group.firstChild) {
                 container.appendChild(group.firstChild);
             }
+
+            updateDropdownOptions = res.updateOptions;
 
             // 监听点击/按下事件：当用户准备点击下拉框时，尝试静默同步最新配置
             const dropdownContainer = container.querySelector('.pa-dropdown');
@@ -449,6 +466,12 @@ function createServiceSelector(type, label) {
 
     // 监听配置更新事件（当 API 配置管理器修改配置后触发）
     const onConfigUpdated = () => {
+        // ComfyUI 设置面板重渲染后旧的设置行会被丢弃，这时移除监听，
+        // 避免监听器越积越多以及无意义的后台刷新。
+        if (!row.isConnected) {
+            window.removeEventListener('pa-config-updated', onConfigUpdated);
+            return;
+        }
         logger.debug(`收到配置更新通知，同步${label}状态...`);
         updateContent(true);
     };
@@ -683,17 +706,20 @@ export async function registerSettings() {
                 {
                     id: "PromptAssistant.Features.APIConfig",
                     name: "百度和大语言模型API配置",
-                    category: ["✨提示词小助手", " 配置", "API配置"],
+                    category: ["✨提示词小助手", "配置", "API配置"],
                     tooltip: "配置或修改API信息",
                     type: () => {
-                        const row = document.createElement("tr");
+                        // 新版 ComfyUI 前端把自定义设置项渲染进普通 <div>，没有 <table> 上下文，
+                        // 因此这里用 div 替代 tr/td，避免非法表格结构导致的布局异常。
+                        const row = document.createElement("div");
                         row.className = "promptwidget-settings-row";
 
-                        const labelCell = document.createElement("td");
+                        const labelCell = document.createElement("div");
                         labelCell.className = "comfy-menu-label";
                         row.appendChild(labelCell);
 
-                        const buttonCell = document.createElement("td");
+                        const buttonCell = document.createElement("div");
+                        buttonCell.className = "promptwidget-settings-value";
                         const button = createLoadingButton(tUI("API管理器"), async () => {
                             showAPIConfigModal();
                         }, false); // 设置 showSuccessToast 为 false
@@ -709,7 +735,7 @@ export async function registerSettings() {
                 {
                     id: "PromptAssistant.Service.Translate",
                     name: "选择翻译服务",
-                    category: ["✨提示词小助手", " 配置", "翻译"],
+                    category: ["✨提示词小助手", "配置", "翻译"],
                     tooltip: "选择一个服务商用于翻译，也可以通过右键翻译按钮来切换",
                     type: () => {
                         return createServiceSelector('translate', '翻译');
@@ -720,7 +746,7 @@ export async function registerSettings() {
                 {
                     id: "PromptAssistant.Service.LLM",
                     name: "选择提示词优化服务",
-                    category: ["✨提示词小助手", " 配置", "提示词优化"],
+                    category: ["✨提示词小助手", "配置", "提示词优化"],
                     tooltip: "选择一个服务商用于提示词优化，也可以通过右键提示词优化按钮来切换",
                     type: () => {
                         return createServiceSelector('llm', '提示词优化');
@@ -731,7 +757,7 @@ export async function registerSettings() {
                 {
                     id: "PromptAssistant.Service.VLM",
                     name: "选择图像反推服务",
-                    category: ["✨提示词小助手", " 配置", "图像反推"],
+                    category: ["✨提示词小助手", "配置", "图像反推"],
                     tooltip: "选择一个服务商用于图像反推，也可以通过右键反推按钮来切换",
                     type: () => {
                         return createServiceSelector('vlm', '图像反推');
@@ -806,7 +832,7 @@ export async function registerSettings() {
                 {
                     id: "PromptAssistant.Features.UseTranslateCache",
                     name: "使用翻译缓存",
-                    category: ["✨提示词小助手", " 翻译功能设置", "翻译缓存"],
+                    category: ["✨提示词小助手", "翻译功能设置", "翻译缓存"],
                     type: "boolean",
                     defaultValue: true,
                     tooltip: "开启后，如果翻译内容翻译过，则使用历史翻译结果，避免相同内容重复翻译改变原意。如果需要重新翻译，请随便加一个空格即可跳过缓存。",
@@ -821,7 +847,7 @@ export async function registerSettings() {
                 {
                     id: "PromptAssistant.Features.CacheMixedLangTranslation",
                     name: "混合语言翻译进行缓存",
-                    category: ["✨提示词小助手", " 翻译功能设置", "混合语言缓存"],
+                    category: ["✨提示词小助手", "翻译功能设置", "混合语言缓存"],
                     type: "boolean",
                     defaultValue: false,
                     tooltip: "关闭时，中英文混合内容的翻译结果不会写入缓存，避免污染缓存。开启后会正常缓存。",
@@ -835,7 +861,7 @@ export async function registerSettings() {
                 {
                     id: "PromptAssistant.Features.MixedLangTranslateRule",
                     name: "混合语言翻译规则",
-                    category: ["✨提示词小助手", " 翻译功能设置", "混合语言规则"],
+                    category: ["✨提示词小助手", "翻译功能设置", "混合语言规则"],
                     type: "combo",
                     options: [
                         { text: "翻译成英文", value: "to_en" },
@@ -855,7 +881,7 @@ export async function registerSettings() {
                 {
                     id: "PromptAssistant.Features.TranslateFormatPunctuation",
                     name: "始终使用半角标点符号",
-                    category: ["✨提示词小助手", " 翻译功能设置", "标点处理"],
+                    category: ["✨提示词小助手", "翻译功能设置", "标点处理"],
                     type: "boolean",
                     defaultValue: false,
                     tooltip: "打开后，翻译结果会自动将中文标点符号替换成英文标点符号",
@@ -867,7 +893,7 @@ export async function registerSettings() {
                 {
                     id: "PromptAssistant.Features.TranslateFormatSpace",
                     name: "自动移除多余空格",
-                    category: ["✨提示词小助手", " 翻译功能设置", "空格处理"],
+                    category: ["✨提示词小助手", "翻译功能设置", "空格处理"],
                     type: "boolean",
                     defaultValue: false,
                     tooltip: "打开后，翻译结果会自动移除多余空格",
@@ -879,7 +905,7 @@ export async function registerSettings() {
                 {
                     id: "PromptAssistant.Features.TranslateFormatDots",
                     name: "移除多余连续点号",
-                    category: ["✨提示词小助手", " 翻译功能设置", "点号处理"],
+                    category: ["✨提示词小助手", "翻译功能设置", "点号处理"],
                     type: "boolean",
                     defaultValue: false,
                     tooltip: "打开后，翻译结果会将多余的“......”统一为“...”",
@@ -891,7 +917,7 @@ export async function registerSettings() {
                 {
                     id: "PromptAssistant.Features.TranslateFormatNewline",
                     name: "保留换行符",
-                    category: ["✨提示词小助手", " 翻译功能设置", "换行处理"],
+                    category: ["✨提示词小助手", "翻译功能设置", "换行处理"],
                     type: "boolean",
                     defaultValue: true,
                     tooltip: "打开后，翻译结果会尽量保持原文的换行，避免翻译后丢失段落",
@@ -995,14 +1021,14 @@ export async function registerSettings() {
 
                 {
                     id: "PromptAssistant.Settings.IconOpacity",
-                    name: " 小助手图标不透明度",
+                    name: "小助手图标不透明度",
                     category: ["✨提示词小助手", "界面", "小助手图标"],
                     type: "slider",
                     min: 0,
                     max: 100,
                     step: 1,
                     defaultValue: 20,
-                    tooltip: "设置折叠后小助手图标的不透明度",
+                    tooltip: "折叠后那个悬浮小助手图标的不透明度（0 完全透明看不到，100 完全不透明），默认 20%，调低更不挡画面",
                     onChange: (value) => {
                         // 将0-100的值转换为0-1的透明度
                         const opacity = value * 0.01;
@@ -1023,14 +1049,17 @@ export async function registerSettings() {
                     category: ["✨提示词小助手", "系统", "清理缓存"],
                     tooltip: "清理所有缓存，包括历史记录、标签、翻译缓存、节点文档翻译缓存",
                     type: () => {
-                        const row = document.createElement("tr");
+                        // 新版 ComfyUI 前端把自定义设置项渲染进普通 <div>，没有 <table> 上下文，
+                        // 因此这里用 div 替代 tr/td，避免非法表格结构导致的布局异常。
+                        const row = document.createElement("div");
                         row.className = "promptwidget-settings-row";
 
-                        const labelCell = document.createElement("td");
+                        const labelCell = document.createElement("div");
                         labelCell.className = "comfy-menu-label";
                         row.appendChild(labelCell);
 
-                        const buttonCell = document.createElement("td");
+                        const buttonCell = document.createElement("div");
+                        buttonCell.className = "promptwidget-settings-value";
                         const button = createLoadingButton(tUI("清理所有缓存"), async () => {
                             try {
                                 // 获取清理前的缓存统计
@@ -1134,18 +1163,19 @@ export async function registerSettings() {
                 {
                     id: "PromptAssistant.Settings.About",
                     name: "关于",
-                    category: ["✨提示词小助手", " ✨提示词小助手"],
+                    category: ["✨提示词小助手", "系统", "关于"],
+                    tooltip: "插件版本、项目仓库与作者链接；鼠标悬停「交流反馈」徽标可显示微信交流群二维码",
                     type: () => {
-                        const row = document.createElement("tr");
+                        const row = document.createElement("div");
                         row.className = "promptwidget-settings-row";
-                        const cell = document.createElement("td");
-                        cell.colSpan = 2;
+                        const cell = document.createElement("div");
                         cell.style.display = "flex";
                         cell.style.alignItems = "center";
                         cell.style.gap = "12px";
                         // 版本徽标容器（整体可点击跳转最新版本）
                         const versionLink = document.createElement("a");
-                        versionLink.href = "https://github.com/yawiii/ComfyUI-Prompt-Assistant/releases/latest";
+                        // 本仓库是社区改版：版本徽标跳转到本仓库的 releases，而不是上游仓库
+                        versionLink.href = "https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/releases/latest";
                         versionLink.target = "_blank";
                         versionLink.style.textDecoration = "none";
                         versionLink.style.display = "flex";
@@ -1209,7 +1239,22 @@ export async function registerSettings() {
 
                         cell.appendChild(versionLink);
 
-                        // GitHub 徽标
+                        // 本改版仓库徽标（社区改版：明确区分「本仓库」与「原作者仓库」）
+                        const forkTag = document.createElement("a");
+                        forkTag.href = "https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom";
+                        forkTag.target = "_blank";
+                        forkTag.style.textDecoration = "none";
+                        forkTag.style.display = "flex";
+                        forkTag.style.alignItems = "center";
+                        const forkBadge = document.createElement("img");
+                        forkBadge.alt = "本改版仓库";
+                        forkBadge.src = "https://img.shields.io/github/stars/liangci-ai/ComfyUI-Prompt-Assistant-Custom?style=flat&logo=github&logoColor=%23292F34&label=%E6%9C%AC%E6%94%B9%E7%89%88&labelColor=%23FFFFFF&color=blue";
+                        forkBadge.style.display = "block";
+                        forkBadge.style.height = "20px";
+                        forkTag.appendChild(forkBadge);
+                        cell.appendChild(forkTag);
+
+                        // 原作者 GitHub 徽标（保留原作者署名与链接，属于署名义务，请勿删除）
                         const authorTag = document.createElement("a");
                         authorTag.href = "https://github.com/yawiii/ComfyUI-Prompt-Assistant";
                         authorTag.target = "_blank";
@@ -1332,21 +1377,54 @@ export async function registerSettings() {
                     }
                 },
 
+                // 反推任务的最大输出 Token（全局覆盖，0 = 用 API 管理器里该模型的配置）
+                {
+                    id: "PromptAssistant.Settings.VisionMaxTokens",
+                    name: "反推任务最大Token数",
+                    category: ["✨提示词小助手", "配置", "输出与截断"],
+                    type: "number",
+                    min: 0,
+                    step: 256,
+                    defaultValue: 0,
+                    tooltip: "图像/视频反推时一次性发给模型的 max_tokens。0 = 使用「API 管理器」里该模型配置的「最大Token数」；填正数（如 8192、16384、32768）则强制使用这个值。这里不设上限，真正能输出多长由服务商与模型决定；旧版本会在视觉任务里把它压到 1500，导致长描述被截断。",
+                    onChange: (value) => {
+                        const number = Math.max(0, Math.floor(Number(value) || 0));
+                        logger.log(`反推任务最大Token数 - 已设为 ${number === 0 ? "跟随模型配置" : number}`);
+                        return number;
+                    }
+                },
+
+                // 普通请求也强制发送 max_tokens（防止服务端默认值太小导致隐性截断）
+                {
+                    id: "PromptAssistant.Settings.AlwaysSendMaxTokens",
+                    name: "总是发送最大Token数",
+                    category: ["✨提示词小助手", "配置", "输出与截断"],
+                    type: "boolean",
+                    defaultValue: false,
+                    tooltip: "开启后，即使「启用高级参数」是关闭状态，翻译/扩写等普通请求也会带上 max_tokens。部分服务商在不传该参数时用很小的默认值（2048/4096），长内容会被提前截断。若服务商因未知参数报错，请关闭本项。",
+                    onChange: (value) => {
+                        logger.log(`总是发送最大Token数 - 已${value ? "启用" : "禁用"}`);
+                    }
+                },
+
                 // 规则配置按钮
                 {
                     id: "PromptAssistant.Features.RulesConfig",
                     name: "提示词优化和反推规则修改",
-                    category: ["✨提示词小助手", " 配置", "规则"],
+                    category: ["✨提示词小助手", "配置", "规则"],
                     tooltip: "可以自定义提示词优化规则，和反推提示词规则，使得提示词生成更加符合你的需求",
                     type: () => {
-                        const row = document.createElement("tr");
+                        // 新版 ComfyUI 前端把自定义设置项渲染进普通 <div>，没有 <table> 上下文，
+                        // 因此这里用 div 替代 tr/td，避免非法表格结构导致的布局异常。
+                        const row = document.createElement("div");
                         row.className = "promptwidget-settings-row";
 
-                        const labelCell = document.createElement("td");
+                        const labelCell = document.createElement("div");
                         labelCell.className = "comfy-menu-label";
                         row.appendChild(labelCell);
 
-                        const buttonCell = document.createElement("td");
+                        const buttonCell = document.createElement("div");
+                        buttonCell.className = "promptwidget-settings-value";
                         const button = createLoadingButton(tUI("规则管理器"), async () => {
                             showRulesConfigModal();
                         }, false);

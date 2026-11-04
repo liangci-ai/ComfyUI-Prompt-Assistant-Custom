@@ -72,6 +72,10 @@ export function createSettingsDialog(options) {
         // 创建弹窗
         const modal = document.createElement('div');
         modal.className = 'settings-modal pa-settings-root';
+        // 把插件弹窗标注为对话框：新版 ComfyUI 前端用 [role="dialog"] 等选择器判断
+        // “点击是否落在弹窗/浮层内部”，未标注时插件弹窗上的点击会被当作“弹窗外部点击”，
+        // 从而把底下打开着的 ComfyUI 原生设置弹窗一起关掉。
+        modal.setAttribute('role', 'dialog');
 
         // 如果提供了额外的对话框类名，添加到modal
         if (dialogClassName) {
@@ -184,6 +188,8 @@ export function createSettingsDialog(options) {
         const closeButton = document.createElement('button');
         closeButton.className = 'p-dialog-header-icon p-dialog-header-close p-link';
         closeButton.setAttribute('aria-label', tUI('关闭'));
+        // title 才会在鼠标悬停时显示提示，aria-label 只给读屏软件用，所以两个都设
+        closeButton.title = tUI('关闭');
         closeButton.innerHTML = '<span class="pi pi-times"></span>';
         closeButton.onclick = () => {
             handleCloseModal(false);
@@ -575,6 +581,8 @@ export function createInputGroup(label, placeholder, type = 'text') {
         increaseBtn.className = 'number-input-button';
         increaseBtn.type = 'button';
         increaseBtn.innerHTML = '<i class="pi pi-chevron-up"></i>';
+        increaseBtn.title = tUI('增加');
+        increaseBtn.setAttribute('aria-label', tUI('增加'));
         increaseBtn.addEventListener('click', () => {
             const step = parseFloat(input.step) || 1;
             const max = input.max ? parseFloat(input.max) : Infinity;
@@ -590,6 +598,8 @@ export function createInputGroup(label, placeholder, type = 'text') {
         decreaseBtn.className = 'number-input-button';
         decreaseBtn.type = 'button';
         decreaseBtn.innerHTML = '<i class="pi pi-chevron-down"></i>';
+        decreaseBtn.title = tUI('减少');
+        decreaseBtn.setAttribute('aria-label', tUI('减少'));
         decreaseBtn.addEventListener('click', () => {
             const step = parseFloat(input.step) || 1;
             const min = input.min ? parseFloat(input.min) : -Infinity;
@@ -636,9 +646,12 @@ export function createSelectGroup(label, options, initialValue = null, config = 
     dropdownContainer.style.position = 'relative'; // Needed for panel positioning
 
     // Hidden select for form data and accessibility
+    // 注意：pa-visually-hidden 是插件自有的视觉隐藏类，CSS 中全局生效；
+    // 新版 ComfyUI 前端不再提供 PrimeVue 的 .p-hidden-accessible 隐藏规则，
+    // 只写 p-hidden-accessible 会让原生 select 在插件弹窗之外（如设置面板）直接显示出来。
     const select = document.createElement('select');
     const hiddenContainer = document.createElement('div');
-    hiddenContainer.className = 'p-hidden-accessible';
+    hiddenContainer.className = 'p-hidden-accessible pa-visually-hidden';
     hiddenContainer.appendChild(select);
 
     // Visible Part: Label and Trigger
@@ -652,6 +665,9 @@ export function createSelectGroup(label, options, initialValue = null, config = 
     // Dropdown Panel (the menu)
     const dropdownPanel = document.createElement('div');
     dropdownPanel.className = 'pa-dropdown-panel p-dropdown-panel p-component settings-modal-dropdown-panel';
+    // 面板挂在 document.body 上：标注 role 让新版 ComfyUI 前端把它识别为“浮层内部”，
+    // 避免在面板上点击时被判定为“弹窗外点击”（会关掉底下的 ComfyUI 原生弹窗）。
+    dropdownPanel.setAttribute('role', 'listbox');
     dropdownPanel.style.display = 'none'; // Initially hidden
     // z-index 由 CSS 的 --settings-dropdown-z-index 变量管理
 
@@ -901,6 +917,7 @@ export function createComboBoxGroup(label, options = [], initialValue = '', conf
     // ---下拉面板---
     const dropdownPanel = document.createElement('div');
     dropdownPanel.className = 'pa-dropdown-panel pa-combobox-panel p-dropdown-panel p-component settings-modal-dropdown-panel';
+    dropdownPanel.setAttribute('role', 'listbox');
     dropdownPanel.style.display = 'none';
 
     const dropdownItemsWrapper = document.createElement('div');
@@ -1643,6 +1660,7 @@ export function showContextMenu(options) {
 
     const menu = document.createElement('div');
     menu.className = 'pa-context-menu pa-context-menu-show'; // 直接显示
+    menu.setAttribute('role', 'menu');
 
     // 我们需要手动设置样式以确保它立即可见但可以被定位
     menu.style.display = 'block';
@@ -1814,6 +1832,7 @@ export function createTooltip(options) {
     const createTooltipElement = () => {
         tooltip = document.createElement('div');
         tooltip.className = 'pa-tooltip';
+        tooltip.setAttribute('role', 'tooltip');
         tooltip.textContent = tUI(content, content);
 
         // 创建箭头
@@ -2253,6 +2272,8 @@ export function createSplitButton(options) {
     menuBtn.style.borderTopLeftRadius = '0';
     menuBtn.style.borderBottomLeftRadius = '0';
     menuBtn.innerHTML = '<span class="p-button-icon pi pi-chevron-down"></span>';
+    menuBtn.title = tUI('展开更多操作');
+    menuBtn.setAttribute('aria-label', tUI('展开更多操作'));
 
     container.appendChild(mainKey);
     container.appendChild(menuBtn);
@@ -2607,6 +2628,8 @@ export function createSelectButtonGroup(label, options, initialValue, config = {
                 labelSpan.className = 'pa-select-button-label';
                 labelSpan.textContent = tUI(option.label, option.label);
                 button.appendChild(labelSpan);
+                // 悬停提示用标签文本；只有图标没有文字时也能看出是哪个选项
+                button.title = tUI(option.label, option.label);
             }
 
             // 点击事件

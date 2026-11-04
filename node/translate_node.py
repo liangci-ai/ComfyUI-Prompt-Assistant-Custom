@@ -1,4 +1,4 @@
-"""
+﻿"""
 提示词翻译节点 - V3 版本
 
 V3 迁移说明：
@@ -53,18 +53,22 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
                     default="",
                     multiline=True,
                     placeholder="Input text to translate...",
-                    tooltip="Text to translate",
+                    tooltip="要翻译的文本，接上游节点输出的提示词，也可以直接在这里输入",
                 ),
                 io.Combo.Input(
                     "target_language",
                     options=["English", "Chinese"],
                     default="English",
+                    tooltip="目标语言。源语言会自动识别：含中文按中文处理，纯英文字符按英文处理",
                 ),
                 io.Combo.Input(
                     "translate_service",
                     options=service_options,
                     default=default_service,
-                    tooltip="Select translation service and model",
+                    tooltip=(
+                        "翻译使用的服务。选「百度翻译」时走百度翻译接口，"
+                        "选其他项时走对应的大语言模型；也可以在翻译按钮上右键切换"
+                    ),
                 ),
                 # Ollama 自动释放显存
                 io.Boolean.Input(
@@ -72,7 +76,7 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
                     default=True,
                     label_on="Enable",
                     label_off="Disable",
-                    tooltip="Auto unload Ollama model after generation",
+                    tooltip="只对 Ollama 服务有效：生成结束后自动卸载模型，释放显存",
                 ),
                 io.Int.Input(
                     "seed",
@@ -80,10 +84,17 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
                     min=0,
                     max=0xffffffffffffffff,
                     control_after_generate=True,
+                    tooltip=(
+                        "翻译本身不是随机的，这个值只用于判断是否重跑："
+                        "改成非固定值（randomize 等）会强制重新执行"
+                    ),
                 ),
             ],
             outputs=[
-                io.String.Output("translated_text"),
+                io.String.Output(
+                    "translated_text",
+                    tooltip="翻译结果文本；源文本为空时原样输出空串，检测到已是目标语言时原样返回源文本"
+                ),
             ],
             hidden=[io.Hidden.unique_id],
         )

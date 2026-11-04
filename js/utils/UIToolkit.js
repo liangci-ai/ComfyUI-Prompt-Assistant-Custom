@@ -371,6 +371,12 @@ class UIToolkit {
         try {
             button.innerHTML = '';
 
+            // 提示文本同时挂到按钮上：悬停按钮任何位置都能看到说明，读屏软件也能读到
+            if (alt) {
+                button.title = alt;
+                button.setAttribute('aria-label', alt);
+            }
+
             // 判断是否是PrimeIcon
             if (icon.startsWith('pi-')) {
                 const iconSpan = document.createElement('span');

@@ -1,234 +1,303 @@
 {
-    "PromptExpand": {
-        "display_name": "✨Expansão de Prompt",
-        "description": "Melhore e expanda o prompt usando LLM",
-        "inputs": {
-            "rule": {
-                "name": "Regra",
-                "tooltip": "Regra predefinida para expansão de prompt"
-            },
-            "custom_rule": {
-                "name": "Regra Personalizada",
-                "tooltip": "Ativar entrada de regra personalizada abaixo"
-            },
-            "custom_rule_content": {
-                "name": "Conteúdo da Regra",
-                "tooltip": "Insira sua regra personalizada aqui"
-            },
-            "user_prompt": {
-                "name": "Prompt do Usuário",
-                "tooltip": "Seu prompt a ser expandido"
-            },
-            "llm_service": {
-                "name": "Serviço LLM",
-                "tooltip": "Selecione o Serviço LLM"
-            },
-            "ollama_auto_unload": {
-                "name": "Descarregamento Automático",
-                "tooltip": "Descarregar o modelo Ollama automaticamente"
-            },
-            "source_text": {
-                "name": "Texto de Origem",
-                "tooltip": "Entrada de texto opcional"
-            },
-            "seed": {
-                "name": "Semente",
-                "tooltip": "Controla a aleatoriedade da geração. Selecione um modo não fixo para forçar a reexecução"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Saída do Prompt",
-                "tooltip": "Reusltado da expansão"
-            }
-        }
+  "PromptExpand": {
+    "display_name": "✨Expansão de Prompt",
+    "description": "Melhore e expanda o prompt usando LLM",
+    "inputs": {
+      "rule": {
+        "name": "Regra",
+        "tooltip": "Regra predefinida para aprimorar o prompt; a regra personalizada abaixo só é usada no modo Personalizado"
+      },
+      "custom_rule": {
+        "name": "Regra Personalizada",
+        "tooltip": "Ative para usar a regra personalizada abaixo no lugar do preset"
+      },
+      "custom_rule_content": {
+        "name": "Conteúdo da Regra",
+        "tooltip": "Texto da regra personalizada que substitui o preset"
+      },
+      "user_prompt": {
+        "name": "Prompt do Usuário",
+        "tooltip": "Seu prompt a ser expandido"
+      },
+      "llm_service": {
+        "name": "Serviço LLM",
+        "tooltip": "Serviço/modelo de API a usar; clique com o botão direito na lista para trocar de serviço"
+      },
+      "ollama_auto_unload": {
+        "name": "Descarregamento Automático",
+        "tooltip": "Descarregar o modelo Ollama após a requisição para liberar VRAM (só neste nó; o ajuste de mesmo nome afeta apenas o frontend)"
+      },
+      "source_text": {
+        "name": "Texto de Origem",
+        "tooltip": "Texto de origem opcional, enviado como contexto"
+      },
+      "seed": {
+        "name": "Semente",
+        "tooltip": "A saída é determinística: com seed fixa o resultado é sempre igual. Use aleatória/incremento para forçar nova execução (o ComfyUI usa a seed para decidir reutilizar o cache)."
+      }
     },
-    "ImageCaptionNode": {
-        "display_name": "✨Legenda de Imagem",
-        "description": "Gerar descrição da imagem usando VLM",
-        "inputs": {
-            "image": {
-                "name": "Imagem",
-                "tooltip": "Imagem de entrada"
-            },
-            "rule": {
-                "name": "Regra",
-                "tooltip": "Regra predefinida para geração de legenda"
-            },
-            "custom_rule": {
-                "name": "Regra Personalizada",
-                "tooltip": "Ativar entrada de regra personalizada"
-            },
-            "custom_rule_content": {
-                "name": "Conteúdo da Regra",
-                "tooltip": "Conteúdo da regra personalizada"
-            },
-            "user_prompt": {
-                "name": "Prompt do Usuário",
-                "tooltip": "Insira prompts adicionais aqui, enviados com a regra"
-            },
-            "vlm_service": {
-                "name": "Serviço VLM",
-                "tooltip": "Selecione o Serviço VLM"
-            },
-            "ollama_auto_unload": {
-                "name": "Descarregamento Automático",
-                "tooltip": "Descarregar o modelo Ollama automaticamente"
-            },
-            "seed": {
-                "name": "Semente",
-                "tooltip": "Controla a aleatoriedade da geração. Selecione um modo não fixo para forçar a reexecução"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Saída do Prompt",
-                "tooltip": "Legenda gerada (combinada para lotes)"
-            },
-            "1": {
-                "name": "Lista de Prompts",
-                "tooltip": "Lista de legendas para cada imagem no lote"
-            }
-        }
-    },
-    "PromptTranslate": {
-        "display_name": "✨Tradução de Prompt",
-        "description": "Traduzir prompt entre idiomas",
-        "inputs": {
-            "source_text": {
-                "name": "Texto de Origem",
-                "tooltip": "Texto a ser traduzido"
-            },
-            "target_language": {
-                "name": "Idioma de Destino",
-                "tooltip": "Idioma alvo para tradução",
-                "options": {
-                    "English": "Inglês",
-                    "Chinese": "Chinês"
-                }
-            },
-            "translate_service": {
-                "name": "Serviço de Tradução",
-                "tooltip": "Selecione o Serviço de Tradução"
-            },
-            "ollama_auto_unload": {
-                "name": "Descarregamento Automático",
-                "tooltip": "Descarregar o modelo Ollama automaticamente"
-            },
-            "seed": {
-                "name": "Semente",
-                "tooltip": "Controla a aleatoriedade da geração. Selecione um modo não fixo para forçar a reexecução"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Saída do Prompt",
-                "tooltip": "Resultado da tradução"
-            }
-        }
-    },
-    "VideoCaptionNode": {
-        "display_name": "✨Legenda de Vídeo",
-        "description": "Gerar descrição do vídeo usando VLM",
-        "inputs": {
-            "rule": {
-                "name": "Regra",
-                "tooltip": "Regra predefinida para legenda do vídeo"
-            },
-            "custom_rule": {
-                "name": "Regra Personalizada",
-                "tooltip": "Ativar entrada de regra personalizada"
-            },
-            "custom_rule_content": {
-                "name": "Conteúdo da Regra",
-                "tooltip": "Conteúdo da regra personalizada"
-            },
-            "user_prompt": {
-                "name": "Prompt do Usuário",
-                "tooltip": "Insira prompts adicionais aqui, enviados com a regra"
-            },
-            "vlm_service": {
-                "name": "Serviço VLM",
-                "tooltip": "Selecione o Serviço VLM"
-            },
-            "sampling_mode": {
-                "name": "Modo de Amostragem",
-                "tooltip": "Escolha Automático para amostrar frames pelo comprimento do vídeo. Manual permite seleção exata.",
-                "options": {
-                    "Auto (Uniform)": "Automático (Uniforme)",
-                    "Manual (Indices)": "Manual (Índices)"
-                }
-            },
-            "frame_count": {
-                "name": "Contagem de Frames",
-                "tooltip": "Número de frames a serem amostrados (Modo Auto)"
-            },
-            "manual_indices": {
-                "name": "Índices Manuais",
-                "tooltip": "Índices de frames específicos (Modo Manual)"
-            },
-            "ollama_auto_unload": {
-                "name": "Descarregamento Automático",
-                "tooltip": "Descarregar o modelo Ollama automaticamente"
-            },
-            "video": {
-                "name": "Vídeo",
-                "tooltip": "Vídeo de entrada"
-            },
-            "seed": {
-                "name": "Semente",
-                "tooltip": "Controla a aleatoriedade da geração. Selecione um modo não fixo para forçar a reexecução"
-            },
-            "video_frames": {
-                "name": "Imagens",
-                "tooltip": "Sequência de imagens (IMAGE batch)"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Saída do Prompt",
-                "tooltip": "Legenda do vídeo gerada"
-            },
-            "1": {
-                "name": "Frames de Visualização",
-                "tooltip": "Quadros de pré-visualização"
-            }
-        }
-    },
-    "KontextPresetNode": {
-        "display_name": "✨Predefinição Kontext",
-        "description": "Gerar instruções criativas usando predefinições Kontext",
-        "inputs": {
-            "image": {
-                "name": "Imagem",
-                "tooltip": "Imagem de entrada"
-            },
-            "kontext_preset": {
-                "name": "Predefinição",
-                "tooltip": "Selecionar Predefinição Kontext"
-            },
-            "user_prompt": {
-                "name": "Prompt do Usuário",
-                "tooltip": "Insira prompts adicionais aqui, enviados com a predefinição"
-            },
-            "vlm_service": {
-                "name": "Serviço VLM",
-                "tooltip": "Selecione o Serviço VLM"
-            },
-            "ollama_auto_unload": {
-                "name": "Descarregamento Automático",
-                "tooltip": "Descarregar o modelo Ollama automaticamente"
-            },
-            "seed": {
-                "name": "Semente",
-                "tooltip": "Controla a aleatoriedade da geração. Selecione um modo não fixo para forçar a reexecução"
-            }
-        },
-        "outputs": {
-            "0": {
-                "name": "Saída do Prompt",
-                "tooltip": "Instrução criativa gerada"
-            }
-        }
+    "outputs": {
+      "0": {
+        "name": "Saída do Prompt",
+        "tooltip": "Reusltado da expansão"
+      }
     }
+  },
+  "ImageCaptionNode": {
+    "display_name": "✨Legenda de Imagem",
+    "description": "Gera legendas com VLM. Entradas multi-imagem dinâmicas; a compressão antes do envio é configurável.",
+    "inputs": {
+      "images": {
+        "name": "Imagens",
+        "tooltip": "Entrada multi-imagem dinâmica. Ao conectar, uma porta vazia é adicionada automaticamente abaixo: image_0, image_1…"
+      },
+      "image_0": {
+        "name": "Imagem 1",
+        "tooltip": "1ª imagem. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "multi_image_mode": {
+        "name": "Modo multi-imagem",
+        "tooltip": "Combinado: uma chamada de API analisa todas as imagens; Separado: cada imagem é processada separadamente."
+      },
+      "rule": {
+        "name": "Regra",
+        "tooltip": "Regra predefinida para esta legenda; a regra personalizada abaixo só é usada no modo Personalizado"
+      },
+      "custom_rule": {
+        "name": "Regra Personalizada",
+        "tooltip": "Ative para usar a regra personalizada abaixo no lugar do preset"
+      },
+      "custom_rule_content": {
+        "name": "Conteúdo da Regra",
+        "tooltip": "Texto da regra personalizada que substitui o preset"
+      },
+      "user_prompt": {
+        "name": "Prompt do Usuário",
+        "tooltip": "Insira prompts adicionais aqui, enviados com a regra"
+      },
+      "compress_mode": {
+        "name": "Modo de compressão",
+        "tooltip": "Como comprimir as imagens antes de enviar à IA. Automático: tamanho/qualidade conforme a quantidade (1 -> 1024px, qualidade 75; mais -> menor). Desligado: envia o original (mais nítido, porém mais lento e caro; compressão forçada se um lado passar de 4096 ou o volume for grande). Personalizado: os dois ajustes abaixo.",
+        "options": {
+          "自动（推荐）": "Automático (recomendado)",
+          "关闭（原图）": "Desativado (original)",
+          "自定义": "Personalizado"
+        }
+      },
+      "compress_max_edge": {
+        "name": "Lado máximo",
+        "tooltip": "Só com «Modo de compressão = Personalizado». Reduz proporcionalmente para o lado maior não passar deste valor (256-8192, passo 64). Padrão 1024."
+      },
+      "compress_quality": {
+        "name": "Qualidade",
+        "tooltip": "Só com «Modo de compressão = Personalizado». Qualidade JPEG 40-100; maior = mais nítido e pesado. Padrão 75."
+      },
+      "vlm_service": {
+        "name": "Serviço VLM",
+        "tooltip": "Serviço/modelo de API a usar; clique com o botão direito na lista para trocar de serviço"
+      },
+      "ollama_auto_unload": {
+        "name": "Descarregamento Automático",
+        "tooltip": "Descarregar o modelo Ollama após a requisição para liberar VRAM (só neste nó; o ajuste de mesmo nome afeta apenas o frontend)"
+      },
+      "seed": {
+        "name": "Semente",
+        "tooltip": "A saída é determinística: com seed fixa o resultado é sempre igual. Use aleatória/incremento para forçar nova execução (o ComfyUI usa a seed para decidir reutilizar o cache)."
+      },
+      "image_1": {
+        "name": "Imagem 2",
+        "tooltip": "Imagem nº 2. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_2": {
+        "name": "Imagem 3",
+        "tooltip": "Imagem nº 3. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_3": {
+        "name": "Imagem 4",
+        "tooltip": "Imagem nº 4. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_4": {
+        "name": "Imagem 5",
+        "tooltip": "Imagem nº 5. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_5": {
+        "name": "Imagem 6",
+        "tooltip": "Imagem nº 6. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_6": {
+        "name": "Imagem 7",
+        "tooltip": "Imagem nº 7. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_7": {
+        "name": "Imagem 8",
+        "tooltip": "Imagem nº 8. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_8": {
+        "name": "Imagem 9",
+        "tooltip": "Imagem nº 9. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_9": {
+        "name": "Imagem 10",
+        "tooltip": "Imagem nº 10. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_10": {
+        "name": "Imagem 11",
+        "tooltip": "Imagem nº 11. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_11": {
+        "name": "Imagem 12",
+        "tooltip": "Imagem nº 12. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_12": {
+        "name": "Imagem 13",
+        "tooltip": "Imagem nº 13. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_13": {
+        "name": "Imagem 14",
+        "tooltip": "Imagem nº 14. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_14": {
+        "name": "Imagem 15",
+        "tooltip": "Imagem nº 15. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "image_15": {
+        "name": "Imagem 16",
+        "tooltip": "Imagem nº 16. Ao conectar, a próxima porta vazia aparece abaixo."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "Saída do Prompt",
+        "tooltip": "Legenda gerada (combinada para lotes)"
+      },
+      "1": {
+        "name": "Lista de Prompts",
+        "tooltip": "Lista de legendas para cada imagem no lote"
+      },
+      "2": {
+        "name": "Tamanho enviado",
+        "tooltip": "Tamanho/peso reais enviados à IA nesta execução, ex. 1536x2304 -> 683x1024 (escala 0.445x) 4KB; mostra «sem compressão» quando desligado. As coordenadas da legenda referem-se a este tamanho."
+      }
+    }
+  },
+  "PromptTranslate": {
+    "display_name": "✨Tradução de Prompt",
+    "description": "Traduzir prompt entre idiomas",
+    "inputs": {
+      "source_text": {
+        "name": "Texto de Origem",
+        "tooltip": "Texto a ser traduzido"
+      },
+      "target_language": {
+        "name": "Idioma de Destino",
+        "tooltip": "Idioma de destino; texto que já esteja nele volta sem alteração",
+        "options": {
+          "English": "Inglês",
+          "Chinese": "Chinês"
+        }
+      },
+      "translate_service": {
+        "name": "Serviço de Tradução",
+        "tooltip": "Serviço/modelo de API a usar; clique com o botão direito na lista para trocar de serviço"
+      },
+      "ollama_auto_unload": {
+        "name": "Descarregamento Automático",
+        "tooltip": "Descarregar o modelo Ollama após a requisição para liberar VRAM (só neste nó; o ajuste de mesmo nome afeta apenas o frontend)"
+      },
+      "seed": {
+        "name": "Semente",
+        "tooltip": "A saída é determinística: com seed fixa o resultado é sempre igual. Use aleatória/incremento para forçar nova execução (o ComfyUI usa a seed para decidir reutilizar o cache)."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "Saída do Prompt",
+        "tooltip": "Resultado da tradução"
+      }
+    }
+  },
+  "VideoCaptionNode": {
+    "display_name": "✨Legenda de Vídeo",
+    "description": "Gerar descrição do vídeo usando VLM",
+    "inputs": {
+      "rule": {
+        "name": "Regra",
+        "tooltip": "Regra predefinida para esta legenda de vídeo; a regra personalizada abaixo só é usada no modo Personalizado"
+      },
+      "custom_rule": {
+        "name": "Regra Personalizada",
+        "tooltip": "Ative para usar a regra personalizada abaixo no lugar do preset"
+      },
+      "custom_rule_content": {
+        "name": "Conteúdo da Regra",
+        "tooltip": "Texto da regra personalizada que substitui o preset"
+      },
+      "user_prompt": {
+        "name": "Prompt do Usuário",
+        "tooltip": "Insira prompts adicionais aqui, enviados com a regra"
+      },
+      "vlm_service": {
+        "name": "Serviço VLM",
+        "tooltip": "Serviço/modelo de API a usar; clique com o botão direito na lista para trocar de serviço"
+      },
+      "sampling_mode": {
+        "name": "Modo de Amostragem",
+        "tooltip": "Escolha Automático para amostrar frames pelo comprimento do vídeo. Manual permite seleção exata.",
+        "options": {
+          "Auto (Uniform)": "Automático (Uniforme)",
+          "Manual (Indices)": "Manual (Índices)"
+        }
+      },
+      "frame_count": {
+        "name": "Contagem de Frames",
+        "tooltip": "Número de frames a serem amostrados (Modo Auto)"
+      },
+      "manual_indices": {
+        "name": "Índices Manuais",
+        "tooltip": "Índices de frames específicos (Modo Manual)"
+      },
+      "ollama_auto_unload": {
+        "name": "Descarregamento Automático",
+        "tooltip": "Descarregar o modelo Ollama após a requisição para liberar VRAM (só neste nó; o ajuste de mesmo nome afeta apenas o frontend)"
+      },
+      "video": {
+        "name": "Vídeo",
+        "tooltip": "Vídeo de entrada"
+      },
+      "seed": {
+        "name": "Semente",
+        "tooltip": "A saída é determinística: com seed fixa o resultado é sempre igual. Use aleatória/incremento para forçar nova execução (o ComfyUI usa a seed para decidir reutilizar o cache)."
+      },
+      "video_frames": {
+        "name": "Imagens",
+        "tooltip": "Lote IMAGE de quadros. Compressão em duas etapas: local por quantidade de quadros (<=4 -> 1024/85, <=8 -> 896/80, mais -> 768/75) e depois no serviço por quantidade de imagens (ex. 4-6 -> 768/70). Este nó ainda não tem chave de compressão."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "Saída do Prompt",
+        "tooltip": "Legenda do vídeo gerada"
+      },
+      "1": {
+        "name": "Frames de Visualização",
+        "tooltip": "Quadros de pré-visualização"
+      }
+    }
+  },
+  "KontextPresetNode": {
+    "display_name": "✨Predefinição Kontext",
+    "description": "Apenas lê o preset, não chama modelo",
+    "inputs": {
+      "kontext": {
+        "name": "Preset Kontext",
+        "tooltip": "Escolha um preset Kontext; o nó devolve o prompt de sistema salvo nele, sem chamar modelo."
+      }
+    },
+    "outputs": {
+      "0": {
+        "name": "Prompt de sistema",
+        "tooltip": "O prompt de sistema salvo no preset escolhido."
+      }
+    }
+  }
 }

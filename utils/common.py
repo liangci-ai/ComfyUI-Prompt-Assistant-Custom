@@ -738,13 +738,215 @@ def get_optimal_image_params(image_count: int = 1) -> tuple:
         return (480, 480), 55, "极低"
 
 
+# ---图像压缩模式（图像反推节点的「压缩模式」开关）---
+
+# 节点下拉框的三个选项（顺序即下拉顺序，节点与这里必须一致）
+COMPRESS_MODES = ["自动（推荐）", "关闭（原图）", "自定义"]
+COMPRESS_MODE_AUTO = COMPRESS_MODES[0]
+COMPRESS_MODE_OFF = COMPRESS_MODES[1]
+COMPRESS_MODE_CUSTOM = COMPRESS_MODES[2]
+
+# 关闭压缩时的硬兜底 1：任一张图长边超过该像素值就强制压缩（多数服务商上限 4096~8000）
+HARD_MAX_EDGE = 4096
+# 关闭压缩时的硬兜底 2：所有图片 base64 总字符数超过该值（≈18MB 原始二进制）就强制压缩
+MAX_TOTAL_B64_CHARS = 24 * 1024 * 1024
+
+
+def normalize_compression_mode(mode) -> str:
+    """把用户传入的压缩模式（中英文都认）归一化成 COMPRESS_MODES 里的标准值。"""
+    text = str(mode or "").strip().lower()
+    if text in ("关闭（原图）", "关闭", "原图", "off", "none", "no", "false", "disable", "disabled"):
+        return COMPRESS_MODE_OFF
+    if text in ("自定义", "custom", "manual"):
+        return COMPRESS_MODE_CUSTOM
+    return COMPRESS_MODE_AUTO
+
+
+def resolve_compression_params(
+    mode=None,
+    max_edge: Optional[int] = None,
+    quality: Optional[int] = None,
+    image_count: int = 1,
+) -> tuple:
+    """
+    把「压缩模式 + 自定义参数」翻译成 preprocess_image 需要的参数。
+
+    参数:
+        mode: 压缩模式（自动/关闭/自定义，中英文均可）
+        max_edge: 自定义模式下的最大边长（像素，长边）
+        quality: 自定义模式下的 JPEG 质量
+        image_count: 本次要发的图片数量，自动模式据此选阶梯参数
+
+    返回:
+        tuple: (max_size, quality, compression_level, enabled)
+               enabled=False 时其余三项无意义
+    """
+    mode_normalized = normalize_compression_mode(mode)
+
+    if mode_normalized == COMPRESS_MODE_OFF:
+        return None, None, "关闭（原图）", False
+
+    if mode_normalized == COMPRESS_MODE_CUSTOM:
+        edge = int(max_edge or 1024)
+        edge = max(256, min(8192, edge))
+        q = int(quality if quality is not None else 75)
+        q = max(40, min(100, q))
+        return (edge, edge), q, f"自定义 长边{edge}px/质量{q}", True
+
+    optimal_size, optimal_quality, level = get_optimal_image_params(image_count)
+    return optimal_size, optimal_quality, level, True
+
+
+def prepare_images_for_api(
+    images_data,
+    mode=None,
+    max_edge: Optional[int] = None,
+    quality: Optional[int] = None,
+    request_id: Optional[str] = None,
+    silent: bool = True,
+    sizes_out: Optional[list] = None,
+) -> tuple:
+    """
+    按「压缩模式」处理一批图片，并带上硬兜底。
+
+    sizes_out 用于回传每张图的实际尺寸，元素格式：
+        (原始尺寸 (w,h), 实际发送尺寸 (w,h), 原始字节数, 发送字节数)
+
+    返回:
+        tuple: (处理后的图片列表, 压缩模式说明)
+    """
+    images = list(images_data or [])
+    if not images:
+        return images, "无图像"
+
+    image_count = len(images)
+
+    if sizes_out is not None:
+        sizes_out.clear()
+
+    max_size, q, level, enabled = resolve_compression_params(mode, max_edge, quality, image_count)
+
+    processed = [
+        preprocess_image(
+            img,
+            max_size=max_size,
+            quality=q,
+            request_id=request_id,
+            silent=silent,
+            image_count=image_count,
+            enabled=enabled,
+            sizes_out=sizes_out,
+        )
+        for img in images
+    ]
+
+    # ---硬兜底：关闭压缩时也不能真的把超大图/超长请求发出去---
+    if not enabled and sizes_out is not None:
+        need_force = False
+        reasons = []
+
+        oversize = [s[0] for s in sizes_out if max(s[0]) > HARD_MAX_EDGE]
+        if oversize:
+            need_force = True
+            reasons.append(f"{len(oversize)} 张长边超过 {HARD_MAX_EDGE}px")
+
+        total_chars = sum(len(x) for x in processed)
+        if total_chars > MAX_TOTAL_B64_CHARS:
+            need_force = True
+            reasons.append(f"总数据 {total_chars / 1024 / 1024:.1f}M 字符超过上限")
+
+        if need_force:
+            if not silent:
+                print(
+                    f"{WARN_PREFIX} ⚠️ 已关闭压缩，但{'、'.join(reasons)}，"
+                    f"为免服务商拒收，本次改按「自动」压缩发送"
+                )
+            max_size, q, level, enabled = resolve_compression_params(
+                COMPRESS_MODE_AUTO, None, None, image_count
+            )
+            level = f"{level}（硬兜底强制）"
+            sizes_out.clear()
+            processed = [
+                preprocess_image(
+                    img,
+                    max_size=max_size,
+                    quality=q,
+                    request_id=request_id,
+                    silent=silent,
+                    image_count=image_count,
+                    enabled=True,
+                    sizes_out=sizes_out,
+                )
+                for img in images
+            ]
+    elif enabled:
+        # 自动/自定义模式仍可能超出请求体上限：此时按「图片数翻倍」的阶梯再压一轮
+        total_chars = sum(len(x) for x in processed)
+        if total_chars > MAX_TOTAL_B64_CHARS:
+            stricter_size, stricter_quality, stricter_level, _ = resolve_compression_params(
+                COMPRESS_MODE_AUTO, None, None, min(image_count * 2, 32)
+            )
+            if not silent:
+                print(
+                    f"{WARN_PREFIX} ⚠️ 图片总量 {total_chars / 1024 / 1024:.1f}M 字符偏大，"
+                    f"自动降到 {stricter_level} 再压一轮"
+                )
+            level = f"{stricter_level}（请求体兜底）"
+            if sizes_out is not None:
+                sizes_out.clear()
+            processed = [
+                preprocess_image(
+                    img,
+                    max_size=stricter_size,
+                    quality=stricter_quality,
+                    request_id=request_id,
+                    silent=silent,
+                    image_count=image_count,
+                    enabled=True,
+                    sizes_out=sizes_out,
+                )
+                for img in images
+            ]
+
+    return processed, level
+
+
+def format_image_sizes(sizes) -> str:
+    """把 sizes_out 里的尺寸信息格式化成一句可读文本（回传给下游节点用）。"""
+    if not sizes:
+        return ""
+
+    parts = []
+    for idx, item in enumerate(sizes, 1):
+        try:
+            original_size, sent_size, original_bytes, sent_bytes = item
+        except (TypeError, ValueError):
+            continue
+
+        original_text = "x".join(str(v) for v in original_size)
+        sent_text = "x".join(str(v) for v in sent_size)
+        if original_text == sent_text:
+            text = f"{sent_text}（未压缩）"
+        else:
+            ratio = (sent_size[0] / original_size[0]) if original_size[0] else 1.0
+            text = f"{original_text}→{sent_text}（缩放 {ratio:.3f}x）"
+        if sent_bytes:
+            text += f" {sent_bytes / 1024:.0f}KB"
+
+        parts.append(f"#{idx} {text}" if len(sizes) > 1 else text)
+
+    return "；".join(parts)
+
+
 def preprocess_image(
     image_data: str,
     max_size: tuple = None,  # 改为可选，支持自动计算
     quality: int = None,  # 改为可选，支持自动计算
     request_id: Optional[str] = None,
     silent: bool = False,
-    image_count: int = 1  # 新增：总图像数量，用于动态调整
+    image_count: int = 1,  # 新增：总图像数量，用于动态调整
+    enabled: bool = True,  # 新增：False 时原样透传（不缩放、不二次编码）
+    sizes_out: Optional[list] = None,  # 新增：回传实际发送尺寸
 ) -> str:
     """
     预处理图像数据（压缩和调整大小）
@@ -756,6 +958,8 @@ def preprocess_image(
         request_id: 请求ID，用于日志输出
         silent: 是否静默模式（不输出日志）
         image_count: 总图像数量，用于多图场景的智能优化
+        enabled: 是否压缩。False 时原样透传（不缩放、不重新编码，避免二次 JPEG 损失）
+        sizes_out: 传入列表时，把每张图的 (原始尺寸, 发送尺寸, 原始字节, 发送字节) 追加进去
     
     返回:
         str: 处理后的图像数据
@@ -775,15 +979,26 @@ def preprocess_image(
             header, encoded = image_data.split(",", 1)
             image_bytes = base64.b64decode(encoded)
             original_bytes = len(image_bytes)
-            
-            # 打开图像
+
+            # 打开图像（PIL 懒加载，这里只读头部，不解码像素）
             img = Image.open(BytesIO(image_bytes))
             original_size = img.size
-            
+
+            # 关闭压缩：原样返回，只记录尺寸，不发第二遍 JPEG
+            if not enabled:
+                if sizes_out is not None:
+                    sizes_out.append((tuple(original_size), tuple(original_size), original_bytes, original_bytes))
+                if not silent:
+                    print(
+                        f"{REQUEST_PREFIX} 🟡 图像未压缩（压缩模式=关闭） | "
+                        f"尺寸:{original_size} | 大小:{original_bytes/1024:.1f}KB"
+                    )
+                return image_data
+
             # 计算缩放比例
             if img.size[0] > max_size[0] or img.size[1] > max_size[1]:
                 img.thumbnail(max_size, Image.Resampling.LANCZOS)
-            
+
             # 转换为RGB（如果是RGBA）
             if img.mode in ('RGBA', 'LA', 'P'):
                 background = Image.new('RGB', img.size, (255, 255, 255))
@@ -791,12 +1006,20 @@ def preprocess_image(
                     img = img.convert('RGBA')
                 background.paste(img, mask=img.split()[-1] if img.mode in ('RGBA', 'LA') else None)
                 img = background
+
+            if sizes_out is not None:
+                sizes_out.append((tuple(original_size), tuple(img.size), original_bytes, 0))
             
             # 压缩图像
             buffer = BytesIO()
             img.save(buffer, format="JPEG", quality=quality, optimize=True)
             compressed_bytes = buffer.getvalue()
             compressed_size = len(compressed_bytes)
+
+            # 回填实际发送字节数（预登记时还不知道压缩后大小）
+            if sizes_out:
+                last = sizes_out[-1]
+                sizes_out[-1] = (last[0], tuple(img.size), last[2], compressed_size)
             
             # 编码为base64
             compressed_b64 = base64.b64encode(compressed_bytes).decode('utf-8')
