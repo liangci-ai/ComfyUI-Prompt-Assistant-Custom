@@ -1,0 +1,59 @@
+# 更新日志（本改版）
+
+本仓库 `liangci-ai/ComfyUI-Prompt-Assistant-Custom` 是 [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant) 的社区改版（GPL-3.0，见 [NOTICE.md](./NOTICE.md)）。
+以下记录只描述**本仓库相对上游基线**的差异；上游自身的历史更新见 [README.md](./README.md) 的「📣更新 → 上游历史更新记录」。
+
+* 上游基线：`2.0.6`（commit `9e1c6f2`）
+* 本仓库首个发布版本：`2.1.0`（2026-11-04）
+
+---
+
+## [2.1.0] — 2026-11-04
+
+### ✨ 新增
+
+* **图像反推：图片压缩开关**（三个控件位于节点「视觉服务」上方）
+  * `压缩模式`：自动（按图片数量阶梯压缩，1 张默认最长边 1024 / JPEG 75，张数越多越小）／关闭（原图直发）／自定义
+  * `压缩最大边长`（256–8192，步长 64）：仅「自定义」生效，等比缩放、只缩不放
+  * `压缩质量`（40–100，步长 5）：仅「自定义」生效
+  * 新增输出端口 **`实际发送尺寸`**：输出本次真正发给 AI 的尺寸与体积（如 `1536x2304→683x1024（缩放 0.445x） 4KB`），方便把 AI 返回的坐标换算回原图；关闭压缩时显示「未压缩」
+  * 「关闭」时不再缩放、也不再被服务层二次 JPEG 压缩（仍以节点原本的 q95 JPEG 发送）
+  * 「关闭」仍保留安全兜底：单张长边 > 4096px，或所有图片 base64 总量 > 24MB 时，自动改按「自动」压缩一次并打印告警，避免服务商拒收
+* **max_tokens 全局控制**
+  * 设置 → 提示词小助手 → `反推任务最大Token数`：`0` = 使用「API 管理器」里该模型自己的「最大Token数」；填正数则强制使用该值
+  * 设置 → `总是发送最大Token数`：即使没开「启用高级参数」，普通请求也带上 `max_tokens`（部分服务商默认值很小，长文本会被提前截断）
+  * 视觉任务不再把 `max_tokens` 硬压到 1500（旧行为导致长描述被截断），两边都没配置时兜底默认值为 8192
+* **图像反推：动态多图输入端口** `image_0` ~ `image_15`：连上一个后在下方自动新增空端口
+
+### 🐛 修复
+
+* **设置界面：选择框重复且重叠**
+  新版 ComfyUI 前端不再提供 PrimeVue 的 `.p-hidden-accessible` 隐藏样式，插件为兼容旧版而生成的「隐藏原生 `<select>`」因此完全可见，与自绘下拉框同时显示；同时新版前端把 `type: () => ...` 的自定义设置项渲染进普通 `<div>`，而插件仍返回 `<tr>/<td>`，脱离表格上下文后布局异常。
+  已改为纯 `div` 结构、改用插件自有隐藏类（全局生效），并加并发令牌防止异步刷新时重复插入下拉框。
+* **设置界面：API 管理器弹窗背景透明**
+  弹窗样式依赖 PrimeVue 运行时注入的 `--p-dialog-*` 变量；未挂载 PrimeVue Dialog 时这些变量为空，导致 `background-color` 失效。
+  已在 `:root` 用 ComfyUI 主题变量兜底并映射到 `--p-dialog-*`。
+* **设置界面：ComfyUI 设置弹窗开着时，插件弹窗点不动（含左上角 ✕）**
+  ComfyUI 的设置弹窗（reka-ui `DialogContent`，modal）会把 `document.body` 的 `pointer-events` 置为 `none`，而插件弹窗是 `body` 的直接子节点，继承后整层无法命中。
+  已给弹窗与遮罩显式 `pointer-events: auto`；并给弹窗/下拉面板/右键菜单补 `role`，避免点击插件弹窗时被判定为「弹窗外部点击」而把底层 ComfyUI 设置弹窗一并关掉。
+* **`locales` 节点定义过期**
+  `KontextPresetNode` 仍是旧的 VLM 结构（输入键 `image` / `kontext_preset`，输出说明写成「创意转换指令」），实际节点只有 `kontext` 输入、输出 `system_prompt`；9 个语言的图像反推节点还是旧的 `image` 单端口骨架（缺 `images` / `multi_image_mode` / `image_0..15`），导致名称与悬停说明完全不生效。12 个语言已全部同步修正。
+* **静态资源路径写死**
+  `rulesConfigManager.js` 把 Sortable 库路径写死为 `/custom_nodes/comfyui_prompt_assistant/js/lib/Sortable.min.js`，插件目录改名（本仓库为 `ComfyUI-Prompt-Assistant-Custom`）或在 Linux 上会 404，导致规则列表拖拽排序失效。已改为按模块自身 URL 解析。
+* **文案问题**
+  API 管理器「tonken」错字、自动卸载说明语句不通；设置分类名与设置项名多余的前导空格。
+
+### 💬 悬停说明（tooltip）全面重写
+
+* 5 个节点（翻译 / 提示词优化 / 图像反推 / 视频反推 / Kontext 预设）的**输入与输出端口**说明全部改写为中文精确描述，写明实际阈值、默认值、生效条件与常见坑；补齐原先缺失的 `target_language`、`seed`、`kontext` 等。
+* `seed` 的说法纠正为「输出是确定的，固定种子结果相同；改成随机或递增才会强制重跑」，避免「控制随机性」的误导。
+* **12 个语言的 `locales/*/nodeDefs.json` 同步**（这才是 ComfyUI 里实际显示的节点名称与悬停文本来源，Python schema 里的 tooltip 只是兜底），并给「压缩模式」三个选项补充本地化显示名。
+* **12 个语言的 `locales/*/ui.json` 由 369 键补到 407 键**，覆盖设置分类、API 管理器、标签管理、抽帧工具、剪贴板提示等界面文案。
+* 前端按钮/图标的 `title` 与 `aria-label` 补全（弹窗关闭、数字增减、展开更多、静音/取消静音等）。
+
+### 🔧 其它
+
+* 「关于」面板：版本徽标改为指向本仓库的 releases，新增本仓库徽标，明确区分「本改版仓库」与「原作者仓库」；版本检查改为对比本仓库 `pyproject.toml`。
+* 版本号 `2.0.6` → `2.1.0`（`pyproject.toml`）；`[project.urls]` 指向本仓库，并新增 `Upstream`。
+* 新增 [NOTICE.md](./NOTICE.md)：按 GPLv3 §5(a) 声明本仓库为修改版及修改日期，保留原作者署名与许可证。
+* 新增 `.gitignore` 规则，避免本地备份（`_locales_backup/`、`*.bak*`）与个人配置被误提交。

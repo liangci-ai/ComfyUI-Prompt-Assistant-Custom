@@ -1,6 +1,16 @@
+> # ⚠️ 社群改版倉庫（Fork）· 非官方
+>
+> - **原作者**：[yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant)
+> - **本倉庫**：[liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) —— 版本 `2.1.0`，基於上游 `2.0.6`（commit `9e1c6f2`）
+> - **改了什麼**：[CHANGELOG.md](CHANGELOG.md)（圖片壓縮開關、max_tokens 控制、設定視窗 UI 修復、懸停說明重寫、12 語言在地化同步……）
+> - **授權**：[GPL-3.0](LICENSE)，與上游一致，未附加任何額外限制。
+> - **問題回報**：本改版的問題請提到 [本倉庫 Issues](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues)，**請不要打擾原作者**。
+> - 下方的教學影片、交流群等連結屬於**原作者**的資源，本改版維護者不參與維護。
+> - 简体中文：[README.md](README.md)
+
 <div align="center">
 
-<h1 align="center">ComfyUI Prompt Assistant ✨ 提示詞小助手 V2.0</h1>
+<h1 align="center">ComfyUI Prompt Assistant ✨ 提示詞小助手 V2.1 <sub>（社群改版）</sub></h1>
 
 <img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/yawiii/ComfyUI-Prompt-Assistant">
 <a href="https://space.bilibili.com/520680644"><img alt="bilibili" src="https://img.shields.io/badge/詳細視頻教程-blue?style=flat&logo=bilibili&logoColor=2300A5DC&labelColor=%23FFFFFF&color=%2307A3D7"></a>

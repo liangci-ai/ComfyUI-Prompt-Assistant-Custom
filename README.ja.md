@@ -1,6 +1,16 @@
+> # ⚠️ コミュニティ改変版（Fork）· 公式リポジトリではありません
+>
+> - **原作者:** [yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant)
+> - **このリポジトリ:** [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) — バージョン `2.1.0`、上流 `2.0.6`（commit `9e1c6f2`）ベース
+> - **変更点:** [CHANGELOG.md](CHANGELOG.md)（画像圧縮スイッチ、max_tokens 設定、設定ダイアログの UI 修正、ツールチップ全面改訂、12 言語のロケール同期 など）
+> - **ライセンス:** [GPL-3.0](LICENSE)。上流と同じで、追加の制限はありません。
+> - **不具合報告:** この改変版の問題は [このリポジトリの Issues](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues) へ。**原作者への連絡はご遠慮ください**。
+> - 下記のチュートリアルやコミュニティのリンクは**原作者**のリソースです。本改変版の管理者は運営していません。
+> - 中文（簡体字）: [README.md](README.md)
+
 <div align="center">
 
-<h1 align="center">ComfyUI Prompt Assistant ✨ プロンプトアシスタント V2.0</h1>
+<h1 align="center">ComfyUI Prompt Assistant ✨ プロンプトアシスタント V2.1 <sub>（コミュニティ改変版）</sub></h1>
 
 <img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/yawiii/ComfyUI-Prompt-Assistant">
 <a href="https://space.bilibili.com/520680644"><img alt="bilibili" src="https://img.shields.io/badge/詳細ビデオチュートリアル-blue?style=flat&logo=bilibili&logoColor=2300A5DC&labelColor=%23FFFFFF&color=%2307A3D7"></a>

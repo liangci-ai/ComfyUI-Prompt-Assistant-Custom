@@ -1,13 +1,45 @@
+> # ⚠️ 社区改版仓库（Fork）· 非官方
+>
+> | | |
+> |---|---|
+> | **原作者** | [yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant) |
+> | **本仓库** | [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) |
+> | **基于上游** | `2.0.6`（commit `9e1c6f2`） |
+> | **本仓库版本** | `2.1.0` |
+> | **改了哪些** | [CHANGELOG.md](CHANGELOG.md)（压缩开关、max_tokens、设置界面修复、悬停说明重写等） |
+> | **许可证** | [GPL-3.0](LICENSE) · 与上游一致，未添加任何额外限制 |
+> | **问题反馈** | 本改版的问题请提到 [本仓库 Issues](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues)，**请不要打扰原作者** |
+>
+> 这是个人自用的改版，不是官方仓库、也未经原作者背书。下方的视频教程、交流群等链接属于**原作者**的资源，本改版作者不维护这些资源，也不代表原作者的立场。
+
+## 📦 安装（本改版）
+
+```bash
+cd ComfyUI/custom_nodes
+git clone https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom.git
+```
+
+也可以在 ComfyUI-Manager 里用「通过 Git URL 安装」填上面的地址。装好后重启 ComfyUI；以后更新：
+
+```bash
+cd ComfyUI/custom_nodes/ComfyUI-Prompt-Assistant-Custom
+git pull
+```
+
+> ⚠️ 本改版的节点标识（节点类型名）与上游**完全一致**，可以和上游版本互相替换使用；但**不要同时装两份**，否则会出现节点重名冲突。
+> 卸载 = 删掉 `custom_nodes/ComfyUI-Prompt-Assistant-Custom` 目录；个人配置保存在 `ComfyUI/user/default/` 下，删目录不会丢配置。
+
 
 <div align="center">
 
-<h1 align="center">ComfyUI Prompt Assistant✨提示词小助手V2.0</h1>
+<h1 align="center">ComfyUI Prompt Assistant ✨ 提示词小助手 V2.1 <sub>（社区改版）</sub></h1>
 
 
-<img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/yawiii/ComfyUI-Prompt-Assistant">
-<a href="https://space.bilibili.com/520680644"><img alt="bilibili" src="https://img.shields.io/badge/详细视频教程-blue?style=flat&logo=bilibili&logoColor=2300A5DC&labelColor=%23FFFFFF&color=%2307A3D7"></a>
-<a href="https://data.xflow.cc/wechat.png"><img alt="weChat" src="https://img.shields.io/badge/欢迎加入交流群-blue?logo=wechat&logoColor=green&labelColor=%23FFFFFF&color=%2307A3D7"></a>
-<a href="https://ycn58r88iss5.feishu.cn/share/base/form/shrcnJ1AzbUJCynW9qrNJ2zPugy"><img alt="bug" src="https://img.shields.io/badge/Bug-反馈-orange"></a>
+<a href="https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom"><img alt="改版仓库 stars" src="https://img.shields.io/github/stars/liangci-ai/ComfyUI-Prompt-Assistant-Custom?label=%E6%94%B9%E7%89%88stars&labelColor=%23FFFFFF&color=blue"></a>
+<a href="https://github.com/yawiii/ComfyUI-Prompt-Assistant"><img alt="原作者仓库" src="https://img.shields.io/badge/%E5%8E%9F%E4%BD%9C%E8%80%85-yawiii-lightgrey?style=flat&logo=github&labelColor=%23FFFFFF"></a>
+<a href="https://space.bilibili.com/520680644"><img alt="bilibili" src="https://img.shields.io/badge/%E8%AF%A6%E7%BB%86%E8%A7%86%E9%A2%91%E6%95%99%E7%A8%8B-blue?style=flat&logo=bilibili&logoColor=2300A5DC&labelColor=%23FFFFFF&color=%2307A3D7"></a>
+<a href="https://data.xflow.cc/wechat.png"><img alt="weChat" src="https://img.shields.io/badge/%E5%8E%9F%E4%BD%9C%E8%80%85%E4%BA%A4%E6%B5%81%E7%BE%A4-blue?logo=wechat&logoColor=green&labelColor=%23FFFFFF&color=%2307A3D7"></a>
+<a href="https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues"><img alt="bug" src="https://img.shields.io/badge/Bug-%E6%9C%AC%E6%94%B9%E7%89%88%E5%8F%8D%E9%A6%88-orange"></a>
 
 </div>
 
@@ -19,10 +51,37 @@
 
 <h4 align="center">🎉🎉全新版本的提示词小助手上线啦！功能更强，响应速度更快！适配ComfyUI node2.0！🎉🎉</h4>
 
+> 本仓库版本 `2.1.0` = 上游 `2.0.6` + 本地改版。下面的更新日志先列**本改版**的新增内容，之后才是上游的历史更新记录。
+
 > 支持调用云端大模型API、本地Ollama大模型。实现提示词、Markdown节点、节点文档翻译；提示词优化、图像反推和视频反推；常用标签收藏、历史记录等功能。是一个全能all in one的提示词插件！
 
 
 ## **📣更新**
+
+### 本改版（社区改版）更新日志
+
+<details open>
+<summary><strong>[2026-11-04] 🔥V2.1.0（本改版）</strong></summary>
+
+完整改动说明见 [CHANGELOG.md](CHANGELOG.md)，这里列要点：
+
+**新增**
+* **图像反推：图片压缩开关**（在节点「视觉服务」上方）——`压缩模式`（自动/关闭原图/自定义）、`压缩最大边长`、`压缩质量`；新增输出端口 `实际发送尺寸`，方便把 AI 返回的坐标换算回原图。
+* **max_tokens 全局控制**——设置里新增「反推任务最大Token数」「总是发送最大Token数」；视觉任务不再被硬压到 1500 token，长描述不再被截断。
+* **图像反推动态多图端口**——连接 `image_0` 后自动在下方新增空端口。
+
+**修复**
+* 设置界面：选择框重复/重叠、API 管理器弹窗背景透明、ComfyUI 设置弹窗开着时插件弹窗点不动（含关闭按钮）。
+* 12 语言节点定义里 `Kontext预设` 的过期结构与图像反推节点的旧单图骨架（导致名称/悬停说明不生效）。
+* 规则管理器里写死的静态资源路径（目录改名后在 Linux 上 404）。
+
+**改进**
+* 5 个节点的输入/输出悬停说明全部改写（含阈值、默认值、生效条件），12 语言同步；界面文案补全（`ui.json` 369 → 407 键）。
+* 关闭压缩时保留安全兜底：单图长边 > 4096px 或图片总量过大时自动压缩并告警，避免服务商拒收。
+
+</details>
+
+### 上游历史更新记录
 
 <details open>
 <summary><strong>[2026-04-21] 🔥V2.0.6</strong></summary>

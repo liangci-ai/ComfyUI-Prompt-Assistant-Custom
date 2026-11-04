@@ -1,6 +1,16 @@
+> # ⚠️ 커뮤니티 수정판(Fork) · 공식 저장소가 아닙니다
+>
+> - **원작자:** [yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant)
+> - **이 저장소:** [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) — 버전 `2.1.0`, 업스트림 `2.0.6`(commit `9e1c6f2`) 기반
+> - **변경 사항:** [CHANGELOG.md](CHANGELOG.md) (이미지 압축 스위치, max_tokens 설정, 설정 대화상자 UI 수정, 툴팁 전면 개정, 12개 언어 로케일 동기화 등)
+> - **라이선스:** [GPL-3.0](LICENSE). 업스트림과 동일하며 추가 제한은 없습니다.
+> - **문제 신고:** 이 수정판의 문제는 [이 저장소의 Issues](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues)에 올려 주세요. **원작자에게 연락하지 마세요.**
+> - 아래의 튜토리얼·커뮤니티 링크는 **원작자**의 자료이며, 이 수정판 관리자가 운영하지 않습니다.
+> - 중국어(간체): [README.md](README.md)
+
 <div align="center">
 
-<h1 align="center">ComfyUI Prompt Assistant ✨ 프롬프트 어시스턴트 V2.0</h1>
+<h1 align="center">ComfyUI Prompt Assistant ✨ 프롬프트 어시스턴트 V2.1 <sub>(커뮤니티 수정판)</sub></h1>
 
 <img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/yawiii/ComfyUI-Prompt-Assistant">
 <a href="https://space.bilibili.com/520680644"><img alt="bilibili" src="https://img.shields.io/badge/상세 비디오 튜토리얼-blue?style=flat&logo=bilibili&logoColor=2300A5DC&labelColor=%23FFFFFF&color=%2307A3D7"></a>

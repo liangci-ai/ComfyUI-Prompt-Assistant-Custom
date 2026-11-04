@@ -1,6 +1,16 @@
+> # ⚠️ Пользовательский форк — не официальный репозиторий
+>
+> - **Автор оригинала:** [yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant)
+> - **Этот репозиторий:** [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) — версия `2.1.0`, основано на upstream `2.0.6` (commit `9e1c6f2`)
+> - **Что изменено:** [CHANGELOG.md](CHANGELOG.md) (переключатель сжатия изображений, настройки max_tokens, исправления UI диалога настроек, переписанные подсказки, синхронизация локалей 12 языков и др.)
+> - **Лицензия:** [GPL-3.0](LICENSE), как и у upstream; дополнительных ограничений нет.
+> - **Ошибки:** проблемы именно этого форка сообщайте в [Issues этого репозитория](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues) — **не беспокойте автора оригинала**.
+> - Ссылки на уроки и сообщество ниже принадлежат **автору оригинала**; сопровождающий форка их не ведёт.
+> - На китайском: [README.md](README.md)
+
 <div align="center">
 
-<h1 align="center">ComfyUI Prompt Assistant ✨ Помощник по промптам V2.0</h1>
+<h1 align="center">ComfyUI Prompt Assistant ✨ Помощник по промптам V2.1 <sub>(форк сообщества)</sub></h1>
 
 <img alt="GitHub Repo stars" src="https://img.shields.io/github/stars/yawiii/ComfyUI-Prompt-Assistant">
 <a href="https://space.bilibili.com/520680644"><img alt="bilibili" src="https://img.shields.io/badge/Подробные видеоинструкции-blue?style=flat&logo=bilibili&logoColor=2300A5DC&labelColor=%23FFFFFF&color=%2307A3D7"></a>
