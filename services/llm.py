@@ -14,7 +14,11 @@ from ..utils.common import (
     PREFIX, PROCESS_PREFIX, WARN_PREFIX, ERROR_PREFIX, format_elapsed_time,
     TASK_EXPAND, TASK_TRANSLATE
 )
-from .thinking_control import build_thinking_suppression, should_append_no_thinking_instruction
+from .thinking_control import (
+    build_thinking_suppression,
+    resolve_thinking_params,
+    should_append_no_thinking_instruction,
+)
 
 
 class LLMService(OpenAICompatibleService):
@@ -230,7 +234,8 @@ class LLMService(OpenAICompatibleService):
         system_message_override: Optional[Dict[str, str]] = None,
         cancel_event: Optional[Any] = None,
         task_type: str = None,
-        source: Optional[str] = None
+        source: Optional[str] = None,
+        thinking_level: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         使用大语言模型扩写提示词
@@ -303,7 +308,7 @@ class LLMService(OpenAICompatibleService):
             disable_thinking_enabled = service.get('disable_thinking', True) if service else True
             
             # 始终调用 build_thinking_suppression，传递 disable_thinking 参数
-            _thinking_extra = build_thinking_suppression(service.get('type', provider) if service else provider, model, disable_thinking=disable_thinking_enabled)
+            _thinking_extra = resolve_thinking_params(service.get('type', provider) if service else provider, model, disable_thinking=disable_thinking_enabled, level=thinking_level)
             thinking_disabled = _thinking_extra is not None and disable_thinking_enabled
             model_display = format_model_with_thinking(model, thinking_disabled)
 
@@ -397,7 +402,7 @@ class LLMService(OpenAICompatibleService):
             enable_advanced_params = service.get('enable_advanced_params', False) if service else False
             filter_thinking_output = service.get('filter_thinking_output', True) if service else True
             effective_filter_thinking_output = filter_thinking_output or disable_thinking_enabled
-            thinking_extra = build_thinking_suppression(provider, model) if disable_thinking_enabled else None
+            thinking_extra = resolve_thinking_params(provider, model, disable_thinking=disable_thinking_enabled, level=thinking_level)
             
             result = await LLMService._http_request_chat_completions(
                 base_url=base_url,
@@ -416,7 +421,7 @@ class LLMService(OpenAICompatibleService):
                 task_type=task_type or TASK_EXPAND,
                 source=source,
                 filter_thinking_output=effective_filter_thinking_output,
-                protocol=('anthropic' if (service and service.get('type') == 'anthropic') else 'openai')
+                protocol=({'anthropic': 'anthropic', 'gemini': 'gemini'}.get((service or {}).get('type'), 'openai'))
             )
 
             if result["success"]:
@@ -449,7 +454,8 @@ class LLMService(OpenAICompatibleService):
         custom_provider_config: Optional[Dict[str, Any]] = None,
         cancel_event: Optional[Any] = None,
         task_type: str = None,
-        source: Optional[str] = None
+        source: Optional[str] = None,
+        thinking_level: Optional[str] = None
     ) -> Dict[str, Any]:
         """
         使用大语言模型翻译文本
@@ -501,7 +507,7 @@ class LLMService(OpenAICompatibleService):
             
             # 检测是否关闭思维链
             disable_thinking_enabled = service.get('disable_thinking', True) if service else True
-            _thinking_extra = build_thinking_suppression(provider, model) if disable_thinking_enabled else None
+            _thinking_extra = resolve_thinking_params(provider, model, disable_thinking=disable_thinking_enabled, level=thinking_level)
             thinking_disabled = _thinking_extra is not None and disable_thinking_enabled
             model_display = format_model_with_thinking(model, thinking_disabled)
 
@@ -578,7 +584,7 @@ class LLMService(OpenAICompatibleService):
                 enable_advanced_params = service.get('enable_advanced_params', False)
                 filter_thinking_output = service.get('filter_thinking_output', True)
                 effective_filter_thinking_output = filter_thinking_output or disable_thinking_enabled
-                _ollama_thinking_extra = build_thinking_suppression(service.get('type', provider) if service else provider, model) if disable_thinking_enabled else None
+                _ollama_thinking_extra = resolve_thinking_params(service.get('type', provider) if service else provider, model, disable_thinking=disable_thinking_enabled, level=thinking_level)
                 
                 # 统一计算 native_base (确保移除 /v1 和末尾斜杠)
                 native_base = base_url.rstrip('/')
@@ -658,7 +664,7 @@ class LLMService(OpenAICompatibleService):
                 task_type=task_type or TASK_TRANSLATE,
                 source=source,
                 filter_thinking_output=effective_filter_thinking_output,
-                protocol=('anthropic' if (service and service.get('type') == 'anthropic') else 'openai')
+                protocol=({'anthropic': 'anthropic', 'gemini': 'gemini'}.get((service or {}).get('type'), 'openai'))
             )
 
             if result["success"]:

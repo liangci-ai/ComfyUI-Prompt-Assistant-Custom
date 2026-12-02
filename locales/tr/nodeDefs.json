@@ -23,6 +23,17 @@
         "name": "LLM Servisi",
         "tooltip": "Bu çalıştırmada kullanılacak API servisi/modeli; listede sağ tık ile servis değiştirilir"
       },
+      "thinking_level": {
+        "name": "Düşünme seviyesi",
+        "tooltip": "Bu çağrıda modelin düşünmesinin açık olup olmadığını ve ne kadar derin düşüneceğini kontrol eder. «Varsayılan (servis ayarına göre)» servis düzeyindeki «düşünce zincirini kapat» anahtarını izler; diğer seviyeler seçilen model/protokole uygun parametreye çevrilir (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget vb.). Liste yalnızca mevcut modelin desteklediği seviyeleri gösterir",
+        "options": {
+          "默认（跟随服务设置）": "Varsayılan (servis ayarına göre)",
+          "关闭": "Kapalı",
+          "中": "Orta",
+          "高": "Yüksek",
+          "极高": "Çok yüksek"
+        }
+      },
       "ollama_auto_unload": {
         "name": "Otomatik Yüklemeyi Kaldır",
         "tooltip": "İstek sonrası Ollama modelini boşaltıp VRAM'i serbest bırak (yalnızca bu düğüm; aynı adlı ayar sadece arayüzü etkiler)"
@@ -95,6 +106,17 @@
       "vlm_service": {
         "name": "VLM Servisi",
         "tooltip": "Bu çalıştırmada kullanılacak API servisi/modeli; listede sağ tık ile servis değiştirilir"
+      },
+      "thinking_level": {
+        "name": "Düşünme seviyesi",
+        "tooltip": "Bu çağrıda modelin düşünmesinin açık olup olmadığını ve ne kadar derin düşüneceğini kontrol eder. «Varsayılan (servis ayarına göre)» servis düzeyindeki «düşünce zincirini kapat» anahtarını izler; diğer seviyeler seçilen model/protokole uygun parametreye çevrilir (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget vb.). Liste yalnızca mevcut modelin desteklediği seviyeleri gösterir",
+        "options": {
+          "默认（跟随服务设置）": "Varsayılan (servis ayarına göre)",
+          "关闭": "Kapalı",
+          "中": "Orta",
+          "高": "Yüksek",
+          "极高": "Çok yüksek"
+        }
       },
       "ollama_auto_unload": {
         "name": "Otomatik Yüklemeyi Kaldır",
@@ -200,6 +222,17 @@
         "name": "Çeviri Servisi",
         "tooltip": "Bu çalıştırmada kullanılacak API servisi/modeli; listede sağ tık ile servis değiştirilir"
       },
+      "thinking_level": {
+        "name": "Düşünme seviyesi",
+        "tooltip": "Bu çağrıda modelin düşünmesinin açık olup olmadığını ve ne kadar derin düşüneceğini kontrol eder. «Varsayılan (servis ayarına göre)» servis düzeyindeki «düşünce zincirini kapat» anahtarını izler; diğer seviyeler seçilen model/protokole uygun parametreye çevrilir (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget vb.). Liste yalnızca mevcut modelin desteklediği seviyeleri gösterir",
+        "options": {
+          "默认（跟随服务设置）": "Varsayılan (servis ayarına göre)",
+          "关闭": "Kapalı",
+          "中": "Orta",
+          "高": "Yüksek",
+          "极高": "Çok yüksek"
+        }
+      },
       "ollama_auto_unload": {
         "name": "Otomatik Yüklemeyi Kaldır",
         "tooltip": "İstek sonrası Ollama modelini boşaltıp VRAM'i serbest bırak (yalnızca bu düğüm; aynı adlı ayar sadece arayüzü etkiler)"
@@ -255,6 +288,17 @@
       "manual_indices": {
         "name": "Manuel İndeksler",
         "tooltip": "Belirli kare indeksleri (Manuel Mod)"
+      },
+      "thinking_level": {
+        "name": "Düşünme seviyesi",
+        "tooltip": "Bu çağrıda modelin düşünmesinin açık olup olmadığını ve ne kadar derin düşüneceğini kontrol eder. «Varsayılan (servis ayarına göre)» servis düzeyindeki «düşünce zincirini kapat» anahtarını izler; diğer seviyeler seçilen model/protokole uygun parametreye çevrilir (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget vb.). Liste yalnızca mevcut modelin desteklediği seviyeleri gösterir",
+        "options": {
+          "默认（跟随服务设置）": "Varsayılan (servis ayarına göre)",
+          "关闭": "Kapalı",
+          "中": "Orta",
+          "高": "Yüksek",
+          "极高": "Çok yüksek"
+        }
       },
       "ollama_auto_unload": {
         "name": "Otomatik Yüklemeyi Kaldır",

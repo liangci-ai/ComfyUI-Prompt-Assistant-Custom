@@ -23,6 +23,17 @@
         "name": "Servicio de Maestría en Derecho",
         "tooltip": "Servicio/modelo de API a usar; clic derecho en la lista para cambiar de servicio"
       },
+      "thinking_level": {
+        "name": "Nivel de razonamiento",
+        "tooltip": "Controla si el modelo razona en esta llamada y con qué intensidad. «Predeterminado (según el servicio)» respeta el interruptor «desactivar cadena de pensamiento» del servicio; los demás niveles se traducen al parámetro adecuado para el modelo/protocolo elegido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, etc.). La lista solo muestra los niveles compatibles con el modelo actual",
+        "options": {
+          "默认（跟随服务设置）": "Predeterminado (según el servicio)",
+          "关闭": "Desactivado",
+          "中": "Medio",
+          "高": "Alto",
+          "极高": "Muy alto"
+        }
+      },
       "ollama_auto_unload": {
         "name": "Descarga automática",
         "tooltip": "Descargar el modelo Ollama tras la petición para liberar VRAM (solo este nodo; el ajuste homónimo solo afecta al frontend)"
@@ -95,6 +106,17 @@
       "vlm_service": {
         "name": "Servicio VLM",
         "tooltip": "Servicio/modelo de API a usar; clic derecho en la lista para cambiar de servicio"
+      },
+      "thinking_level": {
+        "name": "Nivel de razonamiento",
+        "tooltip": "Controla si el modelo razona en esta llamada y con qué intensidad. «Predeterminado (según el servicio)» respeta el interruptor «desactivar cadena de pensamiento» del servicio; los demás niveles se traducen al parámetro adecuado para el modelo/protocolo elegido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, etc.). La lista solo muestra los niveles compatibles con el modelo actual",
+        "options": {
+          "默认（跟随服务设置）": "Predeterminado (según el servicio)",
+          "关闭": "Desactivado",
+          "中": "Medio",
+          "高": "Alto",
+          "极高": "Muy alto"
+        }
       },
       "ollama_auto_unload": {
         "name": "Descarga automática",
@@ -200,6 +222,17 @@
         "name": "Servicio de traducción",
         "tooltip": "Servicio/modelo de API a usar; clic derecho en la lista para cambiar de servicio"
       },
+      "thinking_level": {
+        "name": "Nivel de razonamiento",
+        "tooltip": "Controla si el modelo razona en esta llamada y con qué intensidad. «Predeterminado (según el servicio)» respeta el interruptor «desactivar cadena de pensamiento» del servicio; los demás niveles se traducen al parámetro adecuado para el modelo/protocolo elegido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, etc.). La lista solo muestra los niveles compatibles con el modelo actual",
+        "options": {
+          "默认（跟随服务设置）": "Predeterminado (según el servicio)",
+          "关闭": "Desactivado",
+          "中": "Medio",
+          "高": "Alto",
+          "极高": "Muy alto"
+        }
+      },
       "ollama_auto_unload": {
         "name": "Descarga automática",
         "tooltip": "Descargar el modelo Ollama tras la petición para liberar VRAM (solo este nodo; el ajuste homónimo solo afecta al frontend)"
@@ -255,6 +288,17 @@
       "manual_indices": {
         "name": "Índices manuales",
         "tooltip": "Índices de cuadros específicos (modo manual)"
+      },
+      "thinking_level": {
+        "name": "Nivel de razonamiento",
+        "tooltip": "Controla si el modelo razona en esta llamada y con qué intensidad. «Predeterminado (según el servicio)» respeta el interruptor «desactivar cadena de pensamiento» del servicio; los demás niveles se traducen al parámetro adecuado para el modelo/protocolo elegido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, etc.). La lista solo muestra los niveles compatibles con el modelo actual",
+        "options": {
+          "默认（跟随服务设置）": "Predeterminado (según el servicio)",
+          "关闭": "Desactivado",
+          "中": "Medio",
+          "高": "Alto",
+          "极高": "Muy alto"
+        }
       },
       "ollama_auto_unload": {
         "name": "Descarga automática",

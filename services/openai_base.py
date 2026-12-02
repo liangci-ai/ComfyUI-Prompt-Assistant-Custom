@@ -237,9 +237,10 @@ class OpenAICompatibleService(BaseAPIService):
         参数:
             enable_advanced_params: 是否发送高级参数(temperature/top_p/max_tokens)
             protocol: 请求协议。'openai' = OpenAI /chat/completions（默认）；
-                      'anthropic' = Anthropic Messages /v1/messages。
+                      'anthropic' = Anthropic Messages /v1/messages；
+                      'gemini' = Google Gemini 原生 /v1beta/models/{model}:streamGenerateContent。
                       仅影响"URL / 请求头 / 请求体 / 流式解析"这四处，
-                      重试、进度条、中断、超时等管线两种协议完全共用。
+                      重试、进度条、中断、超时等管线各协议完全共用。
         """
         from ..server import is_streaming_progress_enabled
         
@@ -247,6 +248,11 @@ class OpenAICompatibleService(BaseAPIService):
         is_anthropic = (protocol or 'openai').lower() == 'anthropic'
         if is_anthropic:
             from . import anthropic_protocol
+
+        # 是否走 Google Gemini 原生协议
+        is_gemini = (protocol or 'openai').lower() == 'gemini'
+        if is_gemini:
+            from . import gemini_protocol
         
         try:
             # 清理输入参数
@@ -257,6 +263,9 @@ class OpenAICompatibleService(BaseAPIService):
             url = cls.parse_api_url(base_url)
             if is_anthropic:
                 url = anthropic_protocol.parse_api_url(base_url)
+            elif is_gemini:
+                # Gemini 的地址里必须带模型名，所以这里要传 model
+                url = gemini_protocol.parse_api_url(base_url, model)
             
             # 预处理：合并System Prompts (Level 0 默认应用)
             merged_messages = cls._merge_system_prompts(messages)
@@ -301,6 +310,21 @@ class OpenAICompatibleService(BaseAPIService):
                     enable_advanced_params=enable_advanced_params,
                     is_vision_task=is_vision_task,
                 )
+
+            # Gemini 原生协议：整体改用 contents/parts 请求体。
+            # 思维链走 generationConfig.thinkingConfig（由 thinking_control 生成），
+            # 不再是 OpenAI 生态的 reasoning_effort / enable_thinking 等字段。
+            elif is_gemini:
+                initial_payload = gemini_protocol.build_payload(
+                    model=model,
+                    messages=merged_messages,
+                    temperature=temperature,
+                    top_p=top_p,
+                    max_tokens=resolved_max_tokens,
+                    enable_advanced_params=enable_advanced_params,
+                    is_vision_task=is_vision_task,
+                    thinking=thinking_extra,
+                )
             
             # 构建请求头
             headers = {"Content-Type": "application/json"}
@@ -310,6 +334,10 @@ class OpenAICompatibleService(BaseAPIService):
             # Anthropic 协议：x-api-key + anthropic-version
             if is_anthropic:
                 headers = anthropic_protocol.build_headers(api_key)
+
+            # Gemini 协议：x-goog-api-key（同时保留 Bearer 兼容中转）
+            elif is_gemini:
+                headers = gemini_protocol.build_headers(api_key)
             
             # 获取HTTP客户端
             # 公益站/慢模型（如 Grok 4.5）首包可能超过 160s，原 180/300 过紧
@@ -344,6 +372,8 @@ class OpenAICompatibleService(BaseAPIService):
                 current_payload = cls._filter_payload(initial_payload, retry_level)
                 if is_anthropic:
                     current_payload = anthropic_protocol.filter_payload(initial_payload, retry_level)
+                elif is_gemini:
+                    current_payload = gemini_protocol.filter_payload(initial_payload, retry_level)
                 
                 # 如果不是Level 0，打印降级重试警告（换行输出）
                 if retry_level > 0:
@@ -434,7 +464,34 @@ class OpenAICompatibleService(BaseAPIService):
                                         pbar.set_generating(_progress)
                                         pbar.update(_progress)
                                     continue
-                                
+
+                                # --- Gemini 原生协议：SSE 增量解析 ---
+                                elif is_gemini:
+                                    try:
+                                        parsed = gemini_protocol.parse_stream_line(line)
+                                    except Exception as parse_err:
+                                        print(f"\n{WARN_PREFIX} Gemini SSE 块解析异常: {parse_err}", flush=True)
+                                        continue
+                                    if not parsed:
+                                        continue
+                                    if parsed.get('error'):
+                                        stream_error = parsed.get('error')
+                                        break
+                                    _reasoning = parsed.get('reasoning') or ''
+                                    _content = parsed.get('content') or ''
+                                    if _reasoning:
+                                        reasoning_content += _reasoning
+                                        _progress = len(full_content) + len(reasoning_content)
+                                        pbar.set_generating(_progress)
+                                        pbar.update(_progress)
+                                    if _content:
+                                        full_content += _content
+                                        if stream_callback: stream_callback(_content)
+                                        _progress = len(full_content) + len(reasoning_content)
+                                        pbar.set_generating(_progress)
+                                        pbar.update(_progress)
+                                    continue
+
                                 try:
                                     chunk = json.loads(line)
                                     # --- 调试日志 (2级): 输出原始流式数据 ---

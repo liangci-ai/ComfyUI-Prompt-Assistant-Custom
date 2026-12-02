@@ -15,7 +15,11 @@ from ..utils.common import (
     PREFIX, PROCESS_PREFIX, WARN_PREFIX, ERROR_PREFIX, format_elapsed_time,
     TASK_IMAGE_CAPTION, TASK_VIDEO_CAPTION
 )
-from .thinking_control import build_thinking_suppression, should_append_no_thinking_instruction
+from .thinking_control import (
+    build_thinking_suppression,
+    resolve_thinking_params,
+    should_append_no_thinking_instruction,
+)
 
 
 class VisionService(OpenAICompatibleService):
@@ -233,6 +237,7 @@ class VisionService(OpenAICompatibleService):
         compress_max_edge: Optional[int] = None,
         compress_quality: Optional[int] = None,
         sizes_out: Optional[list] = None,
+        thinking_level: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         使用视觉模型分析单张图像
@@ -281,7 +286,7 @@ class VisionService(OpenAICompatibleService):
             service = config_manager.get_service(provider)
             disable_thinking_enabled = service.get('disable_thinking', True) if service else True
             # 只有当开关开启且模型支持时才显示标识
-            _thinking_check = build_thinking_suppression(provider, model) if disable_thinking_enabled else None
+            _thinking_check = resolve_thinking_params(provider, model, disable_thinking=disable_thinking_enabled, level=thinking_level)
             thinking_disabled = _thinking_check is not None
             model_display = format_model_with_thinking(model, thinking_disabled)
 
@@ -318,7 +323,7 @@ class VisionService(OpenAICompatibleService):
                 enable_advanced_params = service.get('enable_advanced_params', False)
                 filter_thinking_output = service.get('filter_thinking_output', True)
                 effective_filter_thinking_output = filter_thinking_output or disable_thinking_enabled
-                _ollama_thinking_extra = build_thinking_suppression(service.get('type', provider), model) if disable_thinking_enabled else None
+                _ollama_thinking_extra = resolve_thinking_params(service.get('type', provider), model, disable_thinking=disable_thinking_enabled, level=thinking_level)
                 
                 # 提取纯base64
                 b64 = processed_image.split(',')[1] if ',' in processed_image else processed_image
@@ -393,7 +398,7 @@ class VisionService(OpenAICompatibleService):
             enable_advanced_params = service.get('enable_advanced_params', False) if service else False
             filter_thinking_output = service.get('filter_thinking_output', True) if service else True
             effective_filter_thinking_output = filter_thinking_output or disable_thinking_enabled
-            thinking_extra = build_thinking_suppression(provider, model) if disable_thinking_enabled else None
+            thinking_extra = resolve_thinking_params(provider, model, disable_thinking=disable_thinking_enabled, level=thinking_level)
             
             result = await VisionService._http_request_chat_completions(
                 base_url=base_url,
@@ -412,7 +417,7 @@ class VisionService(OpenAICompatibleService):
                 task_type=task_type or TASK_IMAGE_CAPTION,
                 source=source,
                 filter_thinking_output=effective_filter_thinking_output,
-                protocol=('anthropic' if (service and service.get('type') == 'anthropic') else 'openai')
+                protocol=({'anthropic': 'anthropic', 'gemini': 'gemini'}.get((service or {}).get('type'), 'openai'))
             )
 
             if result["success"]:
@@ -447,6 +452,7 @@ class VisionService(OpenAICompatibleService):
         compress_max_edge: Optional[int] = None,
         compress_quality: Optional[int] = None,
         sizes_out: Optional[list] = None,
+        thinking_level: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         使用视觉模型分析多张图像
@@ -495,7 +501,7 @@ class VisionService(OpenAICompatibleService):
             service = config_manager.get_service(provider)
             disable_thinking_enabled = service.get('disable_thinking', True) if service else True
             # 只有当开关开启且模型支持时才显示标识
-            _thinking_check = build_thinking_suppression(provider, model) if disable_thinking_enabled else None
+            _thinking_check = resolve_thinking_params(provider, model, disable_thinking=disable_thinking_enabled, level=thinking_level)
             thinking_disabled = _thinking_check is not None
             model_display = format_model_with_thinking(model, thinking_disabled)
 
@@ -548,7 +554,7 @@ class VisionService(OpenAICompatibleService):
                 enable_advanced_params = service.get('enable_advanced_params', False)
                 filter_thinking_output = service.get('filter_thinking_output', True)
                 effective_filter_thinking_output = filter_thinking_output or disable_thinking_enabled
-                _ollama_thinking_extra = build_thinking_suppression(service.get('type', provider), model) if disable_thinking_enabled else None
+                _ollama_thinking_extra = resolve_thinking_params(service.get('type', provider), model, disable_thinking=disable_thinking_enabled, level=thinking_level)
                 
                 # 提前计算auto_unload配置
                 native_base = base_url[:-3] if base_url.endswith('/v1') else (base_url or 'http://localhost:11434')
@@ -620,7 +626,7 @@ class VisionService(OpenAICompatibleService):
             enable_advanced_params = service.get('enable_advanced_params', False) if service else False
             filter_thinking_output = service.get('filter_thinking_output', True) if service else True
             effective_filter_thinking_output = filter_thinking_output or disable_thinking_enabled
-            thinking_extra = build_thinking_suppression(provider, model) if disable_thinking_enabled else None
+            thinking_extra = resolve_thinking_params(provider, model, disable_thinking=disable_thinking_enabled, level=thinking_level)
             
             result = await VisionService._http_request_chat_completions(
                 base_url=base_url,
@@ -639,7 +645,7 @@ class VisionService(OpenAICompatibleService):
                 task_type=task_type or TASK_VIDEO_CAPTION,
                 source=source,
                 filter_thinking_output=effective_filter_thinking_output,
-                protocol=('anthropic' if (service and service.get('type') == 'anthropic') else 'openai')
+                protocol=({'anthropic': 'anthropic', 'gemini': 'gemini'}.get((service or {}).get('type'), 'openai'))
             )
 
             if result["success"]:

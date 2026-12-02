@@ -30,7 +30,12 @@ from ..utils.common import (
     WARN_PREFIX,
     COMPRESS_MODES, COMPRESS_MODE_AUTO, format_image_sizes,
 )
-from ..services.thinking_control import build_thinking_suppression
+from ..services.thinking_control import (
+    THINKING_LEVEL_DEFAULT,
+    THINKING_LEVELS,
+    build_thinking_suppression,
+    resolve_thinking_params,
+)
 from .base import VLMNodeBase
 
 
@@ -196,6 +201,20 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
                         "服务商与模型在设置里的「API 管理器」配置，也可以在反推按钮上右键切换"
                     )
                 ),
+                # 思考档位（前端会按当前所选模型自动裁剪可选项）
+                io.Combo.Input(
+                    "thinking_level",
+                    options=THINKING_LEVELS,
+                    default=THINKING_LEVEL_DEFAULT,
+                    tooltip=(
+                        "控制本次调用是否开启模型思考以及思考强度。"
+                        "「默认（跟随服务设置）」= 沿用服务级「关闭思维链」开关；"
+                        "其它档位会按所选模型/协议自动翻译成对应参数"
+                        "（OpenAI reasoning_effort、Anthropic thinking.budget_tokens、"
+                        "Gemini thinkingConfig.thinkingBudget 等）。"
+                        "下拉框会自动只显示当前模型支持的档位"
+                    )
+                ),
                 io.Boolean.Input(
                     "ollama_auto_unload",
                     default=True,
@@ -258,6 +277,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
         compress_mode=None,
         compress_max_edge=None,
         compress_quality=None,
+        thinking_level=None,
         image=None,
         **extra_images
     ):
@@ -285,7 +305,8 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
             seed,
             compress_mode,
             compress_max_edge,
-            compress_quality
+            compress_quality,
+            thinking_level
         ))
 
     # -------------------------------------------------------------------------
@@ -513,6 +534,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
         compress_max_edge=None,
         compress_quality=None,
         sizes_out: Optional[list] = None,
+        thinking_level=None,
     ) -> str:
         """
         对单张图像调用 VLM 进行分析，返回文本结果。
@@ -526,9 +548,10 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
 
         model_full_name = provider_config.get('model')
         disable_thinking_enabled = service.get('disable_thinking', True)
-        thinking_extra = (
-            build_thinking_suppression(service_id, model_full_name)
-            if disable_thinking_enabled else None
+        thinking_extra = resolve_thinking_params(
+            service_id, model_full_name,
+            disable_thinking=disable_thinking_enabled,
+            level=thinking_level,
         )
         model_display = format_model_with_thinking(model_full_name, bool(thinking_extra))
         service_display_name = service.get('name', service_id)
@@ -551,6 +574,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
             compress_max_edge=compress_max_edge,
             compress_quality=compress_quality,
             sizes_out=sizes_out,
+            thinking_level=thinking_level,
         )
 
         if result and result.get('success'):
@@ -586,13 +610,15 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
         compress_max_edge=None,
         compress_quality=None,
         sizes_out: Optional[list] = None,
+        thinking_level=None,
     ) -> str:
         """一次 API 调用分析多张图像。"""
         model_full_name = provider_config.get('model')
         disable_thinking_enabled = service.get('disable_thinking', True)
-        thinking_extra = (
-            build_thinking_suppression(service_id, model_full_name)
-            if disable_thinking_enabled else None
+        thinking_extra = resolve_thinking_params(
+            service_id, model_full_name,
+            disable_thinking=disable_thinking_enabled,
+            level=thinking_level,
         )
         model_display = format_model_with_thinking(model_full_name, bool(thinking_extra))
         service_display_name = service.get('name', service_id)
@@ -617,6 +643,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
             compress_max_edge=compress_max_edge,
             compress_quality=compress_quality,
             sizes_out=sizes_out,
+            thinking_level=thinking_level,
         )
 
         if result and result.get('success'):
@@ -656,6 +683,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
         compress_mode=None,
         compress_max_edge=None,
         compress_quality=None,
+        thinking_level=None,
         image=None,
         **extra_images
     ):
@@ -740,6 +768,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
                     compress_max_edge=compress_max_edge,
                     compress_quality=compress_quality,
                     sizes_out=sizes_out,
+                    thinking_level=thinking_level,
                 )
                 _notify_truncated()
                 return io.NodeOutput(description, [description], format_image_sizes(sizes_out))
@@ -779,6 +808,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
                     compress_max_edge=compress_max_edge,
                     compress_quality=compress_quality,
                     sizes_out=sizes_out,
+                    thinking_level=thinking_level,
                 )
                 results.append(description)
 

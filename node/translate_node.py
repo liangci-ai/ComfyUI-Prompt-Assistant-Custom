@@ -1,4 +1,4 @@
-﻿"""
+"""
 提示词翻译节点 - V3 版本
 
 V3 迁移说明：
@@ -24,7 +24,12 @@ from ..utils.common import (
     format_api_error, format_model_with_thinking, generate_request_id,
     log_prepare, log_error, TASK_TRANSLATE, SOURCE_NODE
 )
-from ..services.thinking_control import build_thinking_suppression
+from ..services.thinking_control import (
+    THINKING_LEVEL_DEFAULT,
+    THINKING_LEVELS,
+    build_thinking_suppression,
+    resolve_thinking_params,
+)
 from .base import LLMNodeBase
 
 
@@ -71,6 +76,20 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
                     ),
                 ),
                 # Ollama 自动释放显存
+                # 思考档位（前端会按当前所选模型自动裁剪可选项）
+                io.Combo.Input(
+                    "thinking_level",
+                    options=THINKING_LEVELS,
+                    default=THINKING_LEVEL_DEFAULT,
+                    tooltip=(
+                        "控制本次调用是否开启模型思考以及思考强度。"
+                        "「默认（跟随服务设置）」= 沿用服务级「关闭思维链」开关；"
+                        "其它档位会按所选模型/协议自动翻译成对应参数"
+                        "（OpenAI reasoning_effort、Anthropic thinking.budget_tokens、"
+                        "Gemini thinkingConfig.thinkingBudget 等）。"
+                        "下拉框会自动只显示当前模型支持的档位"
+                    )
+                ),
                 io.Boolean.Input(
                     "ollama_auto_unload",
                     default=True,
@@ -103,7 +122,7 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
     def fingerprint_inputs(
         cls,
         source_text=None, target_language=None, translate_service=None,
-        ollama_auto_unload=None, seed=None
+        ollama_auto_unload=None, seed=None, thinking_level=None
     ):
         """
         替代 V1 IS_CHANGED，只在输入内容真正变化时才触发重新执行
@@ -118,7 +137,8 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
             target_language,
             translate_service,
             bool(ollama_auto_unload),
-            seed
+            seed,
+            thinking_level
         ))
         return input_hash
 
@@ -170,7 +190,8 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
         return request_id, result
 
     @classmethod
-    def _translate_with_llm(cls, text, from_lang, to_lang, service_id, model_name, service, service_display_name, from_lang_name, to_lang_name, auto_unload, unique_id):
+    def _translate_with_llm(cls, text, from_lang, to_lang, service_id, model_name, service, service_display_name, from_lang_name, to_lang_name, auto_unload, unique_id,
+                   thinking_level=None):
         """使用 LLM 翻译服务"""
         # ---构建 provider_config---
         llm_models = service.get('llm_models', [])
@@ -208,7 +229,11 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
         # 检查是否关闭思维链
         model_full_name = provider_config.get('model')
         disable_thinking_enabled = service.get('disable_thinking', True)
-        thinking_extra = build_thinking_suppression(service_id, model_full_name) if disable_thinking_enabled else None
+        thinking_extra = resolve_thinking_params(
+            service_id, model_full_name,
+            disable_thinking=disable_thinking_enabled,
+            level=thinking_level,
+        )
         model_display = format_model_with_thinking(model_full_name, bool(thinking_extra))
 
         # 获取服务显示名称
@@ -238,12 +263,14 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
             custom_provider=service_id,
             custom_provider_config=provider_config,
             task_type=TASK_TRANSLATE,
-            source=SOURCE_NODE
+            source=SOURCE_NODE,
+            thinking_level=thinking_level
         )
         return request_id, result
 
     @classmethod
-    def execute(cls, source_text, target_language, translate_service, ollama_auto_unload, seed=None):
+    def execute(cls, source_text, target_language, translate_service, ollama_auto_unload, seed=None,
+                thinking_level=None):
         """
         翻译文本函数（V3 classmethod 版本）
         通过 cls.hidden.unique_id 访问节点唯一 ID
@@ -302,7 +329,7 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
                     source_text, detected_lang, to_lang,
                     service_id, model_name, service,
                     translate_service, from_lang_name, to_lang_name,
-                    ollama_auto_unload, unique_id
+                    ollama_auto_unload, unique_id, thinking_level
                 )
 
             if result and result.get('success'):

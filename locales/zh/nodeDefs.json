@@ -23,6 +23,17 @@
         "name": "LLM服务",
         "tooltip": "选择这次用哪个 API 服务与模型；下拉框里可右键切换服务"
       },
+      "thinking_level": {
+        "name": "思考档位",
+        "tooltip": "控制本次调用是否开启模型思考以及思考强度。「默认（跟随服务设置）」= 沿用服务级「关闭思维链」开关；其它档位会按所选模型/协议自动翻译成对应参数（OpenAI reasoning_effort、Anthropic thinking.budget_tokens、Gemini thinkingConfig.thinkingBudget 等）。下拉框会自动只显示当前模型支持的档位",
+        "options": {
+          "默认（跟随服务设置）": "默认（跟随服务设置）",
+          "关闭": "关闭",
+          "中": "中",
+          "高": "高",
+          "极高": "极高"
+        }
+      },
       "ollama_auto_unload": {
         "name": "自动释放显存",
         "tooltip": "本轮请求完成后让 Ollama 卸载模型释放显存（只管本节点；设置里的同名项只管前端小助手）"
@@ -95,6 +106,17 @@
       "vlm_service": {
         "name": "视觉服务",
         "tooltip": "选择这次用哪个 API 服务与模型；下拉框里可右键切换服务"
+      },
+      "thinking_level": {
+        "name": "思考档位",
+        "tooltip": "控制本次调用是否开启模型思考以及思考强度。「默认（跟随服务设置）」= 沿用服务级「关闭思维链」开关；其它档位会按所选模型/协议自动翻译成对应参数（OpenAI reasoning_effort、Anthropic thinking.budget_tokens、Gemini thinkingConfig.thinkingBudget 等）。下拉框会自动只显示当前模型支持的档位",
+        "options": {
+          "默认（跟随服务设置）": "默认（跟随服务设置）",
+          "关闭": "关闭",
+          "中": "中",
+          "高": "高",
+          "极高": "极高"
+        }
       },
       "ollama_auto_unload": {
         "name": "自动释放显存",
@@ -200,6 +222,17 @@
         "name": "翻译服务",
         "tooltip": "选择这次用哪个 API 服务与模型；下拉框里可右键切换服务"
       },
+      "thinking_level": {
+        "name": "思考档位",
+        "tooltip": "控制本次调用是否开启模型思考以及思考强度。「默认（跟随服务设置）」= 沿用服务级「关闭思维链」开关；其它档位会按所选模型/协议自动翻译成对应参数（OpenAI reasoning_effort、Anthropic thinking.budget_tokens、Gemini thinkingConfig.thinkingBudget 等）。下拉框会自动只显示当前模型支持的档位",
+        "options": {
+          "默认（跟随服务设置）": "默认（跟随服务设置）",
+          "关闭": "关闭",
+          "中": "中",
+          "高": "高",
+          "极高": "极高"
+        }
+      },
       "ollama_auto_unload": {
         "name": "自动释放显存",
         "tooltip": "本轮请求完成后让 Ollama 卸载模型释放显存（只管本节点；设置里的同名项只管前端小助手）"
@@ -255,6 +288,17 @@
       "manual_indices": {
         "name": "手动帧索引",
         "tooltip": "指定帧索引，支持逗号分隔或范围 (手动模式)"
+      },
+      "thinking_level": {
+        "name": "思考档位",
+        "tooltip": "控制本次调用是否开启模型思考以及思考强度。「默认（跟随服务设置）」= 沿用服务级「关闭思维链」开关；其它档位会按所选模型/协议自动翻译成对应参数（OpenAI reasoning_effort、Anthropic thinking.budget_tokens、Gemini thinkingConfig.thinkingBudget 等）。下拉框会自动只显示当前模型支持的档位",
+        "options": {
+          "默认（跟随服务设置）": "默认（跟随服务设置）",
+          "关闭": "关闭",
+          "中": "中",
+          "高": "高",
+          "极高": "极高"
+        }
       },
       "ollama_auto_unload": {
         "name": "自动释放显存",

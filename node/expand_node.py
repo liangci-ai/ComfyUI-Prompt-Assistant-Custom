@@ -1,4 +1,4 @@
-﻿"""
+"""
 提示词增强节点 - V3 版本
 
 V3 迁移说明：
@@ -21,7 +21,12 @@ from ..utils.common import (
     format_api_error, format_model_with_thinking, generate_request_id,
     log_prepare, log_error, TASK_EXPAND, SOURCE_NODE
 )
-from ..services.thinking_control import build_thinking_suppression
+from ..services.thinking_control import (
+    THINKING_LEVEL_DEFAULT,
+    THINKING_LEVELS,
+    build_thinking_suppression,
+    resolve_thinking_params,
+)
 from .base import LLMNodeBase
 
 
@@ -129,6 +134,20 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                     ),
                 ),
                 # Ollama 自动释放显存
+                # 思考档位（前端会按当前所选模型自动裁剪可选项）
+                io.Combo.Input(
+                    "thinking_level",
+                    options=THINKING_LEVELS,
+                    default=THINKING_LEVEL_DEFAULT,
+                    tooltip=(
+                        "控制本次调用是否开启模型思考以及思考强度。"
+                        "「默认（跟随服务设置）」= 沿用服务级「关闭思维链」开关；"
+                        "其它档位会按所选模型/协议自动翻译成对应参数"
+                        "（OpenAI reasoning_effort、Anthropic thinking.budget_tokens、"
+                        "Gemini thinkingConfig.thinkingBudget 等）。"
+                        "下拉框会自动只显示当前模型支持的档位"
+                    )
+                ),
                 io.Boolean.Input(
                     "ollama_auto_unload",
                     default=True,
@@ -175,7 +194,7 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
         cls,
         rule=None, custom_rule=None, custom_rule_content=None,
         user_prompt=None, llm_service=None, ollama_auto_unload=None,
-        seed=None, source_text=None
+        seed=None, source_text=None, thinking_level=None
     ):
         """
         替代 V1 IS_CHANGED，只在输入内容真正变化时才触发重新执行
@@ -194,6 +213,7 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
             bool(ollama_auto_unload),
             seed,
             text_hash,
+            thinking_level,
         ))
         return input_hash
 
@@ -201,7 +221,8 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
     def execute(
         cls,
         rule, custom_rule, custom_rule_content, user_prompt,
-        llm_service, ollama_auto_unload, seed=None, source_text=None
+        llm_service, ollama_auto_unload, seed=None, source_text=None,
+        thinking_level=None
     ):
         """
         增强/扩写文本函数（V3 classmethod 版本）
@@ -306,7 +327,11 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
             # 检查是否关闭思维链
             model_full_name = provider_config.get('model')
             disable_thinking_enabled = service.get('disable_thinking', True)
-            thinking_extra = build_thinking_suppression(service_id, model_full_name) if disable_thinking_enabled else None
+            thinking_extra = resolve_thinking_params(
+                service_id, model_full_name,
+                disable_thinking=disable_thinking_enabled,
+                level=thinking_level,
+            )
             model_display = format_model_with_thinking(model_full_name, bool(thinking_extra))
 
             # 获取服务显示名称
@@ -332,7 +357,8 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                 custom_provider_config=provider_config,
                 system_message_override=system_message,
                 task_type=TASK_EXPAND,
-                source=SOURCE_NODE
+                source=SOURCE_NODE,
+                thinking_level=thinking_level
             )
 
             if result and result.get('success'):

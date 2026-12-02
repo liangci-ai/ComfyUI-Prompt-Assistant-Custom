@@ -32,7 +32,12 @@ from ..utils.common import (
     log_prepare, log_error, TASK_VIDEO_CAPTION, SOURCE_NODE,
     get_model_max_images, WARN_PREFIX
 )
-from ..services.thinking_control import build_thinking_suppression
+from ..services.thinking_control import (
+    THINKING_LEVEL_DEFAULT,
+    THINKING_LEVELS,
+    build_thinking_suppression,
+    resolve_thinking_params,
+)
 from .base import VLMNodeBase
 
 
@@ -161,6 +166,20 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
                         "服务商与模型在设置里的「API 管理器」配置，也可以在反推按钮上右键切换"
                     )
                 ),
+                # 思考档位（前端会按当前所选模型自动裁剪可选项）
+                io.Combo.Input(
+                    "thinking_level",
+                    options=THINKING_LEVELS,
+                    default=THINKING_LEVEL_DEFAULT,
+                    tooltip=(
+                        "控制本次调用是否开启模型思考以及思考强度。"
+                        "「默认（跟随服务设置）」= 沿用服务级「关闭思维链」开关；"
+                        "其它档位会按所选模型/协议自动翻译成对应参数"
+                        "（OpenAI reasoning_effort、Anthropic thinking.budget_tokens、"
+                        "Gemini thinkingConfig.thinkingBudget 等）。"
+                        "下拉框会自动只显示当前模型支持的档位"
+                    )
+                ),
                 io.Boolean.Input(
                     "ollama_auto_unload",
                     default=True,
@@ -203,7 +222,7 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
         video_frames=None, video=None, rule=None, custom_rule=None,
         custom_rule_content=None, user_prompt=None, sampling_mode=None,
         frame_count=None, manual_indices=None, vlm_service=None,
-        ollama_auto_unload=None, seed=None
+        ollama_auto_unload=None, seed=None, thinking_level=None
     ):
         temp_rule_hash = hashlib.md5((custom_rule_content or "").encode('utf-8')).hexdigest()
         user_hint_hash = hashlib.md5((user_prompt or "").encode('utf-8')).hexdigest()
@@ -247,7 +266,8 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
             indices_hash,
             vlm_service,
             bool(ollama_auto_unload),
-            seed
+            seed,
+            thinking_level
         ))
 
     # -------------------------------------------------------------------------
@@ -482,7 +502,7 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
         rule=None, custom_rule=None, custom_rule_content=None,
         user_prompt=None, sampling_mode=None, frame_count=None,
         manual_indices=None, vlm_service=None,
-        ollama_auto_unload=None, seed=None
+        ollama_auto_unload=None, seed=None, thinking_level=None
     ):
         unique_id = cls.hidden.unique_id
         request_id = None
@@ -613,9 +633,10 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
             request_id = generate_request_id("video", None, unique_id)
 
             disable_thinking_enabled = service.get('disable_thinking', True)
-            thinking_extra = (
-                build_thinking_suppression(service_id, model_full_name)
-                if disable_thinking_enabled else None
+            thinking_extra = resolve_thinking_params(
+                service_id, model_full_name,
+                disable_thinking=disable_thinking_enabled,
+                level=thinking_level,
             )
             model_display = format_model_with_thinking(model_full_name, bool(thinking_extra))
             service_display_name = service.get('name', service_id)
@@ -639,7 +660,8 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
                 request_id=request_id,
                 custom_provider=service_id,
                 custom_provider_config=provider_config,
-                source=SOURCE_NODE
+                source=SOURCE_NODE,
+                thinking_level=thinking_level
             )
 
             # ------------------------------------------------------------------

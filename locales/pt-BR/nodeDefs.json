@@ -23,6 +23,17 @@
         "name": "Serviço LLM",
         "tooltip": "Serviço/modelo de API a usar; clique com o botão direito na lista para trocar de serviço"
       },
+      "thinking_level": {
+        "name": "Nível de raciocínio",
+        "tooltip": "Controla se o modelo raciocina nesta chamada e com que intensidade. «Padrão (conforme o serviço)» respeita a chave «desativar cadeia de pensamento» do serviço; os demais níveis são convertidos no parâmetro correto para o modelo/protocolo escolhido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget etc.). A lista mostra apenas os níveis suportados pelo modelo atual",
+        "options": {
+          "默认（跟随服务设置）": "Padrão (conforme o serviço)",
+          "关闭": "Desativado",
+          "中": "Médio",
+          "高": "Alto",
+          "极高": "Muito alto"
+        }
+      },
       "ollama_auto_unload": {
         "name": "Descarregamento Automático",
         "tooltip": "Descarregar o modelo Ollama após a requisição para liberar VRAM (só neste nó; o ajuste de mesmo nome afeta apenas o frontend)"
@@ -95,6 +106,17 @@
       "vlm_service": {
         "name": "Serviço VLM",
         "tooltip": "Serviço/modelo de API a usar; clique com o botão direito na lista para trocar de serviço"
+      },
+      "thinking_level": {
+        "name": "Nível de raciocínio",
+        "tooltip": "Controla se o modelo raciocina nesta chamada e com que intensidade. «Padrão (conforme o serviço)» respeita a chave «desativar cadeia de pensamento» do serviço; os demais níveis são convertidos no parâmetro correto para o modelo/protocolo escolhido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget etc.). A lista mostra apenas os níveis suportados pelo modelo atual",
+        "options": {
+          "默认（跟随服务设置）": "Padrão (conforme o serviço)",
+          "关闭": "Desativado",
+          "中": "Médio",
+          "高": "Alto",
+          "极高": "Muito alto"
+        }
       },
       "ollama_auto_unload": {
         "name": "Descarregamento Automático",
@@ -200,6 +222,17 @@
         "name": "Serviço de Tradução",
         "tooltip": "Serviço/modelo de API a usar; clique com o botão direito na lista para trocar de serviço"
       },
+      "thinking_level": {
+        "name": "Nível de raciocínio",
+        "tooltip": "Controla se o modelo raciocina nesta chamada e com que intensidade. «Padrão (conforme o serviço)» respeita a chave «desativar cadeia de pensamento» do serviço; os demais níveis são convertidos no parâmetro correto para o modelo/protocolo escolhido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget etc.). A lista mostra apenas os níveis suportados pelo modelo atual",
+        "options": {
+          "默认（跟随服务设置）": "Padrão (conforme o serviço)",
+          "关闭": "Desativado",
+          "中": "Médio",
+          "高": "Alto",
+          "极高": "Muito alto"
+        }
+      },
       "ollama_auto_unload": {
         "name": "Descarregamento Automático",
         "tooltip": "Descarregar o modelo Ollama após a requisição para liberar VRAM (só neste nó; o ajuste de mesmo nome afeta apenas o frontend)"
@@ -255,6 +288,17 @@
       "manual_indices": {
         "name": "Índices Manuais",
         "tooltip": "Índices de frames específicos (Modo Manual)"
+      },
+      "thinking_level": {
+        "name": "Nível de raciocínio",
+        "tooltip": "Controla se o modelo raciocina nesta chamada e com que intensidade. «Padrão (conforme o serviço)» respeita a chave «desativar cadeia de pensamento» do serviço; os demais níveis são convertidos no parâmetro correto para o modelo/protocolo escolhido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget etc.). A lista mostra apenas os níveis suportados pelo modelo atual",
+        "options": {
+          "默认（跟随服务设置）": "Padrão (conforme o serviço)",
+          "关闭": "Desativado",
+          "中": "Médio",
+          "高": "Alto",
+          "极高": "Muito alto"
+        }
       },
       "ollama_auto_unload": {
         "name": "Descarregamento Automático",

@@ -23,6 +23,17 @@
         "name": "Service LLM",
         "tooltip": "Service/modèle API à utiliser ; clic droit sur la liste pour changer de service"
       },
+      "thinking_level": {
+        "name": "Niveau de réflexion",
+        "tooltip": "Contrôle l'activation de la réflexion du modèle pour cet appel et son intensité. « Par défaut (selon le service) » suit le commutateur « désactiver la chaîne de pensée » du service ; les autres niveaux sont traduits vers le paramètre attendu par le modèle/protocole choisi (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, etc.). La liste ne montre que les niveaux pris en charge par le modèle actuel",
+        "options": {
+          "默认（跟随服务设置）": "Par défaut (selon le service)",
+          "关闭": "Désactivé",
+          "中": "Moyen",
+          "高": "Élevé",
+          "极高": "Très élevé"
+        }
+      },
       "ollama_auto_unload": {
         "name": "Déchargement automatique",
         "tooltip": "Décharger le modèle Ollama après la requête pour libérer la VRAM (ce nœud uniquement ; le réglage homonyme ne concerne que le frontend)"
@@ -95,6 +106,17 @@
       "vlm_service": {
         "name": "Service VLM",
         "tooltip": "Service/modèle API à utiliser ; clic droit sur la liste pour changer de service"
+      },
+      "thinking_level": {
+        "name": "Niveau de réflexion",
+        "tooltip": "Contrôle l'activation de la réflexion du modèle pour cet appel et son intensité. « Par défaut (selon le service) » suit le commutateur « désactiver la chaîne de pensée » du service ; les autres niveaux sont traduits vers le paramètre attendu par le modèle/protocole choisi (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, etc.). La liste ne montre que les niveaux pris en charge par le modèle actuel",
+        "options": {
+          "默认（跟随服务设置）": "Par défaut (selon le service)",
+          "关闭": "Désactivé",
+          "中": "Moyen",
+          "高": "Élevé",
+          "极高": "Très élevé"
+        }
       },
       "ollama_auto_unload": {
         "name": "Déchargement automatique",
@@ -200,6 +222,17 @@
         "name": "Service de traduction",
         "tooltip": "Service/modèle API à utiliser ; clic droit sur la liste pour changer de service"
       },
+      "thinking_level": {
+        "name": "Niveau de réflexion",
+        "tooltip": "Contrôle l'activation de la réflexion du modèle pour cet appel et son intensité. « Par défaut (selon le service) » suit le commutateur « désactiver la chaîne de pensée » du service ; les autres niveaux sont traduits vers le paramètre attendu par le modèle/protocole choisi (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, etc.). La liste ne montre que les niveaux pris en charge par le modèle actuel",
+        "options": {
+          "默认（跟随服务设置）": "Par défaut (selon le service)",
+          "关闭": "Désactivé",
+          "中": "Moyen",
+          "高": "Élevé",
+          "极高": "Très élevé"
+        }
+      },
       "ollama_auto_unload": {
         "name": "Déchargement automatique",
         "tooltip": "Décharger le modèle Ollama après la requête pour libérer la VRAM (ce nœud uniquement ; le réglage homonyme ne concerne que le frontend)"
@@ -255,6 +288,17 @@
       "manual_indices": {
         "name": "Indices manuels",
         "tooltip": "Indices de trame spécifiques (mode manuel)"
+      },
+      "thinking_level": {
+        "name": "Niveau de réflexion",
+        "tooltip": "Contrôle l'activation de la réflexion du modèle pour cet appel et son intensité. « Par défaut (selon le service) » suit le commutateur « désactiver la chaîne de pensée » du service ; les autres niveaux sont traduits vers le paramètre attendu par le modèle/protocole choisi (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, etc.). La liste ne montre que les niveaux pris en charge par le modèle actuel",
+        "options": {
+          "默认（跟随服务设置）": "Par défaut (selon le service)",
+          "关闭": "Désactivé",
+          "中": "Moyen",
+          "高": "Élevé",
+          "极高": "Très élevé"
+        }
       },
       "ollama_auto_unload": {
         "name": "Déchargement automatique",

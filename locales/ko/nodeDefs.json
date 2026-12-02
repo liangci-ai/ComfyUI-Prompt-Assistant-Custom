@@ -23,6 +23,17 @@
         "name": "LLM 서비스",
         "tooltip": "이번에 쓸 API 서비스/모델 선택. 드롭다운을 우클릭해 서비스 전환"
       },
+      "thinking_level": {
+        "name": "사고 수준",
+        "tooltip": "이번 호출에서 모델의 사고를 켤지, 얼마나 깊게 사고할지를 제어합니다. 「기본(서비스 설정 따름)」은 서비스 수준의 「사고 과정 끄기」 스위치를 그대로 따릅니다. 다른 수준은 선택한 모델/프로토콜에 맞는 파라미터로 자동 변환됩니다(OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget 등). 드롭다운에는 현재 모델이 지원하는 수준만 표시됩니다",
+        "options": {
+          "默认（跟随服务设置）": "기본(서비스 설정 따름)",
+          "关闭": "끄기",
+          "中": "중",
+          "高": "높음",
+          "极高": "매우 높음"
+        }
+      },
       "ollama_auto_unload": {
         "name": "자동 언로드",
         "tooltip": "이번 요청 후 Ollama 모델을 언로드해 VRAM 확보(이 노드 한정. 설정의 같은 항목은 프런트엔드 전용)"
@@ -95,6 +106,17 @@
       "vlm_service": {
         "name": "VLM 서비스",
         "tooltip": "이번에 쓸 API 서비스/모델 선택. 드롭다운을 우클릭해 서비스 전환"
+      },
+      "thinking_level": {
+        "name": "사고 수준",
+        "tooltip": "이번 호출에서 모델의 사고를 켤지, 얼마나 깊게 사고할지를 제어합니다. 「기본(서비스 설정 따름)」은 서비스 수준의 「사고 과정 끄기」 스위치를 그대로 따릅니다. 다른 수준은 선택한 모델/프로토콜에 맞는 파라미터로 자동 변환됩니다(OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget 등). 드롭다운에는 현재 모델이 지원하는 수준만 표시됩니다",
+        "options": {
+          "默认（跟随服务设置）": "기본(서비스 설정 따름)",
+          "关闭": "끄기",
+          "中": "중",
+          "高": "높음",
+          "极高": "매우 높음"
+        }
       },
       "ollama_auto_unload": {
         "name": "자동 언로드",
@@ -200,6 +222,17 @@
         "name": "번역 서비스",
         "tooltip": "이번에 쓸 API 서비스/모델 선택. 드롭다운을 우클릭해 서비스 전환"
       },
+      "thinking_level": {
+        "name": "사고 수준",
+        "tooltip": "이번 호출에서 모델의 사고를 켤지, 얼마나 깊게 사고할지를 제어합니다. 「기본(서비스 설정 따름)」은 서비스 수준의 「사고 과정 끄기」 스위치를 그대로 따릅니다. 다른 수준은 선택한 모델/프로토콜에 맞는 파라미터로 자동 변환됩니다(OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget 등). 드롭다운에는 현재 모델이 지원하는 수준만 표시됩니다",
+        "options": {
+          "默认（跟随服务设置）": "기본(서비스 설정 따름)",
+          "关闭": "끄기",
+          "中": "중",
+          "高": "높음",
+          "极高": "매우 높음"
+        }
+      },
       "ollama_auto_unload": {
         "name": "자동 언로드",
         "tooltip": "이번 요청 후 Ollama 모델을 언로드해 VRAM 확보(이 노드 한정. 설정의 같은 항목은 프런트엔드 전용)"
@@ -255,6 +288,17 @@
       "manual_indices": {
         "name": "수동 인덱스",
         "tooltip": "특정 프레임 인덱스(수동 모드)"
+      },
+      "thinking_level": {
+        "name": "사고 수준",
+        "tooltip": "이번 호출에서 모델의 사고를 켤지, 얼마나 깊게 사고할지를 제어합니다. 「기본(서비스 설정 따름)」은 서비스 수준의 「사고 과정 끄기」 스위치를 그대로 따릅니다. 다른 수준은 선택한 모델/프로토콜에 맞는 파라미터로 자동 변환됩니다(OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget 등). 드롭다운에는 현재 모델이 지원하는 수준만 표시됩니다",
+        "options": {
+          "默认（跟随服务设置）": "기본(서비스 설정 따름)",
+          "关闭": "끄기",
+          "中": "중",
+          "高": "높음",
+          "极高": "매우 높음"
+        }
       },
       "ollama_auto_unload": {
         "name": "자동 언로드",

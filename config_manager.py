@@ -1250,6 +1250,10 @@ class ConfigManager:
             "anthropic": {
                 "name_prefix": "Claude服务",
                 "id_prefix": "claude"
+            },
+            "gemini": {
+                "name_prefix": "Gemini服务",
+                "id_prefix": "gemini"
             }
         }
         
@@ -1449,10 +1453,10 @@ class ConfigManager:
             if 'auto_unload' in kwargs and service.get('type') == 'ollama':
                 service['auto_unload'] = kwargs['auto_unload']
             
-            # 接口协议切换（OpenAI 兼容 <-> Anthropic Messages）
-            # 只允许在这两种通用协议之间切换，避免把 ollama 服务改坏
-            if 'type' in kwargs and kwargs['type'] in ('openai_compatible', 'anthropic'):
-                if service.get('type') in ('openai_compatible', 'anthropic'):
+            # 接口协议切换（OpenAI 兼容 <-> Anthropic Messages <-> Gemini 原生）
+            # 只允许在通用协议之间切换，避免把 ollama 服务改坏
+            if 'type' in kwargs and kwargs['type'] in ('openai_compatible', 'anthropic', 'gemini'):
+                if service.get('type') in ('openai_compatible', 'anthropic', 'gemini'):
                     service['type'] = kwargs['type']
             
             if 'disable_thinking' in kwargs:

@@ -693,8 +693,8 @@ class APIConfigManager {
         const subTabContent = document.createElement('div');
         subTabContent.className = 'service-sub-content';
 
-        // 获取通用服务商（OpenAI 兼容 + Anthropic 协议都归在通用服务商标签页下）
-        const genericServices = this.services.filter(s => s.type === 'openai_compatible' || s.type === 'anthropic');
+        // 获取通用服务商（OpenAI 兼容 + Anthropic + Gemini 原生都归在通用服务商标签页下）
+        const genericServices = this.services.filter(s => s.type === 'openai_compatible' || s.type === 'anthropic' || s.type === 'gemini');
 
         // 创建服务商标签
         genericServices.forEach((service, index) => {
@@ -1045,14 +1045,20 @@ class APIConfigManager {
         // 决定用哪种协议格式发请求：
         //   openai_compatible → POST {base_url}/chat/completions，Authorization: Bearer
         //   anthropic         → POST {base_url}/messages，x-api-key + anthropic-version
+        //   gemini            → POST {base_url}/models/{model}:streamGenerateContent，x-goog-api-key
         // Ollama 有独立的原生分支，不在这里提供切换。
         let protocolSelect = null;
         if (service.type !== 'ollama') {
             const protocolOptions = [
                 { value: 'openai_compatible', text: 'OpenAI 兼容 (/chat/completions)' },
-                { value: 'anthropic', text: 'Anthropic / Claude (/v1/messages)' }
+                { value: 'anthropic', text: 'Anthropic / Claude (/v1/messages)' },
+                { value: 'gemini', text: 'Google Gemini 原生 (/v1beta/models/{model}:generateContent)' }
             ];
-            const currentProtocol = service.type === 'anthropic' ? 'anthropic' : 'openai_compatible';
+            const currentProtocol = (
+                service.type === 'anthropic' || service.type === 'gemini'
+                    ? service.type
+                    : 'openai_compatible'
+            );
             protocolSelect = createSelectGroup('接口协议', protocolOptions, currentProtocol);
 
             // 预置服务商的协议固定，不允许修改

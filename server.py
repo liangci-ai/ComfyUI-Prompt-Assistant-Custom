@@ -112,6 +112,43 @@ async def get_translate_config(request):
     config = config_manager.get_translate_config()
     return web.json_response(config)
 
+
+@PromptServer.instance.routes.get(f'{API_PREFIX}/thinking_levels')
+async def get_thinking_levels(request):
+    """
+    查询某个「服务名/模型名」支持哪些思考档位。
+
+    前端节点上的「思考档位」下拉框会调用本接口，按当前所选模型动态裁剪可选项：
+    不支持强度控制的模型只保留「默认（跟随服务设置）」等少数档位。
+
+    查询参数:
+        value: 形如 "智谱/glm-4.6" 的服务/模型字符串（节点下拉框的原始值）
+    """
+    from .services.thinking_control import get_thinking_capability
+
+    value = (request.query.get('value') or '').strip()
+    service_name, _, model_name = value.partition('/')
+
+    service = None
+    if service_name:
+        for item in config_manager.get_all_services():
+            if (item.get('name') or '') == service_name or (item.get('id') or '') == service_name:
+                service = item
+                break
+
+    provider = (service or {}).get('type') or ''
+    protocol = (service or {}).get('protocol') or provider
+
+    capability = get_thinking_capability(provider, model_name, protocol=protocol)
+    capability.update({
+        "value": value,
+        "service": service_name,
+        "model": model_name,
+        "provider": provider,
+        "protocol": protocol,
+    })
+    return web.json_response(capability)
+
 # --- 方案A：API Key掩码接口（安全版本）---
 
 @PromptServer.instance.routes.get(f'{API_PREFIX}/config/llm/masked')

@@ -74,6 +74,16 @@ def get_models_from_service(base_url: str, api_key: str, service_type: str) -> D
         if service_type == 'zhipu':
             return _get_zhipu_models()
         
+        # Gemini 原生协议：走 /v1beta/models 列表接口
+        if service_type == 'gemini':
+            if not api_key:
+                return {
+                    "success": False,
+                    "error": "请填写API Key"
+                }
+            from .gemini_protocol import fetch_models as _fetch_gemini_models
+            return _fetch_gemini_models(base_url, api_key)
+
         # Anthropic Messages 协议：认证头不同，单独走一条分支
         if service_type == 'anthropic':
             if not api_key:

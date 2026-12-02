@@ -23,6 +23,17 @@
         "name": "LLM Service",
         "tooltip": "Which API service/model to use for this run; right-click the dropdown to switch services"
       },
+      "thinking_level": {
+        "name": "Thinking level",
+        "tooltip": "Controls whether thinking is enabled for this call and how much effort the model spends. \"Default (follow service setting)\" keeps the service-level \"disable chain-of-thought\" switch; other levels are translated into the right parameter for the selected model/protocol (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, ...). The dropdown only lists levels supported by the current model",
+        "options": {
+          "默认（跟随服务设置）": "Default (follow service setting)",
+          "关闭": "Off",
+          "中": "Medium",
+          "高": "High",
+          "极高": "Very high"
+        }
+      },
       "ollama_auto_unload": {
         "name": "Auto Unload",
         "tooltip": "Unload the Ollama model after this request to free VRAM (this node only; the same-named setting only affects the frontend assistant)"
@@ -95,6 +106,17 @@
       "vlm_service": {
         "name": "VLM Service",
         "tooltip": "Which API service/model to use for this run; right-click the dropdown to switch services"
+      },
+      "thinking_level": {
+        "name": "Thinking level",
+        "tooltip": "Controls whether thinking is enabled for this call and how much effort the model spends. \"Default (follow service setting)\" keeps the service-level \"disable chain-of-thought\" switch; other levels are translated into the right parameter for the selected model/protocol (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, ...). The dropdown only lists levels supported by the current model",
+        "options": {
+          "默认（跟随服务设置）": "Default (follow service setting)",
+          "关闭": "Off",
+          "中": "Medium",
+          "高": "High",
+          "极高": "Very high"
+        }
       },
       "ollama_auto_unload": {
         "name": "Auto Unload",
@@ -200,6 +222,17 @@
         "name": "Translate Service",
         "tooltip": "Which API service/model to use for this run; right-click the dropdown to switch services"
       },
+      "thinking_level": {
+        "name": "Thinking level",
+        "tooltip": "Controls whether thinking is enabled for this call and how much effort the model spends. \"Default (follow service setting)\" keeps the service-level \"disable chain-of-thought\" switch; other levels are translated into the right parameter for the selected model/protocol (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, ...). The dropdown only lists levels supported by the current model",
+        "options": {
+          "默认（跟随服务设置）": "Default (follow service setting)",
+          "关闭": "Off",
+          "中": "Medium",
+          "高": "High",
+          "极高": "Very high"
+        }
+      },
       "ollama_auto_unload": {
         "name": "Auto Unload",
         "tooltip": "Unload the Ollama model after this request to free VRAM (this node only; the same-named setting only affects the frontend assistant)"
@@ -255,6 +288,17 @@
       "manual_indices": {
         "name": "Manual Indices",
         "tooltip": "Specific frame indices (Manual mode)"
+      },
+      "thinking_level": {
+        "name": "Thinking level",
+        "tooltip": "Controls whether thinking is enabled for this call and how much effort the model spends. \"Default (follow service setting)\" keeps the service-level \"disable chain-of-thought\" switch; other levels are translated into the right parameter for the selected model/protocol (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, ...). The dropdown only lists levels supported by the current model",
+        "options": {
+          "默认（跟随服务设置）": "Default (follow service setting)",
+          "关闭": "Off",
+          "中": "Medium",
+          "高": "High",
+          "极高": "Very high"
+        }
       },
       "ollama_auto_unload": {
         "name": "Auto Unload",

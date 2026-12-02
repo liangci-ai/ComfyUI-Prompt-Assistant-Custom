@@ -18,6 +18,7 @@ import { nodeMountService, RENDER_MODE } from './services/NodeMountService.js';
 import { tUI } from "./utils/uiI18n.js";
 import './node/captionFrame.js'; // 导入视频手动抽帧功能
 import './node/imageCaptionDynamicInputs.js'; // 图像反推：动态多图输入端口
+import { installThinkingLevelDynamicOptions } from './node/thinkingLevelOptions.js'; // 思考档位随模型动态裁剪
 
 
 
@@ -557,6 +558,13 @@ app.registerExtension({
             self._handleNodeCleanup(this);
             if (origOnRemoved) origOnRemoved.apply(this, arguments);
         };
+
+        // 思考档位：按当前所选模型动态裁剪下拉框选项
+        try {
+            installThinkingLevelDynamicOptions(nodeType, nodeData);
+        } catch (error) {
+            logger.warn('[思考档位] 注入动态选项失败:', error);
+        }
     },
 
     /**
