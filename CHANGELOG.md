@@ -8,6 +8,44 @@
 
 ---
 
+## [2.1.1] — 2026-12-02
+
+### ✨ 新增
+
+* **节点「思考档位」（4 个节点）**：`PromptExpand` / `PromptTranslate` / `ImageCaptionNode` / `VideoCaptionNode` 在服务（模型）下拉框下方新增 `思考档位`
+  * 档位：`默认（跟随服务设置）`／`关闭`／`中`／`高`／`极高`
+  * 前端会按当前所选模型向后端查询能力，并**就地裁剪下拉框可选项**；当前选中档位在新模型上不可用时自动回落到「默认」并写日志
+  * 各服务商参数映射：
+    * OpenAI 推理模型（`gpt-5*` / `o3` / `o4` 等）→ `reasoning_effort: minimal/medium/high`（无「极高」）
+    * Anthropic（Claude）→ `thinking.budget_tokens`: 中 4096 / 高 8192 / 极高 16384
+    * Gemini 原生协议 → `thinkingConfig.thinkingBudget`: 关闭 0 / 中 4096 / 高 12288 / 极高 24576（Pro 系列与认不出的模型不给「关闭」档，避免 `budget=0` 被拒）
+    * Qwen → `enable_thinking` 开/关；GLM / DeepSeek → `thinking.type` 开/关
+    * Ollama → `think: false/true`
+    * 认不出的模型 → 只保留「默认」，绝不猜参数
+  * 兼容性：`默认（跟随服务设置）` 完全等价于旧行为（仍由服务级「关闭思维链」开关控制）
+  * `fingerprint_inputs` 已纳入该参数 ⇒ 切换档位会触发重新执行
+* **Google Gemini 原生协议**（第三个「接口协议」选项）
+  * `services/gemini_protocol.py`：`POST {base_url}/models/{model}:streamGenerateContent?alt=sse`，认证用 `x-goog-api-key`（同时带 `Authorization: Bearer` 兼容中转）
+  * 消息转换：system → `systemInstruction`，assistant → `model`，相邻同角色合并；data URL 图片 → `inlineData`，远程图片 URL → `fileData`
+  * 请求体：`contents/parts`、`generationConfig`（`maxOutputTokens`、可选 `temperature/topP`）、`thinkingConfig`
+  * 错误分级降级：L1 去采样参数 → L2 去 `thinkingConfig` → L3 只保留 `maxOutputTokens`
+  * 流式解析：`thought: true` 的 part 归为思考过程（前端显示为思考），普通 part 归为正文；`finishReason` 异常与 `promptFeedback.blockReason` 转为明确错误
+  * 用 `GET /v1beta/models` 拉取模型列表；`config_manager` 接受 `type = "gemini"`；API 管理器新增协议选项与通用服务分组
+
+### 🎨 界面
+
+* 修复设置面板开关「看不出开/关」：补齐 PrimeVue 运行时缺失的 `--p-primary-*` / `--p-surface-*` / 列表选中色 / 语义色等 100+ 变量兜底；`.switch-slider` 关闭态改为明确的灰色 + 边框 + 内阴影，开启态用主题色 + 外发光
+* 修复模型列表「只有名字没有分界」：`.model-tag` 增加边框、圆角、选中描边；`.model-tag.default` 用主题色底 + 白字
+* 下拉选项之间加分隔线（`:last-child` 除外）、选中项加粗；设置行加 hover 底色/圆角；服务卡片、标签页、模型区、对话框头部与底部统一阴影/圆角/分隔线
+
+### 🔧 其它
+
+* `services/vlm.py` / `services/llm.py` 新增 `thinking_level` 透传参数，10 处思维链参数构造统一走 `resolve_thinking_params`
+* `server.py` 新增 `GET /api/thinking_levels?value=服务名/模型名` 能力查询接口
+* 12 语言 `locales/*/nodeDefs.json` 为 4 个节点新增 `thinking_level`（含档位显示名映射）
+
+---
+
 ## [2.1.0] — 2026-11-04
 
 ### ✨ 新增

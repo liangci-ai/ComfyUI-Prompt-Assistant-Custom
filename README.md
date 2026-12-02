@@ -61,6 +61,25 @@ git pull
 ### 本改版（社区改版）更新日志
 
 <details open>
+<summary><strong>[2026-12-02] 🔥V2.1.1（本改版）</strong></summary>
+
+完整改动说明见 [CHANGELOG.md](CHANGELOG.md)，这里列要点：
+
+**新增**
+* **节点「思考档位」**（4 个节点，位于服务/模型下拉框下方）——`默认（跟随服务设置）`／`关闭`／`中`／`高`／`极高`，并按当前所选模型自动裁剪可用档位：OpenAI 推理模型最高到「高」，Claude 用思考预算 4096/8192/16384，Gemini 原生用 `thinkingBudget` 0/4096/12288/24576（Pro 系列不可关闭），Qwen/GLM/DeepSeek 只有开/关，Ollama 用 `think`；认不出的模型只保留「默认」。
+* **Google Gemini 原生协议**——API 管理器「接口协议」新增第三项 `Google Gemini 原生 (/v1beta/models/{model}:generateContent)`：请求体走 `contents/parts`（data URL 图片自动转 `inlineData`）、`systemInstruction`、`generationConfig`、`thinkingConfig`，支持 SSE 流式与流式思考过程、`GET /v1beta/models` 模型列表、错误分级降级；原有 OpenAI 兼容与 Anthropic 协议完全不受影响。
+
+**改进（界面）**
+* 设置面板与 API 管理器配色修正：补齐 100+ 个 PrimeVue/ComfyUI 变量的兜底值（`--p-primary-*`、`--p-surface-*`、列表选中色、语义色等）——「关闭思维链」「启用高级参数」「过滤思维链」等开关现在有明确的开（主题色）/ 关（灰色）对比。
+* 模型列表（`model-tag`）加边框与选中描边，不再只有文字、连成一片。
+* 下拉选项之间加分隔线；设置项行加 hover 底色与圆角；服务卡片 / 标签页 / 模型区 / 对话框头尾统一阴影与圆角。
+
+**兼容性**
+* 「思考档位 = 默认（跟随服务设置）」等价于旧行为：仍只受服务级「关闭思维链」开关控制，旧工作流行为不变。
+
+</details>
+
+<details>
 <summary><strong>[2026-11-04] 🔥V2.1.0（本改版）</strong></summary>
 
 完整改动说明见 [CHANGELOG.md](CHANGELOG.md)，这里列要点：

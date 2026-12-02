@@ -95,6 +95,68 @@
     --p-button-secondary-background: var(--secondary-background, #2b2b2b);
     --p-button-secondary-color: var(--p-text-color);
     --p-button-text-secondary-color: var(--p-text-muted-color);
+
+    /* ---PrimeVue 调色板兜底（主题色 / 语义色 / 表面色）---
+     * 插件里有 100+ 处引用 --p-primary-500、--p-surface-100、--p-red-500 等 PrimeVue
+     * 调色板变量。它们只在 PrimeVue 组件挂载时由 styled mode 注入，而新版 ComfyUI 前端
+     * 已彻底不用 PrimeVue 组件 —— 于是这些变量全部是空值：
+     *   · 开关打开状态 background-color 无效 → 看起来和关闭一样（用户反馈）
+     *   · 模型标签 / 标签页选中态没有底色 → 只剩文字，没有边框分界（用户反馈）
+     * 这里统一映射到 ComfyUI 自带主题色，并全部带硬编码兜底，保证明暗主题下都可读。
+     */
+    --p-primary-50: color-mix(in srgb, var(--primary-background, #4a9eff), white 88%);
+    --p-primary-100: color-mix(in srgb, var(--primary-background, #4a9eff), white 76%);
+    --p-primary-200: color-mix(in srgb, var(--primary-background, #4a9eff), white 56%);
+    --p-primary-300: color-mix(in srgb, var(--primary-background, #4a9eff), white 34%);
+    --p-primary-400: color-mix(in srgb, var(--primary-background, #4a9eff), white 16%);
+    --p-primary-500: var(--primary-background, #4a9eff);
+    --p-primary-600: color-mix(in srgb, var(--primary-background, #4a9eff), black 14%);
+    --p-primary-700: color-mix(in srgb, var(--primary-background, #4a9eff), black 28%);
+    --p-primary-color: var(--p-primary-500);
+    --p-primary-contrast-color: #ffffff;
+
+    /* 表面色（悬停底色、次级面板底色） */
+    --p-surface-0: var(--base-background, #ffffff);
+    --p-surface-50: var(--secondary-background, #f3f4f6);
+    --p-surface-100: var(--secondary-background, #2b2b2b);
+    --p-surface-200: color-mix(in srgb, var(--secondary-background, #2b2b2b), var(--fg-color, #000) 8%);
+    --p-surface-300: color-mix(in srgb, var(--secondary-background, #2b2b2b), var(--fg-color, #000) 16%);
+
+    /* 列表 / 菜单选中与悬停底色 */
+    --p-list-option-focus-background: color-mix(in srgb, var(--primary-background, #4a9eff), transparent 84%);
+    --p-list-option-selected-background: color-mix(in srgb, var(--primary-background, #4a9eff), transparent 78%);
+    --p-listbox-option-selected-background: var(--p-list-option-selected-background);
+    --p-listbox-option-selected-color: var(--p-text-color);
+    --p-listbox-option-selected-focus-background: color-mix(in srgb, var(--primary-background, #4a9eff), transparent 70%);
+    --p-listbox-option-focus-background: var(--p-list-option-focus-background);
+
+    /* ComfyUI 早期「界面菜单」变量（新版前端已移除，模型标签背景依赖它） */
+    --interface-menu-component-surface: var(--secondary-background, #2b2b2b);
+    --interface-menu-component-surface-selected: var(--secondary-background, #2b2b2b);
+    --interface-menu-component-surface-hover: color-mix(in srgb, var(--secondary-background, #2b2b2b), var(--fg-color, #000) 6%);
+
+    /* 下拉框 / 选项列表补充 token */
+    --p-select-option-color: var(--p-text-color);
+    --p-select-option-selected-background: var(--p-list-option-selected-background);
+    --p-select-option-selected-color: var(--p-text-color);
+    --p-select-option-selected-focus-background: var(--p-list-option-selected-focus-background);
+    --p-list-option-selected-focus-background: var(--p-list-option-selected-background);
+    --p-form-field-filled-hover-background: var(--p-list-option-focus-background);
+    --p-form-field-filled-focus-background: var(--p-surface-100);
+    --p-form-field-focus-border-color: var(--p-inputtext-focus-border-color);
+    --p-select-option-focus-background: var(--p-list-option-focus-background);
+
+    /* 语义色 */
+    --p-red-400: var(--color-red-400, #f87171);    --p-red-500: var(--color-red-500, #ef4444);
+    --p-red-600: var(--color-red-600, #dc2626);
+    --p-green-400: var(--color-green-400, #4ade80);
+    --p-green-500: var(--color-green-500, #22c55e);
+    --p-green-600: var(--color-green-600, #16a34a);
+    --p-orange-400: var(--color-orange-400, #fb923c);
+    --p-orange-500: var(--color-orange-500, #f97316);
+    --p-yellow-500: var(--color-yellow-500, #eab308);
+    --p-amber-500: var(--color-amber-500, #f59e0b);
+    --p-blue-500: var(--color-blue-500, #3b82f6);
 }
 
 /* ===================================================
@@ -727,16 +789,23 @@
     cursor: pointer;
     border-radius: 4px;
     transition: background-color 0.2s;
-    color: var(--p-select-option-color);
+    color: var(--p-select-option-color, var(--p-text-color));
+    /* 选项之间加细分割线，避免「只有名字、没有边界」的观感 */
+    border-bottom: 1px solid color-mix(in srgb, var(--border-default, #4e4e4e), transparent 45%);
+}
+
+.pa-dropdown-panel .p-dropdown-item:last-child {
+    border-bottom: none;
 }
 
 .pa-dropdown-panel .p-dropdown-item:hover {
-    background-color: var(--p-form-field-filled-hover-background);
+    background-color: var(--p-form-field-filled-hover-background, var(--p-list-option-focus-background));
 }
 
 .pa-dropdown-panel .p-dropdown-item.p-highlight {
-    background-color: var(--p-list-option-selected-focus-background);
-    color: var(--p-form-field-focus-border-color);
+    background-color: var(--p-list-option-selected-focus-background, var(--p-list-option-selected-background));
+    color: var(--p-listbox-option-selected-color, var(--p-text-color));
+    font-weight: 600;
 }
 
 /* ---可输入下拉框（ComboBox）样式--- */
@@ -1224,13 +1293,24 @@
     left: 0;
     right: 0;
     bottom: 0;
-    background-color: #ccc;
-    transition: 0.3s;
+    /* 关闭态：明确的灰底 + 描边，避免与页面背景融为一体（用户反馈看不出开关状态） */
+    background-color: #6b7280;
+    border: 1px solid var(--border-default, #4e4e4e);
+    box-sizing: border-box;
+    transition: 0.25s;
     border-radius: 24px;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
 .switch-slider.checked {
-    background-color: var(--p-primary-500);
+    /* 打开态：主题色高亮（--p-primary-500 的原兜底在旧写法里是空值 → 之前和关闭态一样） */
+    background-color: var(--p-primary-500, #4a9eff);
+    border-color: var(--p-primary-500, #4a9eff);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--p-primary-500, #4a9eff), transparent 78%);
+}
+
+.switch-slider:hover {
+    filter: brightness(1.08);
 }
 
 .switch-button {
@@ -1240,9 +1320,10 @@
     width: 18px;
     left: 3px;
     bottom: 3px;
-    background-color: white;
-    transition: 0.3s;
+    background-color: #ffffff;
+    transition: 0.25s;
     border-radius: 50%;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
 .switch-button.checked {
@@ -1267,24 +1348,28 @@
     display: inline-flex;
     align-items: center;
     padding: 6px 10px;
-    background: var(--interface-menu-component-surface-selected);
-    color: var(--p-listbox-option-selected-color);
-    border-radius: 10px;
+    /* 兜底：新版前端已没有 --interface-menu-component-surface-selected，
+     * 原写法会退化成透明 → 模型列表只剩一排文字、没有边框分界（用户反馈） */
+    background: var(--interface-menu-component-surface-selected, var(--secondary-background, #2b2b2b));
+    color: var(--p-listbox-option-selected-color, var(--p-text-color, #e5e5e5));
+    border-radius: 8px;
     font-size: 13px;
     cursor: pointer;
     user-select: none;
     /* 移除 transform 过渡，避免干扰 Sortable.js 的拖拽动画 */
     transition: background 0.2s, color 0.2s, border-color 0.2s, box-shadow 0.2s;
-    border: 2px solid transparent;
+    border: 1px solid var(--border-default, #4e4e4e);
 }
 
 .model-tag.default {
-    background: var(--p-primary-500);
-    color: white;
+    background: var(--p-primary-500, #4a9eff);
+    color: #ffffff;
+    border-color: var(--p-primary-600, #3b8ee8);
 }
 
 .model-tag.selected {
-    border-color: var(--p-primary-500);
+    border-color: var(--p-primary-500, #4a9eff);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--p-primary-500, #4a9eff), transparent 65%);
 }
 
 .model-tag:hover {
@@ -3699,4 +3784,166 @@ th .pa-trans-text {
 .pa-input-disabled {
     cursor: not-allowed !important;
     opacity: 0.5 !important;
+}
+/* ===================================================
+   11. 界面美化补充（设置面板 / API 管理器）
+   - 说明：新版 ComfyUI 前端不再注入 PrimeVue 变量，这里的规则全部走上一节的
+     兜底 token，保证明暗主题下都有清晰的分界与选中态。
+   =================================================== */
+
+/* ---设置面板：自定义设置行（div 结构）--- */
+.promptwidget-settings-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 12px;
+    margin: 2px 0;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.promptwidget-settings-row:hover {
+    background: var(--p-list-option-focus-background);
+    border-color: var(--border-default, #4e4e4e);
+}
+
+/* 空标签单元不再占宽度，把空间让给控件 */
+.promptwidget-settings-row > .comfy-menu-label:empty {
+    display: none;
+}
+
+.promptwidget-settings-row > .comfy-menu-label {
+    flex: 0 0 auto;
+    font-size: 14px;
+    color: var(--p-text-color);
+}
+
+.promptwidget-settings-row > .promptwidget-settings-value {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 0;
+}
+
+/* ---设置面板：分组标题更像卡片标题--- */
+.settings-form-section-title {
+    letter-spacing: 0.02em;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--p-dialog-border-color);
+    margin-bottom: 0.75rem !important;
+}
+
+/* ---设置面板：顶部标题栏--- */
+.settings-modal .p-dialog-header {
+    background: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--p-primary-500, #4a9eff), transparent 92%),
+        transparent
+    );
+    border-bottom: 1px solid var(--p-dialog-border-color);
+    border-radius: var(--p-dialog-border-radius) var(--p-dialog-border-radius) 0 0;
+}
+
+.settings-modal .p-dialog-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--p-dialog-color, var(--p-text-color));
+}
+
+/* ---设置面板：底部按钮区--- */
+.settings-modal .p-dialog-footer {
+    border-top: 1px solid var(--p-dialog-border-color);
+    background: color-mix(in srgb, var(--secondary-background, #2b2b2b), transparent 40%);
+    border-radius: 0 0 var(--p-dialog-border-radius) var(--p-dialog-border-radius);
+}
+
+/* ---API 管理器：服务卡片--- */
+.service-card {
+    background: color-mix(in srgb, var(--p-content-background, #222), var(--secondary-background, #2b2b2b) 45%);
+    border: 1px solid var(--border-default, #4e4e4e);
+    border-radius: 12px;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+}
+
+.service-card-header {
+    padding-bottom: 8px;
+    border-bottom: 1px solid var(--p-divider-color);
+}
+
+/* ---API 管理器：一级标签页--- */
+.tab-header {
+    gap: 10px;
+    border-bottom: 1px solid var(--border-default, #4e4e4e);
+    padding: 4px 0 10px 0;
+}
+
+.tab-button {
+    border-radius: 10px;
+    border: 1px solid transparent;
+    transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.tab-button:hover:not(.active) {
+    border-color: var(--border-default, #4e4e4e);
+    background: var(--p-list-option-focus-background);
+}
+
+.tab-button.active {
+    background: var(--p-primary-500, #4a9eff);
+    border-color: var(--p-primary-500, #4a9eff);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--p-primary-500, #4a9eff), transparent 70%);
+}
+
+/* ---API 管理器：服务商二级标签--- */
+.service-sub-tabs {
+    gap: 8px;
+    border-bottom: 1px solid var(--border-default, #4e4e4e);
+}
+
+.service-tab-button {
+    border-radius: 10px;
+    border: 1px solid var(--border-default, #4e4e4e);
+    background: color-mix(in srgb, var(--secondary-background, #2b2b2b), transparent 30%);
+    transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+}
+
+.service-tab-button:hover:not(.active) {
+    background: var(--p-list-option-focus-background);
+    border-color: var(--p-primary-500, #4a9eff);
+}
+
+.service-tab-button.active {
+    background: var(--p-primary-500, #4a9eff);
+    border-color: var(--p-primary-500, #4a9eff);
+    box-shadow: 0 2px 8px color-mix(in srgb, var(--p-primary-500, #4a9eff), transparent 70%);
+}
+
+/* ---API 管理器：模型列表容器--- */
+.models-container {
+    gap: 10px;
+    padding: 12px;
+    background: color-mix(in srgb, var(--secondary-background, #2b2b2b), transparent 30%);
+    border: 1px solid var(--border-default, #4e4e4e);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.18);
+}
+
+/* ---API 管理器：开关配置行更清晰--- */
+.service-settings-inline {
+    gap: 6px;
+    padding: 10px 12px;
+    margin-top: 14px;
+    background: color-mix(in srgb, var(--secondary-background, #2b2b2b), transparent 55%);
+    border: 1px solid var(--border-default, #4e4e4e);
+    border-radius: 10px;
+    flex-wrap: wrap;
+}
+
+.service-setting-label {
+    font-weight: 500;
 }
