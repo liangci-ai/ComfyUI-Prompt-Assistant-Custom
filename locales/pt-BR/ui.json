@@ -406,5 +406,6 @@
   "终点必须大于起点": "O quadro final deve ser maior que o inicial",
   "清空已选帧": "Limpar quadros selecionados",
   "🎬 视频手动抽帧工具": "🎬 Seletor manual de quadros de vídeo",
-  "注意：这个额度包含模型思考消耗的 token（思考 + 正文共用）。": "Observação: este limite inclui os tokens de raciocínio do modelo (raciocínio e resposta usam o mesmo total)."
+  "注意：这个额度包含模型思考消耗的 token（思考 + 正文共用）。": "Observação: este limite inclui os tokens de raciocínio do modelo (raciocínio e resposta usam o mesmo total).",
+  "勾选这个模型允许出现在节点下拉框里的档位，可多选；一个都不勾 = 全部档位都可用。": "Escolha quais níveis podem aparecer na lista do nó (múltipla escolha). Nenhum marcado = todos disponíveis."
 }
