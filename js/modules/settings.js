@@ -1381,7 +1381,10 @@ export async function registerSettings() {
                 {
                     id: "PromptAssistant.Settings.VisionMaxTokens",
                     name: "全局最大Token数（0=不覆盖）",
-                    category: ["✨提示词小助手", "配置", "输出与截断"],
+                    // 注意：category 的第三个标签必须全局唯一！ComfyUI 前端用「category 路径」建树，
+                    // 同一路径只保留最后一个设置项（其余会被覆盖、完全不显示）。
+                    // 这里原来和「总是发送最大Token数」共用「输出与截断」，导致本项一直被吞掉，故独立成一项。
+                    category: ["✨提示词小助手", "配置", "全局最大Token数"],
                     // 用 slider 而不是 number：新版 ComfyUI 前端设置面板只稳定渲染 slider/boolean/combo 等类型，
                     // number 类型的设置项会被整个丢掉（不显示）。slider 会渲染成「滑杆 + 可输入的数值框」。
                     type: "slider",
