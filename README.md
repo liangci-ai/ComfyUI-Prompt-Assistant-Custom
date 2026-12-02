@@ -528,6 +528,17 @@ git pull
 **其他服务商可自行添加**
 
 
+### 使用 Google Gemini 原生协议
+
+API 管理器里新建/编辑一个通用服务商，在「接口协议」下拉里选择 **`Google Gemini 原生 (/v1beta/models/{model}:generateContent)`**：
+
+1. Base URL 填 `https://generativelanguage.googleapis.com`（留空也会自动用这个；填了 `/v1beta` 也认）
+2. API Key 填 Google AI Studio 的 key
+3. 模型名填 `gemini-2.5-flash` / `gemini-2.5-pro` / `gemini-3-pro-preview` 等（带不带 `models/` 前缀都行）
+4. 节点上的「思考档位」会自动变成 Gemini 支持的档位（Pro 系列没有「关闭」档，因为 Gemini 不允许 Pro 关掉思考）
+
+> 只想用 `chat/completions` 兼容端点时，继续选「OpenAI 兼容」，Base URL 填 `https://generativelanguage.googleapis.com/v1beta/openai` 即可；两种方式互不影响。
+
 
 ## **🎀特别感谢以下朋友！**
 
