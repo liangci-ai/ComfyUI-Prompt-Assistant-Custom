@@ -352,16 +352,21 @@ def _lookup_saved_style(provider: str, model: str) -> str:
         if not candidates:
             candidates = services
 
+        found = []
         for service in candidates:
             for model_list_key in ("llm_models", "vlm_models"):
                 for item in (service.get(model_list_key) or []):
                     if (item.get("name") or "") == model:
-                        style = _normalize_style(item.get("thinking_style"))
+                        value = _normalize_style(item.get("thinking_style"))
+                        if value:
+                            found.append(value)
                         break
-                if style:
+                if found:
                     break
-            if style:
+            if found:
                 break
+        # 同名模型可能出现在多个服务商里：优先取「真正设置过 thinking_style」的那一个
+        style = found[0] if found else ""
     except Exception:
         style = ""
 
