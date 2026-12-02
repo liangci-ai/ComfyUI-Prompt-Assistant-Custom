@@ -409,5 +409,7 @@
   "注意：这个额度包含模型思考消耗的 token（思考 + 正文共用）。": "Nota: este límite incluye los tokens de razonamiento del modelo (razonamiento y respuesta comparten el cupo).",
   "勾选这个模型允许出现在节点下拉框里的档位，可多选；一个都不勾 = 全部档位都可用。": "Elige qué niveles pueden aparecer en la lista del nodo (selección múltiple). Sin ninguno marcado = todos disponibles.",
   "恢复默认": "Restablecer",
-  "恢复为模型当前保存的最大Token数": "Restaurar el valor de max_tokens guardado para este modelo"
+  "恢复为模型当前保存的最大Token数": "Restaurar el valor de max_tokens guardado para este modelo",
+  "全局最大Token数覆盖（含反推）": "Anulación global de max_tokens (incl. subtitulado)",
+  "对所有请求（图像/视频反推、翻译、扩写）强制使用的 max_tokens。0 = 不覆盖，跟随「API 管理器」里每个模型自己的「最大Token数」；填正数（如 8192、16384、32768）则所有请求都用这个值。注意：这个额度包含模型思考消耗的 token（思考 + 正文共用），且这里不设上限，真正能输出多长由服务商与模型决定。": "max_tokens forzado para todas las solicitudes (subtitulado de imagen/vídeo, traducción, expansión). 0 = sin anulación (seguir el «Máx. tokens» de cada modelo en el gestor de API); un valor positivo (8192, 16384, 32768) se aplica a todas las solicitudes. Nota: este límite incluye tokens de razonamiento (razonamiento + respuesta) y aquí no tiene tope; la longitud real depende del proveedor y del modelo."
 }

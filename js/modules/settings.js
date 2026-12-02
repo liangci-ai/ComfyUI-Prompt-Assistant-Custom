@@ -1377,19 +1377,19 @@ export async function registerSettings() {
                     }
                 },
 
-                // 反推任务的最大输出 Token（全局覆盖，0 = 用 API 管理器里该模型的配置）
+                // 全局最大Token数覆盖：0 = 不覆盖（跟随各模型配置），>0 = 所有请求都用这个值
                 {
                     id: "PromptAssistant.Settings.VisionMaxTokens",
-                    name: "反推任务最大Token数",
+                    name: "全局最大Token数覆盖（含反推）",
                     category: ["✨提示词小助手", "配置", "输出与截断"],
                     type: "number",
                     min: 0,
                     step: 256,
                     defaultValue: 0,
-                    tooltip: "图像/视频反推时一次性发给模型的 max_tokens。0 = 使用「API 管理器」里该模型配置的「最大Token数」；填正数（如 8192、16384、32768）则强制使用这个值。这里不设上限，真正能输出多长由服务商与模型决定；旧版本会在视觉任务里把它压到 1500，导致长描述被截断。注意：这个额度包含模型思考消耗的 token（思考 + 正文共用）。",
+                    tooltip: "对所有请求（图像/视频反推、翻译、扩写）强制使用的 max_tokens。0 = 不覆盖，跟随「API 管理器」里每个模型自己的「最大Token数」；填正数（如 8192、16384、32768）则所有请求都用这个值。注意：这个额度包含模型思考消耗的 token（思考 + 正文共用），且这里不设上限，真正能输出多长由服务商与模型决定。",
                     onChange: (value) => {
                         const number = Math.max(0, Math.floor(Number(value) || 0));
-                        logger.log(`反推任务最大Token数 - 已设为 ${number === 0 ? "跟随模型配置" : number}`);
+                        logger.log(`全局最大Token数覆盖 - 已设为 ${number === 0 ? "不覆盖（跟随各模型配置）" : number}`);
                         return number;
                     }
                 },
