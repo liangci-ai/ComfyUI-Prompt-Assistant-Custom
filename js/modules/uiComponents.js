@@ -41,6 +41,150 @@ function getComfyUIDialogZIndex() {
  * @param {boolean} options.isDangerButton 保存按钮是否为危险按钮样式（可选，红色背景）
  * @param {boolean} options.disableBackdropAndCloseOnClickOutside 禁用遮罩层和点击外部关闭（可选）
  */
+/* ===================== 弹窗拖拽缩放 ===================== */
+
+const PA_DIALOG_SIZE_KEY = 'pa-dialog-size:';
+const PA_DIALOG_MIN_WIDTH = 480;
+const PA_DIALOG_MIN_HEIGHT = 320;
+
+/**
+ * 恢复上次保存的弹窗尺寸
+ * @param {HTMLElement} modal 弹窗元素
+ * @param {string} key 尺寸键（通常用 dialogClassName）
+ */
+function applySavedDialogSize(modal, key) {
+    try {
+        const raw = localStorage.getItem(PA_DIALOG_SIZE_KEY + key);
+        if (!raw) return;
+        const size = JSON.parse(raw);
+        const width = Number(size.width);
+        const height = Number(size.height);
+        if (!Number.isFinite(width) || !Number.isFinite(height)) return;
+
+        const maxWidth = Math.max(PA_DIALOG_MIN_WIDTH, window.innerWidth - 16);
+        const maxHeight = Math.max(PA_DIALOG_MIN_HEIGHT, window.innerHeight - 16);
+        modal.classList.add('pa-dialog-sized');
+        modal.style.width = Math.round(Math.min(Math.max(width, PA_DIALOG_MIN_WIDTH), maxWidth)) + 'px';
+        modal.style.height = Math.round(Math.min(Math.max(height, PA_DIALOG_MIN_HEIGHT), maxHeight)) + 'px';
+    } catch (error) {
+        logger.warn('[弹窗缩放] 恢复尺寸失败:', error);
+    }
+}
+
+/**
+ * 给弹窗加 8 个拖拽手柄（四边 + 四角），支持任意方向缩放，并把尺寸记到 localStorage
+ * @param {HTMLElement} modal 弹窗元素
+ * @param {string} key 尺寸键
+ */
+function attachDialogResize(modal, key) {
+    const directions = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
+
+    function startResize(event, dir) {
+        event.preventDefault();
+        event.stopPropagation();
+
+        const rect = modal.getBoundingClientRect();
+        const start = {
+            x: event.clientX,
+            y: event.clientY,
+            left: rect.left,
+            top: rect.top,
+            width: rect.width,
+            height: rect.height,
+        };
+
+        modal.classList.add('pa-resizing');
+        modal.classList.add('pa-dialog-sized');
+        modal.classList.add('pa-dialog-positioned');
+        modal.style.transform = 'none';
+        modal.style.left = Math.round(rect.left) + 'px';
+        modal.style.top = Math.round(rect.top) + 'px';
+        modal.style.width = Math.round(rect.width) + 'px';
+        modal.style.height = Math.round(rect.height) + 'px';
+        modal.style.minWidth = '0';
+        modal.style.minHeight = '0';
+        modal.style.maxHeight = 'none';
+
+        const onMove = (moveEvent) => {
+            const dx = moveEvent.clientX - start.x;
+            const dy = moveEvent.clientY - start.y;
+
+            let left = start.left;
+            let top = start.top;
+            let width = start.width;
+            let height = start.height;
+
+            if (dir.includes('e')) width = start.width + dx;
+            if (dir.includes('s')) height = start.height + dy;
+            if (dir.includes('w')) {
+                width = start.width - dx;
+                left = start.left + dx;
+            }
+            if (dir.includes('n')) {
+                height = start.height - dy;
+                top = start.top + dy;
+            }
+
+            // 最小尺寸
+            if (width < PA_DIALOG_MIN_WIDTH) {
+                if (dir.includes('w')) left = start.left + start.width - PA_DIALOG_MIN_WIDTH;
+                width = PA_DIALOG_MIN_WIDTH;
+            }
+            if (height < PA_DIALOG_MIN_HEIGHT) {
+                if (dir.includes('n')) top = start.top + start.height - PA_DIALOG_MIN_HEIGHT;
+                height = PA_DIALOG_MIN_HEIGHT;
+            }
+
+            // 不超出视口
+            const maxWidth = window.innerWidth - 8;
+            const maxHeight = window.innerHeight - 8;
+            if (width > maxWidth) {
+                width = maxWidth;
+                if (dir.includes('w')) left = start.left + start.width - maxWidth;
+            }
+            if (height > maxHeight) {
+                height = maxHeight;
+                if (dir.includes('n')) top = start.top + start.height - maxHeight;
+            }
+            left = Math.max(8, Math.min(left, window.innerWidth - 8 - width));
+            top = Math.max(8, Math.min(top, window.innerHeight - 8 - height));
+
+            modal.style.left = Math.round(left) + 'px';
+            modal.style.top = Math.round(top) + 'px';
+            modal.style.width = Math.round(width) + 'px';
+            modal.style.height = Math.round(height) + 'px';
+        };
+
+        const onUp = () => {
+            window.removeEventListener('pointermove', onMove);
+            window.removeEventListener('pointerup', onUp);
+            window.removeEventListener('pointercancel', onUp);
+            modal.classList.remove('pa-resizing');
+            try {
+                const finalRect = modal.getBoundingClientRect();
+                localStorage.setItem(PA_DIALOG_SIZE_KEY + key, JSON.stringify({
+                    width: Math.round(finalRect.width),
+                    height: Math.round(finalRect.height),
+                }));
+            } catch (error) {
+                logger.warn('[弹窗缩放] 保存尺寸失败:', error);
+            }
+        };
+
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+        window.addEventListener('pointercancel', onUp);
+    }
+
+    directions.forEach((dir) => {
+        const handle = document.createElement('div');
+        handle.className = `pa-resize-handle pa-resize-${dir}`;
+        handle.setAttribute('data-pa-resize', dir);
+        handle.addEventListener('pointerdown', (event) => startResize(event, dir));
+        modal.appendChild(handle);
+    });
+}
+
 export function createSettingsDialog(options) {
     try {
         const {
@@ -65,6 +209,9 @@ export function createSettingsDialog(options) {
             // 创建遮罩层
             overlay = document.createElement('div');
             overlay.className = 'settings-modal-overlay';
+            // 与弹窗同理：遮罩挂在 body 上，标注为可关闭层，避免点击遮罩时把底下的
+            // ComfyUI 原生设置弹窗当成“外部点击”关掉（否则点关闭会连开着的设置框一起关）
+            overlay.setAttribute('data-dismissable-layer', '');
             document.body.appendChild(overlay);
         }
 
@@ -72,10 +219,13 @@ export function createSettingsDialog(options) {
         // 创建弹窗
         const modal = document.createElement('div');
         modal.className = 'settings-modal pa-settings-root';
-        // 把插件弹窗标注为对话框：新版 ComfyUI 前端用 [role="dialog"] 等选择器判断
-        // “点击是否落在弹窗/浮层内部”，未标注时插件弹窗上的点击会被当作“弹窗外部点击”，
-        // 从而把底下打开着的 ComfyUI 原生设置弹窗一起关掉。
+        // 把插件弹窗标注为对话框/可关闭层：新版 ComfyUI 前端（reka-ui 封装）判断
+        // “点击是否落在弹窗/浮层内部”用的是 [data-dismissable-layer] 等选择器
+        // （旧版曾用 [role="dialog"]，新版已不再包含它）。
+        // 未标注时，插件弹窗上的点击会被当作“弹窗外部点击”，把底下打开着的
+        // ComfyUI 原生设置弹窗一起关掉，所以两个属性都打上。
         modal.setAttribute('role', 'dialog');
+        modal.setAttribute('data-dismissable-layer', '');
 
         // 如果提供了额外的对话框类名，添加到modal
         if (dialogClassName) {
@@ -425,6 +575,13 @@ export function createSettingsDialog(options) {
         // 显示弹窗和遮罩层
         document.body.appendChild(modal);
 
+        // 支持拖拽缩放（右下角/四边/四角），并记住上次尺寸
+        if (!isConfirmDialog) {
+            const sizeKey = dialogClassName || 'default';
+            applySavedDialogSize(modal, sizeKey);
+            attachDialogResize(modal, sizeKey);
+        }
+
         // 添加显示动画
         requestAnimationFrame(() => {
             modal.classList.add('modal-show');
@@ -668,6 +825,7 @@ export function createSelectGroup(label, options, initialValue = null, config = 
     // 面板挂在 document.body 上：标注 role 让新版 ComfyUI 前端把它识别为“浮层内部”，
     // 避免在面板上点击时被判定为“弹窗外点击”（会关掉底下的 ComfyUI 原生弹窗）。
     dropdownPanel.setAttribute('role', 'listbox');
+    dropdownPanel.setAttribute('data-dismissable-layer', '');
     dropdownPanel.style.display = 'none'; // Initially hidden
     // z-index 由 CSS 的 --settings-dropdown-z-index 变量管理
 
@@ -918,6 +1076,7 @@ export function createComboBoxGroup(label, options = [], initialValue = '', conf
     const dropdownPanel = document.createElement('div');
     dropdownPanel.className = 'pa-dropdown-panel pa-combobox-panel p-dropdown-panel p-component settings-modal-dropdown-panel';
     dropdownPanel.setAttribute('role', 'listbox');
+    dropdownPanel.setAttribute('data-dismissable-layer', '');
     dropdownPanel.style.display = 'none';
 
     const dropdownItemsWrapper = document.createElement('div');
@@ -1345,6 +1504,8 @@ export function createConfirmPopup(options) {
     // 创建气泡框容器
     const popup = document.createElement('div');
     popup.className = 'pa-confirm-popup';
+    // 挂在 body 上的浮层：标注为可关闭层，点击它时不会被当作 ComfyUI 弹窗的“外部点击”
+    popup.setAttribute('data-dismissable-layer', '');
 
     // 创建气泡框内容
     const content = document.createElement('div');
@@ -1661,6 +1822,7 @@ export function showContextMenu(options) {
     const menu = document.createElement('div');
     menu.className = 'pa-context-menu pa-context-menu-show'; // 直接显示
     menu.setAttribute('role', 'menu');
+    menu.setAttribute('data-dismissable-layer', '');
 
     // 我们需要手动设置样式以确保它立即可见但可以被定位
     menu.style.display = 'block';
@@ -1976,6 +2138,7 @@ export function createMultiSelectListbox(options) {
     // 创建listbox容器
     const listbox = document.createElement('div');
     listbox.className = 'pa-multi-listbox';
+    listbox.setAttribute('data-dismissable-layer', '');
 
     // 创建搜索框容器
     const searchContainer = document.createElement('div');
