@@ -8,6 +8,34 @@
 
 ---
 
+## [2.2.0] — 2026-12-03
+
+### ✨ 新增 / 变更
+
+* **思考档位改为「全手动 + 6 档」，不再自动识别模型能力**
+  * 档位扩充为：`默认（跟随服务设置）` / `关闭` / `低` / `中` / `高` / `超高`
+  * **节点下拉框不再按模型名裁剪**：2.1.1 靠模型名推断能力，导致例如 `DeepSeek-V4.1-Flash` 只出现「默认 / 关闭 / 中」，而该模型实际支持 `high` / `xhigh`
+  * 某个模型能用哪几档，改为完全由用户在 **API 管理器 → 右键模型 → 修改模型参数设置 → 思考档位** 里勾选：
+    * 勾选过的模型 → 节点下拉框只显示这些档位（「默认」始终保留）
+    * 一个都不勾 → 6 档全部可选
+  * 新增 **思考参数风格** 单选（与档位同面板），用于「模型名照抄、参数自定」的第三方网关：
+    * `自动（按模型名推断）` / `reasoning_effort` / `thinking 预算（Claude）` / `Gemini thinkingConfig（仅原生）` / `thinking.type 开关（GLM·DeepSeek 原生）` / `enable_thinking（Qwen·通义）` / `think（Ollama）`
+  * `自动` 的默认映射调整：DeepSeek / GLM / Qwen 改走 `reasoning_effort`（第三方 OpenAI 兼容网关兼容性最好，且能表达 `high` / `xhigh`）；Claude 走思考预算；原生 Gemini 走 `thinkingConfig`；Ollama 走 `think`
+  * 风格与档位都保存在模型配置里（`thinking_style` / `thinking_levels`），后端 10 秒短缓存；保存后自动清缓存并刷新画布上已打开的相关节点
+  * 猜错不会失败：服务层收到 400 仍会自动剔除思考参数后重试（原有降级链不变）
+* **API 管理器弹窗可缩放 / 调整大小**
+  * 弹窗八个方向可拖拽缩放，右下角有缩放角标；尺寸按 `dialogClassName` 记在 `localStorage`，下次打开沿用
+* **修好「打开 API 管理器就把 ComfyUI 设置面板关掉」**
+  * 新版 ComfyUI 的 `onRekaPointerDownOutside` 只认 `data-dismissable-layer` / `data-reka-popper-content-wrapper` / `data-toast-kind` / `data-toast-dock`
+  * 插件的弹窗、遮罩、下拉面板、右键菜单、确认气泡、多选列表全部补上 `data-dismissable-layer`，点插件界面不再误关底层设置弹窗
+
+### 🛠 修复
+
+* 节点 `思考档位` tooltip 改写为「由你在 API 管理器里勾选」，不再声称「自动只显示模型支持的档位」
+* `server.py` 的 `/thinking_levels` 接口不再做能力裁剪：默认返回 6 档全集，`raw=1` 用于编辑面板
+
+---
+
 ## [2.1.1] — 2026-12-02
 
 ### ✨ 新增

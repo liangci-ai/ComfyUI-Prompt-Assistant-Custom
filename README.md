@@ -51,7 +51,7 @@ git pull
 
 <h4 align="center">🎉🎉全新版本的提示词小助手上线啦！功能更强，响应速度更快！适配ComfyUI node2.0！🎉🎉</h4>
 
-> 本仓库版本 `2.1.0` = 上游 `2.0.6` + 本地改版。下面的更新日志先列**本改版**的新增内容，之后才是上游的历史更新记录。
+> 本仓库版本 `2.2.0` = 上游 `2.0.6` + 本地改版。下面的更新日志先列**本改版**的新增内容，之后才是上游的历史更新记录。
 
 > 支持调用云端大模型API、本地Ollama大模型。实现提示词、Markdown节点、节点文档翻译；提示词优化、图像反推和视频反推；常用标签收藏、历史记录等功能。是一个全能all in one的提示词插件！
 
@@ -61,6 +61,23 @@ git pull
 ### 本改版（社区改版）更新日志
 
 <details open>
+<summary><strong>[2026-12-03] 🔥V2.2.0（本改版）</strong></summary>
+
+完整改动说明见 [CHANGELOG.md](CHANGELOG.md)，这里列要点：
+
+**思考档位：改为全手动 6 档（重要）**
+* 档位：`默认（跟随服务设置）` / `关闭` / `低` / `中` / `高` / `超高`
+* **不再按模型名自动猜能力**：之前 `DeepSeek-V4.1-Flash` 只显示「默认/关闭/中」，实际它支持 `high`/`xhigh`
+* 模型能用哪几档，由你在 **API 管理器 → 右键模型 → 修改模型参数设置 → 思考档位** 里勾选；不勾 = 全部可选（「默认」始终可用）
+* 同一面板新增 **思考参数风格**（`reasoning_effort` / Claude 预算 / Gemini `thinkingConfig` / `thinking.type` / `enable_thinking` / Ollama `think`），用在「模型名照抄、参数自定」的第三方网关；不确定就留「自动」
+
+**界面**
+* API 管理器弹窗支持八方向拖拽缩放（尺寸会被记住）
+* 修好「打开 API 管理器就把 ComfyUI 设置面板关掉」：插件所有浮层补上 `data-dismissable-layer`，与新版前端的外点判定对齐
+
+</details>
+
+<details>
 <summary><strong>[2026-12-02] 🔥V2.1.1（本改版）</strong></summary>
 
 完整改动说明见 [CHANGELOG.md](CHANGELOG.md)，这里列要点：

@@ -1,6 +1,6 @@
 [project]
 name = "prompt-assistant"
-version = "2.1.1"
+version = "2.2.0"
 description = "【社区改版 / Community fork】ComfyUI Prompt Assistant 提示词小助手：在 yawiii/ComfyUI-Prompt-Assistant 2.0.6 基础上增加图片压缩开关、max_tokens 全局控制、设置界面修复与全量多语言悬停说明。A versatile all-in-one prompt utility offering one-click access to any online or local LLM: prompt translation, refinement, expansion, image/video-to-prompt reverse engineering, plus prompt collections for instant invocation."
 readme = "README.md"
 license = {text = "GNU General Public License v3"}
