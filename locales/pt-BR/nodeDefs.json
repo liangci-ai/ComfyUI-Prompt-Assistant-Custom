@@ -25,13 +25,14 @@
       },
       "thinking_level": {
         "name": "Nível de raciocínio",
-        "tooltip": "Controla se o modelo raciocina nesta chamada e com que intensidade. «Padrão (conforme o serviço)» respeita a chave «desativar cadeia de pensamento» do serviço; os demais níveis são convertidos no parâmetro correto para o modelo/protocolo escolhido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget etc.). A lista mostra apenas os níveis suportados pelo modelo atual",
+        "tooltip": "Controla se esta chamada ativa o raciocínio do modelo e com que intensidade. Padrão (conforme o serviço) reutiliza a opção «desativar cadeia de raciocínio» do serviço; Baixo/Médio/Alto/Muito alto são traduzidos conforme o «estilo de parâmetros de raciocínio» definido para o modelo no Gerenciador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Quais níveis um modelo pode usar é você quem decide: marque-os no Gerenciador de API → clique com o botão direito no modelo → editar parâmetros do modelo. Nenhum marcado = todos os níveis disponíveis.",
         "options": {
           "默认（跟随服务设置）": "Padrão (conforme o serviço)",
           "关闭": "Desativado",
+          "低": "Baixo",
           "中": "Médio",
           "高": "Alto",
-          "极高": "Muito alto"
+          "超高": "Muito alto"
         }
       },
       "ollama_auto_unload": {
@@ -109,13 +110,14 @@
       },
       "thinking_level": {
         "name": "Nível de raciocínio",
-        "tooltip": "Controla se o modelo raciocina nesta chamada e com que intensidade. «Padrão (conforme o serviço)» respeita a chave «desativar cadeia de pensamento» do serviço; os demais níveis são convertidos no parâmetro correto para o modelo/protocolo escolhido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget etc.). A lista mostra apenas os níveis suportados pelo modelo atual",
+        "tooltip": "Controla se esta chamada ativa o raciocínio do modelo e com que intensidade. Padrão (conforme o serviço) reutiliza a opção «desativar cadeia de raciocínio» do serviço; Baixo/Médio/Alto/Muito alto são traduzidos conforme o «estilo de parâmetros de raciocínio» definido para o modelo no Gerenciador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Quais níveis um modelo pode usar é você quem decide: marque-os no Gerenciador de API → clique com o botão direito no modelo → editar parâmetros do modelo. Nenhum marcado = todos os níveis disponíveis.",
         "options": {
           "默认（跟随服务设置）": "Padrão (conforme o serviço)",
           "关闭": "Desativado",
+          "低": "Baixo",
           "中": "Médio",
           "高": "Alto",
-          "极高": "Muito alto"
+          "超高": "Muito alto"
         }
       },
       "ollama_auto_unload": {
@@ -224,13 +226,14 @@
       },
       "thinking_level": {
         "name": "Nível de raciocínio",
-        "tooltip": "Controla se o modelo raciocina nesta chamada e com que intensidade. «Padrão (conforme o serviço)» respeita a chave «desativar cadeia de pensamento» do serviço; os demais níveis são convertidos no parâmetro correto para o modelo/protocolo escolhido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget etc.). A lista mostra apenas os níveis suportados pelo modelo atual",
+        "tooltip": "Controla se esta chamada ativa o raciocínio do modelo e com que intensidade. Padrão (conforme o serviço) reutiliza a opção «desativar cadeia de raciocínio» do serviço; Baixo/Médio/Alto/Muito alto são traduzidos conforme o «estilo de parâmetros de raciocínio» definido para o modelo no Gerenciador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Quais níveis um modelo pode usar é você quem decide: marque-os no Gerenciador de API → clique com o botão direito no modelo → editar parâmetros do modelo. Nenhum marcado = todos os níveis disponíveis.",
         "options": {
           "默认（跟随服务设置）": "Padrão (conforme o serviço)",
           "关闭": "Desativado",
+          "低": "Baixo",
           "中": "Médio",
           "高": "Alto",
-          "极高": "Muito alto"
+          "超高": "Muito alto"
         }
       },
       "ollama_auto_unload": {
@@ -291,13 +294,14 @@
       },
       "thinking_level": {
         "name": "Nível de raciocínio",
-        "tooltip": "Controla se o modelo raciocina nesta chamada e com que intensidade. «Padrão (conforme o serviço)» respeita a chave «desativar cadeia de pensamento» do serviço; os demais níveis são convertidos no parâmetro correto para o modelo/protocolo escolhido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget etc.). A lista mostra apenas os níveis suportados pelo modelo atual",
+        "tooltip": "Controla se esta chamada ativa o raciocínio do modelo e com que intensidade. Padrão (conforme o serviço) reutiliza a opção «desativar cadeia de raciocínio» do serviço; Baixo/Médio/Alto/Muito alto são traduzidos conforme o «estilo de parâmetros de raciocínio» definido para o modelo no Gerenciador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Quais níveis um modelo pode usar é você quem decide: marque-os no Gerenciador de API → clique com o botão direito no modelo → editar parâmetros do modelo. Nenhum marcado = todos os níveis disponíveis.",
         "options": {
           "默认（跟随服务设置）": "Padrão (conforme o serviço)",
           "关闭": "Desativado",
+          "低": "Baixo",
           "中": "Médio",
           "高": "Alto",
-          "极高": "Muito alto"
+          "超高": "Muito alto"
         }
       },
       "ollama_auto_unload": {

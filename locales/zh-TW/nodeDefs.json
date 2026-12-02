@@ -25,13 +25,14 @@
       },
       "thinking_level": {
         "name": "思考檔位",
-        "tooltip": "控制本次呼叫是否開啟模型思考以及思考強度。「預設（跟隨服務設定）」= 沿用服務層級的「關閉思維鏈」開關；其它檔位會依所選模型/協定自動轉換成對應參數（OpenAI reasoning_effort、Anthropic thinking.budget_tokens、Gemini thinkingConfig.thinkingBudget 等）。下拉選單會自動只顯示目前模型支援的檔位",
+        "tooltip": "控制本次呼叫是否開啟模型思考以及思考強度。預設（跟隨服務設定）= 沿用服務層的「關閉思維鏈」開關；低/中/高/極高 會依此模型在 API 管理器裡設定的「思考參數風格」轉成 reasoning_effort、thinking.budget_tokens、thinkingConfig 等參數。某個模型能用哪幾檔由你自己在「API 管理器 → 右鍵模型 → 修改模型參數設定」裡勾選；不勾則全部可選",
         "options": {
           "默认（跟随服务设置）": "預設（跟隨服務設定）",
           "关闭": "關閉",
+          "低": "低",
           "中": "中",
           "高": "高",
-          "极高": "極高"
+          "超高": "極高"
         }
       },
       "ollama_auto_unload": {
@@ -109,13 +110,14 @@
       },
       "thinking_level": {
         "name": "思考檔位",
-        "tooltip": "控制本次呼叫是否開啟模型思考以及思考強度。「預設（跟隨服務設定）」= 沿用服務層級的「關閉思維鏈」開關；其它檔位會依所選模型/協定自動轉換成對應參數（OpenAI reasoning_effort、Anthropic thinking.budget_tokens、Gemini thinkingConfig.thinkingBudget 等）。下拉選單會自動只顯示目前模型支援的檔位",
+        "tooltip": "控制本次呼叫是否開啟模型思考以及思考強度。預設（跟隨服務設定）= 沿用服務層的「關閉思維鏈」開關；低/中/高/極高 會依此模型在 API 管理器裡設定的「思考參數風格」轉成 reasoning_effort、thinking.budget_tokens、thinkingConfig 等參數。某個模型能用哪幾檔由你自己在「API 管理器 → 右鍵模型 → 修改模型參數設定」裡勾選；不勾則全部可選",
         "options": {
           "默认（跟随服务设置）": "預設（跟隨服務設定）",
           "关闭": "關閉",
+          "低": "低",
           "中": "中",
           "高": "高",
-          "极高": "極高"
+          "超高": "極高"
         }
       },
       "ollama_auto_unload": {
@@ -224,13 +226,14 @@
       },
       "thinking_level": {
         "name": "思考檔位",
-        "tooltip": "控制本次呼叫是否開啟模型思考以及思考強度。「預設（跟隨服務設定）」= 沿用服務層級的「關閉思維鏈」開關；其它檔位會依所選模型/協定自動轉換成對應參數（OpenAI reasoning_effort、Anthropic thinking.budget_tokens、Gemini thinkingConfig.thinkingBudget 等）。下拉選單會自動只顯示目前模型支援的檔位",
+        "tooltip": "控制本次呼叫是否開啟模型思考以及思考強度。預設（跟隨服務設定）= 沿用服務層的「關閉思維鏈」開關；低/中/高/極高 會依此模型在 API 管理器裡設定的「思考參數風格」轉成 reasoning_effort、thinking.budget_tokens、thinkingConfig 等參數。某個模型能用哪幾檔由你自己在「API 管理器 → 右鍵模型 → 修改模型參數設定」裡勾選；不勾則全部可選",
         "options": {
           "默认（跟随服务设置）": "預設（跟隨服務設定）",
           "关闭": "關閉",
+          "低": "低",
           "中": "中",
           "高": "高",
-          "极高": "極高"
+          "超高": "極高"
         }
       },
       "ollama_auto_unload": {
@@ -291,13 +294,14 @@
       },
       "thinking_level": {
         "name": "思考檔位",
-        "tooltip": "控制本次呼叫是否開啟模型思考以及思考強度。「預設（跟隨服務設定）」= 沿用服務層級的「關閉思維鏈」開關；其它檔位會依所選模型/協定自動轉換成對應參數（OpenAI reasoning_effort、Anthropic thinking.budget_tokens、Gemini thinkingConfig.thinkingBudget 等）。下拉選單會自動只顯示目前模型支援的檔位",
+        "tooltip": "控制本次呼叫是否開啟模型思考以及思考強度。預設（跟隨服務設定）= 沿用服務層的「關閉思維鏈」開關；低/中/高/極高 會依此模型在 API 管理器裡設定的「思考參數風格」轉成 reasoning_effort、thinking.budget_tokens、thinkingConfig 等參數。某個模型能用哪幾檔由你自己在「API 管理器 → 右鍵模型 → 修改模型參數設定」裡勾選；不勾則全部可選",
         "options": {
           "默认（跟随服务设置）": "預設（跟隨服務設定）",
           "关闭": "關閉",
+          "低": "低",
           "中": "中",
           "高": "高",
-          "极高": "極高"
+          "超高": "極高"
         }
       },
       "ollama_auto_unload": {

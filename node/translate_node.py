@@ -83,11 +83,11 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
                     default=THINKING_LEVEL_DEFAULT,
                     tooltip=(
                         "控制本次调用是否开启模型思考以及思考强度。"
-                        "「默认（跟随服务设置）」= 沿用服务级「关闭思维链」开关；"
-                        "其它档位会按所选模型/协议自动翻译成对应参数"
-                        "（OpenAI reasoning_effort、Anthropic thinking.budget_tokens、"
-                        "Gemini thinkingConfig.thinkingBudget 等）。"
-                        "下拉框会自动只显示当前模型支持的档位"
+                        "默认（跟随服务设置）= 沿用服务级「关闭思维链」开关；"
+                        "低/中/高/超高 会按该模型在 API 管理器里设置的「思考参数风格」"
+                        "翻译成 reasoning_effort、thinking.budget_tokens、thinkingConfig 等参数。"
+                        "某个模型能用哪几档由你自己在「API 管理器 → 右键模型 → 修改模型参数设置」"
+                        "里勾选；不勾则全部可选"
                     )
                 ),
                 io.Boolean.Input(

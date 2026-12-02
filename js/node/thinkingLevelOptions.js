@@ -1,14 +1,16 @@
 /**
- * 思考档位动态裁剪
+ * 思考档位动态选项
  *
- * 节点上的「思考档位」是一个普通 Combo（选项值固定在 Python 端），但不同模型能支持的
- * 档位差别很大（OpenAI 没有「极高」、Qwen/GLM 只有开/关、未知模型只有默认档）。
- * 这里在节点创建 / 载入工作流 / 服务下拉变化时向后端询问能力信息，然后就地改写
- * widget.options.values，让下拉框只显示当前模型真正支持的档位。
+ * 节点上的「思考档位」是一个普通 Combo（选项值固定在 Python 端，共 6 档）。
+ * 这里在节点创建 / 载入工作流 / 服务下拉变化时向后端询问「这个模型允许用哪几档」
+ * （后端只读用户自己勾选的 thinking_levels，不做任何模型能力推断），
+ * 然后就地改写 widget.options.values，让下拉框只显示用户允许的档位。
+ * 没勾选的模型 → 后端返回全部 6 档。
  */
 
 import { APIService } from '../services/api.js';
 import { logger } from '../utils/logger.js';
+import { app } from '../../../../scripts/app.js';
 
 const THINKING_NODE_NAMES = new Set([
     'PromptExpand',
@@ -22,7 +24,7 @@ const THINKING_WIDGET_NAME = 'thinking_level';
 
 const DEFAULT_LEVEL = '默认（跟随服务设置）';
 
-// value -> { expires, levels, note }
+// value -> { expires, levels, note, style }
 const capabilityCache = new Map();
 const CACHE_TTL_MS = 10 * 60 * 1000;
 
@@ -55,6 +57,7 @@ async function fetchCapability(value) {
             expires: now + CACHE_TTL_MS,
             levels: Array.isArray(data.levels) && data.levels.length ? data.levels : [DEFAULT_LEVEL],
             note: typeof data.note === 'string' ? data.note : '',
+            style: typeof data.style_label === 'string' ? data.style_label : '',
         };
         capabilityCache.set(value, record);
         return record;
@@ -92,14 +95,38 @@ export async function syncThinkingLevelOptions(node) {
     if (!levels.includes(current)) {
         const fallback = levels.includes(DEFAULT_LEVEL) ? DEFAULT_LEVEL : levels[0];
         thinkingWidget.value = fallback;
-        logger?.log?.(`[思考档位] 当前模型不支持「${current}」，已切换为「${fallback}」`);
+        logger?.log?.(`[思考档位] 该模型未勾选「${current}」档，已切换为「${fallback}」`);
     }
 
-    if (capability.note) {
+    const noteParts = [];
+    if (capability.style) noteParts.push(`参数风格：${capability.style}`);
+    if (capability.note) noteParts.push(capability.note);
+    const note = noteParts.join('；');
+    if (note) {
         // 两个字段都写：新版前端读 widget.tooltip，旧版读 widget.options.tooltip
-        thinkingWidget.tooltip = capability.note;
-        if (thinkingWidget.options) thinkingWidget.options.tooltip = capability.note;
+        thinkingWidget.tooltip = note;
+        if (thinkingWidget.options) thinkingWidget.options.tooltip = note;
     }
+}
+
+/**
+ * 清空能力缓存（在 API 管理器里改过某模型的思考档位后调用，让节点立刻看到新设置）
+ */
+export function clearThinkingCapabilityCache() {
+    capabilityCache.clear();
+}
+
+/**
+ * 清缓存并刷新画布上所有相关节点的档位列表
+ */
+export function refreshAllThinkingLevelOptions() {
+    clearThinkingCapabilityCache();
+    const nodes = app?.graph?._nodes;
+    if (!Array.isArray(nodes)) return;
+    nodes.forEach((node) => {
+        if (!node || !THINKING_NODE_NAMES.has(node.comfyClass || node.type)) return;
+        Promise.resolve(syncThinkingLevelOptions(node)).catch(() => {});
+    });
 }
 
 function attachSync(node, attempt = 0) {

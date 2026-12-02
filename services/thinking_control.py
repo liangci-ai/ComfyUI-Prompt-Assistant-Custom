@@ -9,8 +9,9 @@ OpenAI-compatible degradation path.
 """
 
 import re
+import time
 from copy import deepcopy
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Tuple
 
 
 THINKING_CONTROL_RULES: List[Dict[str, Any]] = [
@@ -197,73 +198,87 @@ def get_rule_info(provider: str, model: str) -> Dict[str, Any]:
     return {"matched": False}
 
 
+
 # ---------------------------------------------------------------------------
-# 思考档位（thinking level）支持
+# 思考档位（thinking level）支持 —— 档位由用户全权决定
 # ---------------------------------------------------------------------------
-# 节点上提供 5 个档位，统一用中文原文作为「提交值」，显示名由 locales/*/nodeDefs.json
-# 的 options 映射翻译（与 compress_mode 同一机制）。
-# 各服务商/协议的参数差异很大，因此这里只做两件事：
-#   1) get_thinking_capability() —— 告诉前端「当前模型能选哪几档」，前端据此裁剪下拉框；
-#   2) resolve_thinking_params() —— 把档位翻译成该服务商真实认识的请求参数。
-# 判定不了的服务商一律只保留「默认（跟随服务设置）」，绝不猜参数，避免服务商 400。
+# 为什么不自动裁剪档位：
+#   · 第三方 OpenAI 兼容网关经常「模型名照抄、参数自定」，有的 deepseek 模型能收
+#     reasoning_effort=xhigh，有的只能开/关，靠模型名推断必然错；
+#   · 供应商是否真的实现了某个档位，没有任何通用接口可以查询；
+#   · 猜错的代价远大于收益 —— 用户看得见下拉框里少了档位，却不知道为什么。
+# 因此：
+#   1) 档位列表对所有模型一律给全：默认 / 关闭 / 低 / 中 / 高 / 超高；
+#   2) 某个模型允许用哪几档，完全由用户在「API 管理器 → 右键模型 → 修改模型参数设置」
+#      里勾选（config 里存 thinking_levels 数组；留空 = 全部可用）；
+#   3) 参数「风格」也可按模型手动指定（config 里存 thinking_style；默认 auto 按模型名推断）；
+#   4) 猜错也不会炸：服务层拿到 400 会自动剔除思考参数重试（见 openai_base.py 降级链）。
+# 档位统一用中文原文作为「提交值」，显示名由 locales/*/nodeDefs.json 的 options 映射翻译。
 
 THINKING_LEVELS: List[str] = [
     "默认（跟随服务设置）",
     "关闭",
+    "低",
     "中",
     "高",
-    "极高",
+    "超高",
 ]
 
 THINKING_LEVEL_DEFAULT = THINKING_LEVELS[0]
 THINKING_LEVEL_OFF = THINKING_LEVELS[1]
-THINKING_LEVEL_MEDIUM = THINKING_LEVELS[2]
-THINKING_LEVEL_HIGH = THINKING_LEVELS[3]
-THINKING_LEVEL_XHIGH = THINKING_LEVELS[4]
+THINKING_LEVEL_LOW = THINKING_LEVELS[2]
+THINKING_LEVEL_MEDIUM = THINKING_LEVELS[3]
+THINKING_LEVEL_HIGH = THINKING_LEVELS[4]
+THINKING_LEVEL_XHIGH = THINKING_LEVELS[5]
 
-# 各 family 支持的档位（顺序与 THINKING_LEVELS 一致，前端直接按此顺序渲染）
-_CAPABILITY_LEVELS: Dict[str, List[str]] = {
-    # OpenAI 推理模型只有 minimal/low/medium/high，没有 xhigh
-    "openai_reasoning": [
-        THINKING_LEVEL_DEFAULT, THINKING_LEVEL_OFF,
-        THINKING_LEVEL_MEDIUM, THINKING_LEVEL_HIGH,
-    ],
-    "anthropic": list(THINKING_LEVELS),
-    "gemini_native": list(THINKING_LEVELS),
-    "gemini_openai": [
-        THINKING_LEVEL_DEFAULT, THINKING_LEVEL_OFF,
-        THINKING_LEVEL_MEDIUM, THINKING_LEVEL_HIGH,
-    ],
-    # 只有开/关两种真实状态，档位收窄到「关闭 / 中」
-    "qwen": [THINKING_LEVEL_DEFAULT, THINKING_LEVEL_OFF, THINKING_LEVEL_MEDIUM],
-    "glm": [THINKING_LEVEL_DEFAULT, THINKING_LEVEL_OFF, THINKING_LEVEL_MEDIUM],
-    "deepseek": [THINKING_LEVEL_DEFAULT, THINKING_LEVEL_OFF, THINKING_LEVEL_MEDIUM],
-    "ollama": [
-        THINKING_LEVEL_DEFAULT, THINKING_LEVEL_OFF,
-        THINKING_LEVEL_MEDIUM, THINKING_LEVEL_HIGH,
-    ],
-    "none": [THINKING_LEVEL_DEFAULT],
+# 思考参数「风格」：决定档位被翻译成哪一套请求字段
+THINKING_STYLE_AUTO = "auto"
+
+THINKING_STYLES: List[Dict[str, str]] = [
+    {"id": THINKING_STYLE_AUTO, "label": "自动（按模型名推断）"},
+    {"id": "effort", "label": "reasoning_effort（OpenAI/GPT-5、多数兼容网关）"},
+    {"id": "anthropic", "label": "thinking 预算（Claude/Anthropic 风格）"},
+    {"id": "gemini", "label": "Gemini thinkingConfig（仅原生 Gemini）"},
+    {"id": "switch", "label": "thinking.type 开关（GLM/DeepSeek 原生）"},
+    {"id": "qwen", "label": "enable_thinking（Qwen/通义）"},
+    {"id": "ollama", "label": "think（Ollama）"},
+]
+
+_THINKING_STYLE_IDS = {item["id"] for item in THINKING_STYLES}
+_THINKING_STYLE_LABELS = {item["id"]: item["label"] for item in THINKING_STYLES}
+
+# 自动模式下：family → 具体风格
+# 说明：只有「官方端点才认」的原生开关（thinking.type / enable_thinking / think）
+# 与「Claude/Gemini 专用」的预算式字段才单独映射；其余一律走 reasoning_effort ——
+# 它是 OpenAI 兼容网关里最通用的字段（DeepSeek/GLM/Qwen 的第三方托管几乎都认，
+# 且能表达 high/xhigh），猜错时服务层也会自动剔除参数重试。
+_FAMILY_TO_STYLE: Dict[str, str] = {
+    "openai_reasoning": "effort",
+    "gemini_openai": "effort",
+    "deepseek": "effort",
+    "glm": "effort",
+    "qwen": "effort",
+    "anthropic": "anthropic",
+    "gemini_native": "gemini",
+    "ollama": "ollama",
 }
 
-_CAPABILITY_NOTES: Dict[str, str] = {
-    "openai_reasoning": "该模型用 reasoning_effort 控制思考；OpenAI 没有「极高」档，最高为 high。",
-    "anthropic": "该模型用 thinking.budget_tokens 控制思考预算：中 4096 / 高 8192 / 极高 16384。",
-    "gemini_native": "Gemini 原生协议用 thinkingConfig.thinkingBudget：关闭 0 / 中 4096 / 高 12288 / 极高 24576。",
-    "gemini_openai": "Gemini 走 OpenAI 兼容端点时只能发 reasoning_effort（none/medium/high），无法精确控制预算。",
-    "qwen": "该模型只有 enable_thinking 开/关，没有强度档位。",
-    "glm": "该模型用 thinking.type 开/关，没有强度档位。",
-    "deepseek": "该模型用 thinking.type 开/关，没有强度档位。",
-    "ollama": "Ollama 用 think 参数；仅部分模型（如 gpt-oss）支持分强度，多数只能开/关。",
-    "none": "未能识别该模型的思考控制方式，只会发送「默认（跟随服务设置）」。",
+_STYLE_NOTES: Dict[str, str] = {
+    "effort": "按 reasoning_effort 发送：关闭=minimal / 低=low / 中=medium / 高=high / 超高=xhigh。若服务商不认 xhigh 会 400，插件会自动剔除思考参数重试。",
+    "anthropic": "按 thinking.budget_tokens 发送：低 1024 / 中 4096 / 高 8192 / 超高 16384；关闭 = 不发送 thinking。",
+    "gemini": "按 thinkingConfig.thinkingBudget 发送：关闭 0 / 低 1024 / 中 4096 / 高 12288 / 超高 24576。",
+    "switch": "按 thinking.type 开关发送：关闭 = disabled，其余 = enabled（该风格没有强度区分，档位只决定开/关）。",
+    "qwen": "按 enable_thinking 开关发送：关闭 = false，其余 = true（该风格没有强度区分）。",
+    "ollama": "按 think 参数发送：关闭 = false，其余 = true。",
+    "auto": "自动：按模型名/协议推断参数风格；推断不出时不发送任何思考参数。",
 }
 
 
 def _detect_family(provider: str, model: str) -> str:
-    """按「协议 + 模型名」推断思考控制的实现族。"""
+    """按「协议 + 模型名」推断思考控制的实现族（仅用于 auto 风格）。"""
     provider_lower = (provider or "").strip().lower()
     model_lower = (model or "").strip().lower()
 
-    # 协议/服务类型优先（Gemini 原生、Ollama、Anthropic）
     if provider_lower in ("gemini", "gemini_native", "google"):
         return "gemini_native"
     if provider_lower == "ollama":
@@ -274,7 +289,6 @@ def _detect_family(provider: str, model: str) -> str:
     if not model_lower:
         return "none"
 
-    # 先按模型名判族；EXCLUDE_PATTERNS 只用于裁剪掉「关闭」档，而不是整族丢弃
     if re.search(r"claude", model_lower):
         return "anthropic"
     if re.search(r"gemini", model_lower):
@@ -288,67 +302,184 @@ def _detect_family(provider: str, model: str) -> str:
     if re.search(r"deepseek", model_lower):
         return "deepseek"
 
-    # xAI / GPT-OSS / 纯推理模型等没有可靠档位语义，保持「默认」不动
     return "none"
 
 
-def _gemini_can_disable_thinking(model: str) -> bool:
-    """
-    Gemini 原生协议能否真正「关掉」思考。
-
-    官方文档：thinkingBudget=0 只在 Flash / Flash-Lite 上合法；Pro 系列与
-    认不出的新模型必须给正预算，否则请求会被判为非法参数。
-    """
-    model_lower = (model or "").strip().lower()
-    return bool(re.search(r"flash|lite", model_lower))
+def _normalize_style(style: str) -> str:
+    candidate = (style or "").strip().lower()
+    return candidate if candidate in _THINKING_STYLE_IDS else ""
 
 
-def _levels_for(family: str, model: str) -> List[str]:
-    """
-    返回该 family 在当前模型上真实可用的档位。
+# 模型级 thinking_style 的短时缓存（避免每次请求都去读一遍 config.json）
+_STYLE_CACHE: Dict[Tuple[str, str], Tuple[float, str]] = {}
+_STYLE_CACHE_TTL_SECONDS = 10.0
 
-    EXCLUDE_PATTERNS 命中的模型（Gemini Pro、Grok 推理、GPT-OSS、纯推理模型）
-    只是「关不掉思考」，因此从可用档位里剔除「关闭」，其余档位照常可用。
+
+def _lookup_saved_style(provider: str, model: str) -> str:
     """
-    levels = list(_CAPABILITY_LEVELS.get(family, [THINKING_LEVEL_DEFAULT]))
-    model_lower = (model or "").strip().lower()
-    if _matches(EXCLUDE_PATTERNS, model_lower):
-        levels = [level for level in levels if level != THINKING_LEVEL_OFF]
-    if family == "gemini_native" and not _gemini_can_disable_thinking(model_lower):
-        levels = [level for level in levels if level != THINKING_LEVEL_OFF]
-    return levels
+    从服务商配置里读该模型的 thinking_style（读不到返回空串）。
+
+    provider 通常是「服务类型」（openai_compatible / anthropic / gemini / ollama），
+    也兼容服务名或服务 id；因此这里按「类型匹配 → 名字/ID 匹配 → 全部服务」的顺序查找，
+    避免调用点必须额外传服务名。
+    """
+    key = ((provider or "").strip().lower(), (model or "").strip())
+    now = time.time()
+    cached = _STYLE_CACHE.get(key)
+    if cached and now - cached[0] < _STYLE_CACHE_TTL_SECONDS:
+        return cached[1]
+
+    style = ""
+    try:
+        from ..config_manager import config_manager
+
+        services = config_manager.get_all_services() or []
+        target = (provider or "").strip().lower()
+
+        candidates = []
+        if target:
+            for item in services:
+                name = str(item.get("name") or "").strip().lower()
+                sid = str(item.get("id") or "").strip().lower()
+                stype = str(item.get("type") or "").strip().lower()
+                if target in (name, sid, stype):
+                    candidates.append(item)
+            if not candidates:
+                candidates = [
+                    item for item in services
+                    if str(item.get("type") or "").strip().lower() == target
+                ]
+        if not candidates:
+            candidates = services
+
+        for service in candidates:
+            for model_list_key in ("llm_models", "vlm_models"):
+                for item in (service.get(model_list_key) or []):
+                    if (item.get("name") or "") == model:
+                        style = _normalize_style(item.get("thinking_style"))
+                        break
+                if style:
+                    break
+            if style:
+                break
+    except Exception:
+        style = ""
+
+    _STYLE_CACHE[key] = (now, style)
+    if len(_STYLE_CACHE) > 256:
+        _STYLE_CACHE.clear()
+    return style
+
+
+def resolve_thinking_style(
+    provider: str,
+    model: str,
+    style: str = None,
+    protocol: str = None,
+) -> str:
+    """
+    决定本次该用哪种参数风格。
+
+    优先级：显式传入 > 模型配置里保存的 thinking_style > auto 推断。
+    返回空串表示「推断不出来」，调用方不应发送任何思考参数。
+    """
+    explicit = _normalize_style(style)
+    if explicit and explicit != THINKING_STYLE_AUTO:
+        return explicit
+
+    saved = _lookup_saved_style(provider, model)
+    if saved and saved != THINKING_STYLE_AUTO:
+        return saved
+
+    protocol_lower = (protocol or "").strip().lower()
+    if protocol_lower == "gemini":
+        return "gemini"
+    if protocol_lower == "anthropic":
+        return "anthropic"
+
+    family = _detect_family(provider, model)
+    return _FAMILY_TO_STYLE.get(family, "")
 
 
 def get_thinking_capability(
     provider: str,
     model: str,
     protocol: str = None,
+    style: str = None,
 ) -> Dict[str, Any]:
     """
-    返回当前「服务商 + 模型」可用的思考档位信息，供前端裁剪下拉框。
+    返回思考档位信息。**档位一律给全**（不做自动裁剪），由用户自己勾选。
 
     返回字段：
-        family: 内部实现族名
-        levels: 可用档位列表（THINKING_LEVELS 的子集，保持原顺序）
-        note:   面向用户的说明（中文，前端直接展示）
-        style:  该族使用的参数风格（调试用）
+        family:      内部推断族名（仅调试参考）
+        levels:      全部档位（THINKING_LEVELS 全量，保持固定顺序）
+        note:        面向用户的说明（中文）
+        style:       实际使用的参数风格 id
+        style_label: 参数风格的中文标签
     """
     family = _detect_family(provider, model)
-    protocol_lower = (protocol or "").strip().lower()
+    effective_style = resolve_thinking_style(provider, model, style=style, protocol=protocol)
+    note = _STYLE_NOTES.get(effective_style or "auto", _STYLE_NOTES["auto"])
 
-    # 显式声明「Anthropic 协议」时，即使模型名不是 claude 也按预算语义处理
-    if family == "none" and protocol_lower == "anthropic" and model:
-        family = "anthropic"
-    if protocol_lower == "gemini":
-        family = "gemini_native"
-
-    levels = _levels_for(family, model)
     return {
         "family": family,
-        "levels": levels,
-        "note": _CAPABILITY_NOTES.get(family, _CAPABILITY_NOTES["none"]),
-        "style": family,
+        "levels": list(THINKING_LEVELS),
+        "note": note,
+        "style": effective_style,
+        "style_label": _THINKING_STYLE_LABELS.get(effective_style, _THINKING_STYLE_LABELS["auto"]),
     }
+
+
+def _params_for_style(style: str, level: str) -> Dict[str, Any]:
+    """把「档位 + 参数风格」翻译成请求参数。"""
+    if style == "effort":
+        effort = {
+            THINKING_LEVEL_OFF: "minimal",
+            THINKING_LEVEL_LOW: "low",
+            THINKING_LEVEL_MEDIUM: "medium",
+            THINKING_LEVEL_HIGH: "high",
+            THINKING_LEVEL_XHIGH: "xhigh",
+        }.get(level)
+        return {"reasoning_effort": effort} if effort else {}
+
+    if style == "anthropic":
+        if level == THINKING_LEVEL_OFF:
+            return {}
+        budget = {
+            THINKING_LEVEL_LOW: 1024,
+            THINKING_LEVEL_MEDIUM: 4096,
+            THINKING_LEVEL_HIGH: 8192,
+            THINKING_LEVEL_XHIGH: 16384,
+        }.get(level)
+        return {"thinking": {"type": "enabled", "budget_tokens": budget}} if budget else {}
+
+    if style == "gemini":
+        budget = {
+            THINKING_LEVEL_OFF: 0,
+            THINKING_LEVEL_LOW: 1024,
+            THINKING_LEVEL_MEDIUM: 4096,
+            THINKING_LEVEL_HIGH: 12288,
+            THINKING_LEVEL_XHIGH: 24576,
+        }.get(level)
+        if budget is None:
+            return {}
+        thinking_config: Dict[str, Any] = {"thinkingBudget": budget}
+        if budget > 0:
+            thinking_config["includeThoughts"] = True
+        return {"thinkingConfig": thinking_config}
+
+    if style == "switch":
+        if level == THINKING_LEVEL_OFF:
+            return {"thinking": {"type": "disabled"}}
+        return {"thinking": {"type": "enabled"}}
+
+    if style == "qwen":
+        return {"enable_thinking": level != THINKING_LEVEL_OFF}
+
+    if style == "ollama":
+        return {"think": level != THINKING_LEVEL_OFF}
+
+    return {}
 
 
 def _resolve_thinking_params_impl(
@@ -357,88 +488,31 @@ def _resolve_thinking_params_impl(
     disable_thinking: bool = True,
     level: str = None,
     protocol: str = None,
+    style: str = None,
 ) -> Dict[str, Any]:
     """
     把节点上的思考档位翻译成该服务商真实认识的请求参数。
 
     优先级约定：
-        · level 为 None / "默认（不发送）" → 退回原有「关闭思维链」逻辑
-          （build_thinking_suppression，保持与旧版本完全一致的行为）；
+        · level 为 None / 默认档 → 退回原有「关闭思维链」逻辑
+          （build_thinking_suppression，与旧版本行为完全一致）；
         · level 明确指定其它档位时，以节点档位为准（节点覆盖服务级开关）。
-    无法识别的模型一律返回 {}，不猜参数。
     """
     normalized = (level or "").strip()
-    protocol_lower = (protocol or "").strip().lower()
+    effective_style = resolve_thinking_style(provider, model, style=style, protocol=protocol)
 
-    # Gemini 原生协议「默认」档位：服务级开关打开时用 thinkingBudget=0 关掉思考。
-    # 不能用 build_thinking_suppression —— 那套 reasoning_effort/enable_thinking 是
-    # OpenAI 生态的字段，Gemini 原生接口会直接 400。
-    if protocol_lower == "gemini" and (not normalized or normalized == THINKING_LEVEL_DEFAULT):
-        if disable_thinking and _gemini_can_disable_thinking(model):
-            return {"thinkingConfig": {"thinkingBudget": 0}}
-        return {}
-
+    # 默认档：沿用旧逻辑；唯一特例是 Gemini 原生协议不能用 OpenAI 生态字段
     if not normalized or normalized == THINKING_LEVEL_DEFAULT:
+        if effective_style == "gemini":
+            if disable_thinking:
+                return {"thinkingConfig": {"thinkingBudget": 0}}
+            return {}
         return build_thinking_suppression(provider, model, disable_thinking=disable_thinking)
 
-    if not model:
+    if not model and effective_style != "gemini":
         return {}
 
-    family = _detect_family(provider, model)
-    if family == "none" and protocol_lower == "anthropic":
-        family = "anthropic"
-    if protocol_lower == "gemini":
-        family = "gemini_native"
-
-    # 模型不支持该档位时，不发送任何参数（由调用方记录日志说明）
-    if normalized not in _levels_for(family, model):
-        return {}
-
-    if family == "openai_reasoning" or family == "gemini_openai":
-        effort = {
-            THINKING_LEVEL_OFF: "minimal" if family == "openai_reasoning" else "none",
-            THINKING_LEVEL_MEDIUM: "medium",
-            THINKING_LEVEL_HIGH: "high",
-            THINKING_LEVEL_XHIGH: "high",
-        }.get(normalized)
-        return {"reasoning_effort": effort} if effort else {}
-
-    if family == "anthropic":
-        if normalized == THINKING_LEVEL_OFF:
-            # Anthropic 关闭思考的方式是「不传 thinking」，这里不发送任何字段
-            return {}
-        budget = {
-            THINKING_LEVEL_MEDIUM: 4096,
-            THINKING_LEVEL_HIGH: 8192,
-            THINKING_LEVEL_XHIGH: 16384,
-        }.get(normalized)
-        return {"thinking": {"type": "enabled", "budget_tokens": budget}} if budget else {}
-
-    if family == "gemini_native":
-        budget = {
-            THINKING_LEVEL_OFF: 0,
-            THINKING_LEVEL_MEDIUM: 4096,
-            THINKING_LEVEL_HIGH: 12288,
-            THINKING_LEVEL_XHIGH: 24576,
-        }.get(normalized)
-        if budget is None:
-            return {}
-        thinking_config: Dict[str, Any] = {"thinkingBudget": budget}
-        if budget > 0:
-            thinking_config["includeThoughts"] = True
-        return {"thinkingConfig": thinking_config}
-
-    if family in ("qwen", "glm", "deepseek"):
-        if normalized == THINKING_LEVEL_OFF:
-            return {"enable_thinking": False} if family == "qwen" else {"thinking": {"type": "disabled"}}
-        return {"enable_thinking": True} if family == "qwen" else {"thinking": {"type": "enabled"}}
-
-    if family == "ollama":
-        if normalized == THINKING_LEVEL_OFF:
-            return {"think": False}
-        return {"think": True}
-
-    return {}
+    return _params_for_style(effective_style, normalized)
 
 
 def resolve_thinking_params(
@@ -447,6 +521,7 @@ def resolve_thinking_params(
     disable_thinking: bool = True,
     level: str = None,
     protocol: str = None,
+    style: str = None,
 ) -> Dict[str, Any]:
     """对外入口：计算参数，并在首次使用时打印一行实际发送的思考参数日志。"""
     params = _resolve_thinking_params_impl(
@@ -455,6 +530,7 @@ def resolve_thinking_params(
         disable_thinking=disable_thinking,
         level=level,
         protocol=protocol,
+        style=style,
     )
     normalized = (level or "").strip()
     if params and normalized and normalized != THINKING_LEVEL_DEFAULT:
@@ -463,8 +539,6 @@ def resolve_thinking_params(
 
 
 _LOGGED_THINKING = set()
-
-
 
 
 def _log_thinking_once(provider: str, model: str, level: str, params: Dict[str, Any]) -> None:
@@ -485,15 +559,12 @@ def _log_thinking_once(provider: str, model: str, level: str, params: Dict[str, 
 def get_thinking_level_label(provider: str, model: str, level: str, protocol: str = None) -> str:
     """把档位 + 模型翻译成一句中文说明，用于运行日志（让用户知道实际发了什么参数）。"""
     params = resolve_thinking_params(provider, model, level=level, protocol=protocol)
-    capability = get_thinking_capability(provider, model, protocol=protocol)
-    family = capability.get("family", "none")
+    style = resolve_thinking_style(provider, model, protocol=protocol)
+    style_label = _THINKING_STYLE_LABELS.get(style, _THINKING_STYLE_LABELS["auto"])
 
     selected = (level or THINKING_LEVEL_DEFAULT).strip() or THINKING_LEVEL_DEFAULT
-    if selected not in capability.get("levels", []):
-        return f"{selected}（当前模型不支持，未发送思考参数）"
-
     if not params:
-        return f"{selected}（该模型无需传参或无法控制，按默认行为）"
+        return f"{selected}（未发送思考参数，风格：{style_label}）"
 
     detail = ", ".join(f"{k}={v}" for k, v in params.items())
-    return f"{selected} → {detail}（{family}）"
+    return f"{selected} → {detail}（风格：{style_label}）"

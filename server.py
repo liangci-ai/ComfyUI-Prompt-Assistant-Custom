@@ -118,11 +118,16 @@ async def get_thinking_levels(request):
     """
     查询某个「服务名/模型名」支持哪些思考档位。
 
-    前端节点上的「思考档位」下拉框会调用本接口，按当前所选模型动态裁剪可选项：
-    不支持强度控制的模型只保留「默认（跟随服务设置）」等少数档位。
+    前端节点上的「思考档位」下拉框会调用本接口。
+
+    **本接口不再按模型能力裁剪档位**：档位一律返回全集（默认/关闭/低/中/高/超高），
+    因为第三方 OpenAI 兼容网关经常「模型名照抄、参数自定」，靠模型名推断必然猜错。
+    模型真正允许使用哪几档，完全由用户在「API 管理器 → 右键模型 → 修改模型参数设置」
+    里勾选；只有勾选过的模型才会收窄节点下拉框。
 
     查询参数:
         value: 形如 "智谱/glm-4.6" 的服务/模型字符串（节点下拉框的原始值）
+        raw:   1/true/yes 时忽略模型级勾选，只返回全集（编辑模型参数时用）
     """
     from .services.thinking_control import get_thinking_capability
 
@@ -140,6 +145,43 @@ async def get_thinking_levels(request):
     protocol = (service or {}).get('protocol') or provider
 
     capability = get_thinking_capability(provider, model_name, protocol=protocol)
+
+    # raw=1：只返回模型本身的能力，忽略模型级自定义勾选。
+    # API 管理器编辑「模型参数」时用它拿到完整可选项。
+    if (request.query.get('raw') or '').strip().lower() in ('1', 'true', 'yes'):
+        capability.update({
+            "value": value,
+            "service": service_name,
+            "model": model_name,
+            "provider": provider,
+            "protocol": protocol,
+        })
+        return web.json_response(capability)
+
+    # 模型级「思考档位」自定义（在 API 管理器 → 右键模型 → 修改模型参数设置 里勾选）。
+    # 勾选过的话，节点下拉框只显示这些档位；没勾选过（或全部取消）则显示全部档位。
+    custom_levels = None
+    if service and model_name:
+        for model_list_key in ('llm_models', 'vlm_models'):
+            for model in (service.get(model_list_key) or []):
+                if (model.get('name') or '') == model_name:
+                    raw_levels = model.get('thinking_levels')
+                    if isinstance(raw_levels, list) and raw_levels:
+                        custom_levels = [lv for lv in raw_levels if isinstance(lv, str)]
+                    break
+            if custom_levels is not None:
+                break
+
+    if custom_levels:
+        from .services.thinking_control import THINKING_LEVELS
+
+        picked = [lv for lv in THINKING_LEVELS if lv in custom_levels]
+        # 默认档永远保留，否则用户可能选不到一个能用的值
+        if THINKING_LEVELS[0] not in picked:
+            picked.insert(0, THINKING_LEVELS[0])
+        capability['levels'] = picked
+        capability['custom_levels'] = custom_levels
+
     capability.update({
         "value": value,
         "service": service_name,

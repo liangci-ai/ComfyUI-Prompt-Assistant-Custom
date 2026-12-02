@@ -25,13 +25,14 @@
       },
       "thinking_level": {
         "name": "Thinking level",
-        "tooltip": "Controls whether thinking is enabled for this call and how much effort the model spends. \"Default (follow service setting)\" keeps the service-level \"disable chain-of-thought\" switch; other levels are translated into the right parameter for the selected model/protocol (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, ...). The dropdown only lists levels supported by the current model",
+        "tooltip": "Controls whether this call enables model reasoning and how strong it is. Default (follow service setting) reuses the service-level \"disable chain-of-thought\" switch; Low/Medium/High/Very high are translated via the model's \"thinking parameter style\" set in the API Manager (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Which levels a model may use is entirely up to you: tick them in API Manager → right-click the model → edit model parameters. Leave all unticked to allow every level.",
         "options": {
           "默认（跟随服务设置）": "Default (follow service setting)",
           "关闭": "Off",
+          "低": "Low",
           "中": "Medium",
           "高": "High",
-          "极高": "Very high"
+          "超高": "Very high"
         }
       },
       "ollama_auto_unload": {
@@ -109,13 +110,14 @@
       },
       "thinking_level": {
         "name": "Thinking level",
-        "tooltip": "Controls whether thinking is enabled for this call and how much effort the model spends. \"Default (follow service setting)\" keeps the service-level \"disable chain-of-thought\" switch; other levels are translated into the right parameter for the selected model/protocol (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, ...). The dropdown only lists levels supported by the current model",
+        "tooltip": "Controls whether this call enables model reasoning and how strong it is. Default (follow service setting) reuses the service-level \"disable chain-of-thought\" switch; Low/Medium/High/Very high are translated via the model's \"thinking parameter style\" set in the API Manager (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Which levels a model may use is entirely up to you: tick them in API Manager → right-click the model → edit model parameters. Leave all unticked to allow every level.",
         "options": {
           "默认（跟随服务设置）": "Default (follow service setting)",
           "关闭": "Off",
+          "低": "Low",
           "中": "Medium",
           "高": "High",
-          "极高": "Very high"
+          "超高": "Very high"
         }
       },
       "ollama_auto_unload": {
@@ -224,13 +226,14 @@
       },
       "thinking_level": {
         "name": "Thinking level",
-        "tooltip": "Controls whether thinking is enabled for this call and how much effort the model spends. \"Default (follow service setting)\" keeps the service-level \"disable chain-of-thought\" switch; other levels are translated into the right parameter for the selected model/protocol (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, ...). The dropdown only lists levels supported by the current model",
+        "tooltip": "Controls whether this call enables model reasoning and how strong it is. Default (follow service setting) reuses the service-level \"disable chain-of-thought\" switch; Low/Medium/High/Very high are translated via the model's \"thinking parameter style\" set in the API Manager (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Which levels a model may use is entirely up to you: tick them in API Manager → right-click the model → edit model parameters. Leave all unticked to allow every level.",
         "options": {
           "默认（跟随服务设置）": "Default (follow service setting)",
           "关闭": "Off",
+          "低": "Low",
           "中": "Medium",
           "高": "High",
-          "极高": "Very high"
+          "超高": "Very high"
         }
       },
       "ollama_auto_unload": {
@@ -291,13 +294,14 @@
       },
       "thinking_level": {
         "name": "Thinking level",
-        "tooltip": "Controls whether thinking is enabled for this call and how much effort the model spends. \"Default (follow service setting)\" keeps the service-level \"disable chain-of-thought\" switch; other levels are translated into the right parameter for the selected model/protocol (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, ...). The dropdown only lists levels supported by the current model",
+        "tooltip": "Controls whether this call enables model reasoning and how strong it is. Default (follow service setting) reuses the service-level \"disable chain-of-thought\" switch; Low/Medium/High/Very high are translated via the model's \"thinking parameter style\" set in the API Manager (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Which levels a model may use is entirely up to you: tick them in API Manager → right-click the model → edit model parameters. Leave all unticked to allow every level.",
         "options": {
           "默认（跟随服务设置）": "Default (follow service setting)",
           "关闭": "Off",
+          "低": "Low",
           "中": "Medium",
           "高": "High",
-          "极高": "Very high"
+          "超高": "Very high"
         }
       },
       "ollama_auto_unload": {

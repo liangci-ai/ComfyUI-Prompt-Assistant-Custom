@@ -25,13 +25,14 @@
       },
       "thinking_level": {
         "name": "Düşünme seviyesi",
-        "tooltip": "Bu çağrıda modelin düşünmesinin açık olup olmadığını ve ne kadar derin düşüneceğini kontrol eder. «Varsayılan (servis ayarına göre)» servis düzeyindeki «düşünce zincirini kapat» anahtarını izler; diğer seviyeler seçilen model/protokole uygun parametreye çevrilir (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget vb.). Liste yalnızca mevcut modelin desteklediği seviyeleri gösterir",
+        "tooltip": "Bu çağrıda modelin düşünmesinin açılıp açılmayacağını ve ne kadar güçlü olacağını belirler. Varsayılan (servis ayarına göre) servis düzeyindeki «düşünce zincirini kapat» anahtarını kullanır; Düşük/Orta/Yüksek/Çok yüksek, model için API Yöneticisi'nde ayarlanan «düşünme parametresi stili»ne göre reasoning_effort, thinking.budget_tokens, thinkingConfig gibi alanlara çevrilir. Bir modelin hangi seviyeleri kullanabileceğine tamamen siz karar verirsiniz: API Yöneticisi → modele sağ tıklayın → model parametrelerini düzenle bölümünde işaretleyin. Hiçbiri işaretlenmezse tüm seviyeler kullanılabilir.",
         "options": {
           "默认（跟随服务设置）": "Varsayılan (servis ayarına göre)",
           "关闭": "Kapalı",
+          "低": "Düşük",
           "中": "Orta",
           "高": "Yüksek",
-          "极高": "Çok yüksek"
+          "超高": "Çok yüksek"
         }
       },
       "ollama_auto_unload": {
@@ -109,13 +110,14 @@
       },
       "thinking_level": {
         "name": "Düşünme seviyesi",
-        "tooltip": "Bu çağrıda modelin düşünmesinin açık olup olmadığını ve ne kadar derin düşüneceğini kontrol eder. «Varsayılan (servis ayarına göre)» servis düzeyindeki «düşünce zincirini kapat» anahtarını izler; diğer seviyeler seçilen model/protokole uygun parametreye çevrilir (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget vb.). Liste yalnızca mevcut modelin desteklediği seviyeleri gösterir",
+        "tooltip": "Bu çağrıda modelin düşünmesinin açılıp açılmayacağını ve ne kadar güçlü olacağını belirler. Varsayılan (servis ayarına göre) servis düzeyindeki «düşünce zincirini kapat» anahtarını kullanır; Düşük/Orta/Yüksek/Çok yüksek, model için API Yöneticisi'nde ayarlanan «düşünme parametresi stili»ne göre reasoning_effort, thinking.budget_tokens, thinkingConfig gibi alanlara çevrilir. Bir modelin hangi seviyeleri kullanabileceğine tamamen siz karar verirsiniz: API Yöneticisi → modele sağ tıklayın → model parametrelerini düzenle bölümünde işaretleyin. Hiçbiri işaretlenmezse tüm seviyeler kullanılabilir.",
         "options": {
           "默认（跟随服务设置）": "Varsayılan (servis ayarına göre)",
           "关闭": "Kapalı",
+          "低": "Düşük",
           "中": "Orta",
           "高": "Yüksek",
-          "极高": "Çok yüksek"
+          "超高": "Çok yüksek"
         }
       },
       "ollama_auto_unload": {
@@ -224,13 +226,14 @@
       },
       "thinking_level": {
         "name": "Düşünme seviyesi",
-        "tooltip": "Bu çağrıda modelin düşünmesinin açık olup olmadığını ve ne kadar derin düşüneceğini kontrol eder. «Varsayılan (servis ayarına göre)» servis düzeyindeki «düşünce zincirini kapat» anahtarını izler; diğer seviyeler seçilen model/protokole uygun parametreye çevrilir (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget vb.). Liste yalnızca mevcut modelin desteklediği seviyeleri gösterir",
+        "tooltip": "Bu çağrıda modelin düşünmesinin açılıp açılmayacağını ve ne kadar güçlü olacağını belirler. Varsayılan (servis ayarına göre) servis düzeyindeki «düşünce zincirini kapat» anahtarını kullanır; Düşük/Orta/Yüksek/Çok yüksek, model için API Yöneticisi'nde ayarlanan «düşünme parametresi stili»ne göre reasoning_effort, thinking.budget_tokens, thinkingConfig gibi alanlara çevrilir. Bir modelin hangi seviyeleri kullanabileceğine tamamen siz karar verirsiniz: API Yöneticisi → modele sağ tıklayın → model parametrelerini düzenle bölümünde işaretleyin. Hiçbiri işaretlenmezse tüm seviyeler kullanılabilir.",
         "options": {
           "默认（跟随服务设置）": "Varsayılan (servis ayarına göre)",
           "关闭": "Kapalı",
+          "低": "Düşük",
           "中": "Orta",
           "高": "Yüksek",
-          "极高": "Çok yüksek"
+          "超高": "Çok yüksek"
         }
       },
       "ollama_auto_unload": {
@@ -291,13 +294,14 @@
       },
       "thinking_level": {
         "name": "Düşünme seviyesi",
-        "tooltip": "Bu çağrıda modelin düşünmesinin açık olup olmadığını ve ne kadar derin düşüneceğini kontrol eder. «Varsayılan (servis ayarına göre)» servis düzeyindeki «düşünce zincirini kapat» anahtarını izler; diğer seviyeler seçilen model/protokole uygun parametreye çevrilir (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget vb.). Liste yalnızca mevcut modelin desteklediği seviyeleri gösterir",
+        "tooltip": "Bu çağrıda modelin düşünmesinin açılıp açılmayacağını ve ne kadar güçlü olacağını belirler. Varsayılan (servis ayarına göre) servis düzeyindeki «düşünce zincirini kapat» anahtarını kullanır; Düşük/Orta/Yüksek/Çok yüksek, model için API Yöneticisi'nde ayarlanan «düşünme parametresi stili»ne göre reasoning_effort, thinking.budget_tokens, thinkingConfig gibi alanlara çevrilir. Bir modelin hangi seviyeleri kullanabileceğine tamamen siz karar verirsiniz: API Yöneticisi → modele sağ tıklayın → model parametrelerini düzenle bölümünde işaretleyin. Hiçbiri işaretlenmezse tüm seviyeler kullanılabilir.",
         "options": {
           "默认（跟随服务设置）": "Varsayılan (servis ayarına göre)",
           "关闭": "Kapalı",
+          "低": "Düşük",
           "中": "Orta",
           "高": "Yüksek",
-          "极高": "Çok yüksek"
+          "超高": "Çok yüksek"
         }
       },
       "ollama_auto_unload": {

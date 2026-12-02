@@ -19,6 +19,7 @@ import {
 } from "./uiComponents.js";
 import { APIService } from "../services/api.js";
 import { tUI } from "../utils/uiI18n.js";
+import { refreshAllThinkingLevelOptions } from "../node/thinkingLevelOptions.js";
 
 // Sortable库已通过script标签加载，直接使用全局变量
 
@@ -1607,6 +1608,130 @@ class APIConfigManager {
                 maxTokensInput.input.addEventListener('input', syncPresetActive);
                 formContainer.appendChild(presetRow);
                 syncPresetActive();
+
+                // ---- 模型级「思考档位」勾选 ----
+                // 档位一律给全（默认/关闭/低/中/高/超高），不做任何自动识别：
+                // 第三方 OpenAI 兼容网关经常「模型名照抄、参数自定」，有的模型能收
+                // reasoning_effort=xhigh，有的只能开/关，靠模型名推断必然猜错。
+                // 勾选后，节点上的「思考档位」下拉框只会出现这些档位；
+                // 一个都不勾 = 全部档位都可用。
+                const thinkingSection = document.createElement('div');
+                thinkingSection.className = 'pa-model-thinking-levels';
+
+                const thinkingTitle = document.createElement('div');
+                thinkingTitle.className = 'pa-model-thinking-levels-title';
+                thinkingTitle.textContent = tUI('思考档位');
+                thinkingSection.appendChild(thinkingTitle);
+
+                const thinkingHint = document.createElement('div');
+                thinkingHint.className = 'pa-model-thinking-levels-hint';
+                thinkingHint.textContent = tUI('勾选这个模型允许出现在节点下拉框里的档位，可多选；一个都不勾 = 全部档位都可用。「默认（跟随服务设置）」始终可用。');
+                thinkingSection.appendChild(thinkingHint);
+
+                const tagWrap = document.createElement('div');
+                tagWrap.className = 'pa-thinking-level-tags';
+                thinkingSection.appendChild(tagWrap);
+
+                // 中文原文与后端 services/thinking_control.py 的 THINKING_LEVELS 保持一致
+                const ALL_THINKING_LEVELS = ['默认（跟随服务设置）', '关闭', '低', '中', '高', '超高'];
+                const DEFAULT_THINKING_LEVEL = ALL_THINKING_LEVELS[0];
+
+                const savedLevels = Array.isArray(selectedModel.thinking_levels)
+                    ? selectedModel.thinking_levels.filter((lv) => typeof lv === 'string')
+                    : [];
+                const selectedLevels = new Set(savedLevels);
+                // false = 还没手动勾选（表示“全部可用”）；true = 用户手动挑过
+                let manualMode = savedLevels.length > 0;
+
+                const renderTags = () => {
+                    tagWrap.innerHTML = '';
+                    ALL_THINKING_LEVELS.forEach((level) => {
+                        const tag = document.createElement('button');
+                        tag.type = 'button';
+                        tag.className = 'pa-thinking-level-tag';
+                        tag.dataset.level = level;
+                        tag.textContent = level;
+                        const active = manualMode ? selectedLevels.has(level) : true;
+                        if (active) tag.classList.add('active');
+                        tag.setAttribute('aria-pressed', active ? 'true' : 'false');
+                        tag.title = tUI('点击切换该档位是否出现在节点的思考档位下拉框中');
+                        tag.addEventListener('click', () => {
+                            if (!manualMode) {
+                                // 第一次点击：从“全部可用”切到手动模式，先把所有档位点亮
+                                manualMode = true;
+                                ALL_THINKING_LEVELS.forEach((lv) => selectedLevels.add(lv));
+                            }
+                            if (selectedLevels.has(level)) {
+                                selectedLevels.delete(level);
+                            } else {
+                                selectedLevels.add(level);
+                            }
+                            renderTags();
+                        });
+                        tagWrap.appendChild(tag);
+                    });
+                };
+                renderTags();
+
+                // ---- 思考参数「风格」----
+                // 决定「低/中/高/超高」被翻译成哪套请求字段；不确定就保持「自动」。
+                // 猜错也不会炸：服务层收到 400 会自动剔除思考参数后重试。
+                const styleSection = document.createElement('div');
+                styleSection.className = 'pa-model-thinking-style';
+
+                const styleTitle = document.createElement('div');
+                styleTitle.className = 'pa-model-thinking-levels-title';
+                styleTitle.textContent = tUI('思考参数风格');
+                styleSection.appendChild(styleTitle);
+
+                const styleHint = document.createElement('div');
+                styleHint.className = 'pa-model-thinking-levels-hint';
+                styleHint.textContent = tUI('决定「低/中/高/超高」被翻译成哪套请求参数。不确定就选「自动」；若服务商不认某个字段（例如 xhigh），插件会自动剔除思考参数后重试。');
+                styleSection.appendChild(styleHint);
+
+                const THINKING_STYLE_OPTIONS = [
+                    { id: 'auto', label: '自动（按模型名推断）' },
+                    { id: 'effort', label: 'reasoning_effort（OpenAI/GPT-5、多数兼容网关）' },
+                    { id: 'anthropic', label: 'thinking 预算（Claude/Anthropic 风格）' },
+                    { id: 'gemini', label: 'Gemini thinkingConfig（仅原生 Gemini）' },
+                    { id: 'switch', label: 'thinking.type 开关（GLM/DeepSeek 原生）' },
+                    { id: 'qwen', label: 'enable_thinking（Qwen/通义）' },
+                    { id: 'ollama', label: 'think（Ollama）' },
+                ];
+
+                const styleSelect = document.createElement('select');
+                styleSelect.className = 'pa-thinking-style-select';
+                THINKING_STYLE_OPTIONS.forEach((item) => {
+                    const option = document.createElement('option');
+                    option.value = item.id;
+                    option.textContent = tUI(item.label);
+                    styleSelect.appendChild(option);
+                });
+
+                let selectedStyle = (typeof selectedModel.thinking_style === 'string' && selectedModel.thinking_style)
+                    ? selectedModel.thinking_style
+                    : 'auto';
+                if (!THINKING_STYLE_OPTIONS.some((item) => item.id === selectedStyle)) {
+                    selectedStyle = 'auto';
+                }
+                styleSelect.value = selectedStyle;
+                styleSelect.title = tUI('决定「低/中/高/超高」被翻译成哪套请求参数');
+                styleSelect.addEventListener('change', () => {
+                    selectedStyle = styleSelect.value;
+                });
+                styleSection.appendChild(styleSelect);
+
+                formContainer.appendChild(thinkingSection);
+                formContainer.appendChild(styleSection);
+
+                formContainer.__paThinkingState = {
+                    get levels() {
+                        return manualMode ? Array.from(selectedLevels) : [];
+                    },
+                    get style() {
+                        return selectedStyle;
+                    },
+                };
             },
             onConfirm: async (formContainer) => {
                 try {
@@ -1646,17 +1771,33 @@ class APIConfigManager {
                         throw new Error('最大Token数无效');
                     }
 
+                    // 思考档位：[] 表示不限制（使用模型支持的全部档位）
+                    const thinkingLevels = formContainer.__paThinkingState
+                        ? formContainer.__paThinkingState.levels
+                        : [];
+                    // 思考参数风格：auto 表示按模型名自动推断
+                    const thinkingStyle = formContainer.__paThinkingState
+                        ? (formContainer.__paThinkingState.style || 'auto')
+                        : 'auto';
+
                     // 使用self代替this来调用方法
                     await self._updateModelParams(service.id, modelType, modelName, {
                         temperature,
                         top_p,
-                        max_tokens
+                        max_tokens,
+                        thinking_levels: thinkingLevels,
+                        thinking_style: thinkingStyle
                     });
 
                     // 更新本地数据
                     selectedModel.temperature = temperature;
                     selectedModel.top_p = top_p;
                     selectedModel.max_tokens = max_tokens;
+                    selectedModel.thinking_levels = thinkingLevels;
+                    selectedModel.thinking_style = thinkingStyle;
+
+                    // 清掉档位缓存并刷新画布上的节点，让新设置立刻生效
+                    refreshAllThinkingLevelOptions();
 
                     app.extensionManager.toast.add({
                         severity: "success",

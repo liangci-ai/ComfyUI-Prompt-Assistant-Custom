@@ -25,13 +25,14 @@
       },
       "thinking_level": {
         "name": "Nivel de razonamiento",
-        "tooltip": "Controla si el modelo razona en esta llamada y con qué intensidad. «Predeterminado (según el servicio)» respeta el interruptor «desactivar cadena de pensamiento» del servicio; los demás niveles se traducen al parámetro adecuado para el modelo/protocolo elegido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, etc.). La lista solo muestra los niveles compatibles con el modelo actual",
+        "tooltip": "Controla si esta llamada activa el razonamiento del modelo y con qué intensidad. Predeterminado (según el servicio) reutiliza el interruptor «desactivar cadena de pensamiento» del servicio; Bajo/Medio/Alto/Muy alto se traducen según el «estilo de parámetros de razonamiento» configurado para el modelo en el Administrador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Qué niveles puede usar un modelo lo decides tú: márcalos en el Administrador de API → clic derecho en el modelo → editar parámetros del modelo. Sin marcar ninguno = todos los niveles disponibles.",
         "options": {
           "默认（跟随服务设置）": "Predeterminado (según el servicio)",
           "关闭": "Desactivado",
+          "低": "Bajo",
           "中": "Medio",
           "高": "Alto",
-          "极高": "Muy alto"
+          "超高": "Muy alto"
         }
       },
       "ollama_auto_unload": {
@@ -109,13 +110,14 @@
       },
       "thinking_level": {
         "name": "Nivel de razonamiento",
-        "tooltip": "Controla si el modelo razona en esta llamada y con qué intensidad. «Predeterminado (según el servicio)» respeta el interruptor «desactivar cadena de pensamiento» del servicio; los demás niveles se traducen al parámetro adecuado para el modelo/protocolo elegido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, etc.). La lista solo muestra los niveles compatibles con el modelo actual",
+        "tooltip": "Controla si esta llamada activa el razonamiento del modelo y con qué intensidad. Predeterminado (según el servicio) reutiliza el interruptor «desactivar cadena de pensamiento» del servicio; Bajo/Medio/Alto/Muy alto se traducen según el «estilo de parámetros de razonamiento» configurado para el modelo en el Administrador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Qué niveles puede usar un modelo lo decides tú: márcalos en el Administrador de API → clic derecho en el modelo → editar parámetros del modelo. Sin marcar ninguno = todos los niveles disponibles.",
         "options": {
           "默认（跟随服务设置）": "Predeterminado (según el servicio)",
           "关闭": "Desactivado",
+          "低": "Bajo",
           "中": "Medio",
           "高": "Alto",
-          "极高": "Muy alto"
+          "超高": "Muy alto"
         }
       },
       "ollama_auto_unload": {
@@ -224,13 +226,14 @@
       },
       "thinking_level": {
         "name": "Nivel de razonamiento",
-        "tooltip": "Controla si el modelo razona en esta llamada y con qué intensidad. «Predeterminado (según el servicio)» respeta el interruptor «desactivar cadena de pensamiento» del servicio; los demás niveles se traducen al parámetro adecuado para el modelo/protocolo elegido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, etc.). La lista solo muestra los niveles compatibles con el modelo actual",
+        "tooltip": "Controla si esta llamada activa el razonamiento del modelo y con qué intensidad. Predeterminado (según el servicio) reutiliza el interruptor «desactivar cadena de pensamiento» del servicio; Bajo/Medio/Alto/Muy alto se traducen según el «estilo de parámetros de razonamiento» configurado para el modelo en el Administrador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Qué niveles puede usar un modelo lo decides tú: márcalos en el Administrador de API → clic derecho en el modelo → editar parámetros del modelo. Sin marcar ninguno = todos los niveles disponibles.",
         "options": {
           "默认（跟随服务设置）": "Predeterminado (según el servicio)",
           "关闭": "Desactivado",
+          "低": "Bajo",
           "中": "Medio",
           "高": "Alto",
-          "极高": "Muy alto"
+          "超高": "Muy alto"
         }
       },
       "ollama_auto_unload": {
@@ -291,13 +294,14 @@
       },
       "thinking_level": {
         "name": "Nivel de razonamiento",
-        "tooltip": "Controla si el modelo razona en esta llamada y con qué intensidad. «Predeterminado (según el servicio)» respeta el interruptor «desactivar cadena de pensamiento» del servicio; los demás niveles se traducen al parámetro adecuado para el modelo/protocolo elegido (OpenAI reasoning_effort, Anthropic thinking.budget_tokens, Gemini thinkingConfig.thinkingBudget, etc.). La lista solo muestra los niveles compatibles con el modelo actual",
+        "tooltip": "Controla si esta llamada activa el razonamiento del modelo y con qué intensidad. Predeterminado (según el servicio) reutiliza el interruptor «desactivar cadena de pensamiento» del servicio; Bajo/Medio/Alto/Muy alto se traducen según el «estilo de parámetros de razonamiento» configurado para el modelo en el Administrador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Qué niveles puede usar un modelo lo decides tú: márcalos en el Administrador de API → clic derecho en el modelo → editar parámetros del modelo. Sin marcar ninguno = todos los niveles disponibles.",
         "options": {
           "默认（跟随服务设置）": "Predeterminado (según el servicio)",
           "关闭": "Desactivado",
+          "低": "Bajo",
           "中": "Medio",
           "高": "Alto",
-          "极高": "Muy alto"
+          "超高": "Muy alto"
         }
       },
       "ollama_auto_unload": {

@@ -3947,3 +3947,207 @@ th .pa-trans-text {
 .service-setting-label {
     font-weight: 500;
 }
+
+/* ===================== 弹窗拖拽缩放 ===================== */
+.settings-modal.pa-dialog-sized {
+    min-width: 0;
+    min-height: 0;
+    max-height: none;
+}
+
+.settings-modal.pa-resizing {
+    transition: none !important;
+    user-select: none;
+}
+
+.pa-resize-handle {
+    position: absolute;
+    z-index: 20;
+    touch-action: none;
+}
+
+.pa-resize-n {
+    top: 0;
+    left: 14px;
+    right: 14px;
+    height: 6px;
+    cursor: ns-resize;
+}
+
+.pa-resize-s {
+    bottom: 0;
+    left: 14px;
+    right: 14px;
+    height: 6px;
+    cursor: ns-resize;
+}
+
+.pa-resize-e {
+    top: 14px;
+    bottom: 14px;
+    right: 0;
+    width: 6px;
+    cursor: ew-resize;
+}
+
+.pa-resize-w {
+    top: 14px;
+    bottom: 14px;
+    left: 0;
+    width: 6px;
+    cursor: ew-resize;
+}
+
+.pa-resize-ne {
+    top: 0;
+    right: 0;
+    width: 16px;
+    height: 16px;
+    cursor: nesw-resize;
+}
+
+.pa-resize-nw {
+    top: 0;
+    left: 0;
+    width: 16px;
+    height: 16px;
+    cursor: nwse-resize;
+}
+
+.pa-resize-se {
+    bottom: 0;
+    right: 0;
+    width: 16px;
+    height: 16px;
+    cursor: nwse-resize;
+}
+
+.pa-resize-sw {
+    bottom: 0;
+    left: 0;
+    width: 16px;
+    height: 16px;
+    cursor: nesw-resize;
+}
+
+/* 右下角显式的缩放提示角标（视觉提示，不可交互，交互由 .pa-resize-se 负责） */
+.settings-modal.pa-dialog-sized::after {
+    content: "";
+    position: absolute;
+    right: 4px;
+    bottom: 4px;
+    width: 10px;
+    height: 10px;
+    border-right: 2px solid var(--border-default, #4e4e4e);
+    border-bottom: 2px solid var(--border-default, #4e4e4e);
+    border-bottom-right-radius: 3px;
+    opacity: 0.75;
+    pointer-events: none;
+}
+/* ===================== 模型级「思考档位」勾选（API 管理器 → 模型参数设置） ===================== */
+.pa-model-thinking-levels {
+    flex: 0 0 100%;
+    width: 100%;
+    margin-top: 2px;
+    padding-top: 12px;
+    border-top: 1px dashed color-mix(in srgb, var(--border-default, #4e4e4e), transparent 30%);
+}
+
+.pa-model-thinking-levels-title {
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--p-text-color, #e5e5e5);
+    margin-bottom: 4px;
+}
+
+.pa-model-thinking-levels-hint {
+    font-size: 0.74rem;
+    line-height: 1.5;
+    color: var(--p-text-muted-color, #8a8a8a);
+    margin-bottom: 8px;
+}
+
+.pa-thinking-level-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.pa-thinking-level-tag {
+    padding: 3px 12px;
+    font-size: 0.78rem;
+    line-height: 1.6;
+    border-radius: 999px;
+    border: 1px solid var(--border-default, #4e4e4e);
+    background: color-mix(in srgb, var(--secondary-background, #2b2b2b), transparent 40%);
+    color: var(--p-text-color, #e5e5e5);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+    user-select: none;
+}
+
+.pa-thinking-level-tag:hover {
+    border-color: var(--p-primary-500, #4a9eff);
+}
+
+.pa-thinking-level-tag.active {
+    background: var(--p-primary-500, #4a9eff);
+    border-color: var(--p-primary-600, #3b8ee8);
+    color: #ffffff;
+    font-weight: 600;
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--p-primary-500, #4a9eff), transparent 65%);
+}
+/* 用左/上定位（拖过缩放或拖动头部）时，关闭动画不要再按 -50% 平移，否则会跳一下 */
+.settings-modal.pa-dialog-positioned {
+    transform: none;
+}
+
+.settings-modal.pa-dialog-positioned.modal-show {
+    transform: none;
+}
+
+.settings-modal.pa-dialog-positioned.modal-hide {
+    transform: scale(0.8);
+}
+/* 模型参数气泡加入了「思考档位」后可能变高，超高时内部滚动而不是被截断 */
+.pa-confirm-popup-content:has(.model-params-form) {
+    max-height: calc(100vh - 170px);
+    overflow-y: auto;
+}
+
+/* ===================== 模型级「思考参数风格」（API 管理器 → 模型参数设置） ===================== */
+.pa-model-thinking-style {
+    flex: 0 0 100%;
+    width: 100%;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px dashed color-mix(in srgb, var(--border-default, #4e4e4e), transparent 30%);
+}
+
+.pa-thinking-style-select {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px 10px;
+    font-size: 0.8rem;
+    line-height: 1.6;
+    color: var(--p-text-color, #e5e5e5);
+    background-color: var(--p-inputtext-background, var(--secondary-background, #2b2b2b));
+    border: 1px solid var(--p-inputtext-border-color, var(--border-default, #4e4e4e));
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.pa-thinking-style-select:hover {
+    border-color: var(--p-primary-500, #4a9eff);
+}
+
+.pa-thinking-style-select:focus {
+    outline: none;
+    border-color: var(--p-primary-500, #4a9eff);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--p-primary-500, #4a9eff), transparent 70%);
+}
+
+.pa-thinking-style-select option {
+    background-color: var(--p-select-overlay-background, #222222);
+    color: var(--p-text-color, #e5e5e5);
+}
