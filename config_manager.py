@@ -1194,7 +1194,8 @@ class ConfigManager:
                 "base_url": base_url,
                 "api_key": api_key or "",
                 "disable_thinking": True,
-                "enable_advanced_params": True,
+                # 高级参数默认关闭（兼容性最好）：只有开启后才发送 temperature/top_p/max_tokens
+                "enable_advanced_params": False,
                 "filter_thinking_output": True,
                 "llm_models": [],
                 "vlm_models": []

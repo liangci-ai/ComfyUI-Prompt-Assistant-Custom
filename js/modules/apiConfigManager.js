@@ -1570,6 +1570,21 @@ class APIConfigManager {
                     presetRow.appendChild(btn);
                 });
 
+                // 「恢复默认」：回到这个模型已保存的最大Token数（而不是回到你刚点过的档位）
+                const resetTokenBtn = document.createElement('button');
+                resetTokenBtn.type = 'button';
+                resetTokenBtn.className = 'pa-token-preset pa-token-preset-reset';
+                resetTokenBtn.textContent = tUI('恢复默认');
+                resetTokenBtn.title = tUI('恢复为模型当前保存的最大Token数');
+                resetTokenBtn.addEventListener('click', () => {
+                    const restored = String(selectedModel.max_tokens ?? 4096);
+                    maxTokensInput.input.value = restored;
+                    lastManualTokenValue = restored;
+                    maxTokensInput.input.dispatchEvent(new Event('input', { bubbles: true }));
+                    syncPresetActive();
+                });
+                presetRow.appendChild(resetTokenBtn);
+
                 maxTokensInput.input.addEventListener('input', () => {
                     const num = parseInt(maxTokensInput.input.value, 10);
                     if (!isPresetValue(num)) {

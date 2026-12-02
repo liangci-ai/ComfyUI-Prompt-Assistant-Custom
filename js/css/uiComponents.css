@@ -2766,6 +2766,19 @@ body.column-resizing * {
     color: #fff;
 }
 
+/* 「恢复默认」：和数字档位区分开，用虚线边框 + 次要文字色 */
+.pa-token-preset-reset {
+    margin-left: auto;
+    background: transparent;
+    border: 1px dashed var(--border-default, #4e4e4e);
+    color: var(--p-text-muted-color);
+}
+
+.pa-token-preset-reset:hover {
+    color: var(--p-text-color);
+    border-color: var(--p-primary-500);
+}
+
 .pa-confirm-popup-form.model-params-form .settings-form-group {
     margin-bottom: 0;
     flex-shrink: 0;

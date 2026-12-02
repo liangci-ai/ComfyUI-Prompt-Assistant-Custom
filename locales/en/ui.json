@@ -407,5 +407,7 @@
   "清空已选帧": "Clear selected frames",
   "🎬 视频手动抽帧工具": "🎬 Manual video frame picker",
   "注意：这个额度包含模型思考消耗的 token（思考 + 正文共用）。": "Note: this budget covers both reasoning and output tokens (the model's thinking counts against it).",
-  "勾选这个模型允许出现在节点下拉框里的档位，可多选；一个都不勾 = 全部档位都可用。": "Pick which levels may appear in this node's thinking-level dropdown (multi-select). Leave all unchecked = every level is available."
+  "勾选这个模型允许出现在节点下拉框里的档位，可多选；一个都不勾 = 全部档位都可用。": "Pick which levels may appear in this node's thinking-level dropdown (multi-select). Leave all unchecked = every level is available.",
+  "恢复默认": "Restore default",
+  "恢复为模型当前保存的最大Token数": "Restore the max tokens value currently saved for this model"
 }

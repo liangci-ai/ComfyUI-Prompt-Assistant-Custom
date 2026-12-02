@@ -1400,8 +1400,8 @@ export async function registerSettings() {
                     name: "总是发送最大Token数",
                     category: ["✨提示词小助手", "配置", "输出与截断"],
                     type: "boolean",
-                    defaultValue: false,
-                    tooltip: "开启后，即使「启用高级参数」是关闭状态，翻译/扩写等普通请求也会带上 max_tokens。部分服务商在不传该参数时用很小的默认值（2048/4096），长内容会被提前截断。若服务商因未知参数报错，请关闭本项。",
+                    defaultValue: true,
+                    tooltip: "开启后，即使「启用高级参数」是关闭状态，翻译/扩写等普通请求也会带上 max_tokens（数值取该模型在「模型参数设置」里配置的「最大Token数」）。部分服务商在不传该参数时用很小的默认值（2048/4096），长内容会被提前截断。若服务商因未知参数报错，请关闭本项。",
                     onChange: (value) => {
                         logger.log(`总是发送最大Token数 - 已${value ? "启用" : "禁用"}`);
                     }

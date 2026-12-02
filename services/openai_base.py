@@ -100,7 +100,8 @@ def resolve_max_tokens(model_max_tokens: Any, is_vision_task: bool) -> int:
 
 def always_send_max_tokens() -> bool:
     """未开启「高级参数」时是否也发送 max_tokens。"""
-    return _setting_bool(SETTING_ALWAYS_SEND_MAX_TOKENS, False)
+    # 默认开启：不显式传 max_tokens 时，不少服务商只会给 2048/4096，长内容会被悄悄截断
+    return _setting_bool(SETTING_ALWAYS_SEND_MAX_TOKENS, True)
 
 
 class OpenAICompatibleService(BaseAPIService):
