@@ -34,6 +34,7 @@ from ..utils.common import (
 )
 from ..services.thinking_control import (
     THINKING_LEVEL_DEFAULT,
+    THINKING_LEVEL_OFF,
     THINKING_LEVELS,
     build_thinking_suppression,
     resolve_thinking_params,
@@ -171,14 +172,7 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
                     "thinking_level",
                     options=THINKING_LEVELS,
                     default=THINKING_LEVEL_DEFAULT,
-                    tooltip=(
-                        "控制本次调用是否开启模型思考以及思考强度。"
-                        "默认（跟随服务设置）= 沿用服务级「关闭思维链」开关；"
-                        "低/中/高/超高 会按该模型在 API 管理器里设置的「思考参数风格」"
-                        "翻译成 reasoning_effort、thinking.budget_tokens、thinkingConfig 等参数。"
-                        "某个模型能用哪几档由你自己在「API 管理器 → 右键模型 → 修改模型参数设置」"
-                        "里勾选；不勾则全部可选"
-                    )
+                    tooltip="控制本次调用是否开启模型思考以及思考强度。「默认」= 完全不发送思考相关参数，由服务商与模型自己决定；「关闭」= 走关闭逻辑（发送抑制参数，必要时附加「不要思考」的提示词指令）；低 / 中 / 高 / 超高 会按该模型在 API 管理器里设置的「思考参数风格」翻译成 reasoning_effort、thinking.budget_tokens、thinkingConfig 等参数。某个模型能用哪几档由你在「API 管理器 → 右键模型 → 修改模型参数设置」里勾选。",
                 ),
                 io.Boolean.Input(
                     "ollama_auto_unload",
@@ -632,7 +626,7 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
             # ------------------------------------------------------------------
             request_id = generate_request_id("video", None, unique_id)
 
-            disable_thinking_enabled = service.get('disable_thinking', True)
+            disable_thinking_enabled = (str(thinking_level or '').strip() == THINKING_LEVEL_OFF)  # 「关闭」档 = 旧版「关闭思维链」开关打开时的效果；其它档位一律不干预
             thinking_extra = resolve_thinking_params(
                 service_id, model_full_name,
                 disable_thinking=disable_thinking_enabled,

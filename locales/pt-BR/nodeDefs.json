@@ -25,9 +25,9 @@
       },
       "thinking_level": {
         "name": "Nível de raciocínio",
-        "tooltip": "Controla se esta chamada ativa o raciocínio do modelo e com que intensidade. Padrão (conforme o serviço) reutiliza a opção «desativar cadeia de raciocínio» do serviço; Baixo/Médio/Alto/Muito alto são traduzidos conforme o «estilo de parâmetros de raciocínio» definido para o modelo no Gerenciador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Quais níveis um modelo pode usar é você quem decide: marque-os no Gerenciador de API → clique com o botão direito no modelo → editar parâmetros do modelo. Nenhum marcado = todos os níveis disponíveis.",
+        "tooltip": "Controla se o modelo pensa nesta execução e com que intensidade. «Padrão» não envia nenhum parâmetro de raciocínio e deixa a decisão para o provedor/modelo; «Desativado» aplica a lógica de desligamento (parâmetros de supressão e, se necessário, uma instrução «não pense» no prompt); Baixo / Médio / Alto / Muito alto são traduzidos em reasoning_effort, thinking.budget_tokens, thinkingConfig etc., conforme o «estilo de parâmetros de raciocínio» definido para este modelo no gerenciador de API. Os níveis disponíveis dependem das caixas marcadas em «Gerenciador de API → clique com o botão direito no modelo → parâmetros do modelo».",
         "options": {
-          "默认（跟随服务设置）": "Padrão (conforme o serviço)",
+          "默认（不干预）": "Padrão (sem interferência)",
           "关闭": "Desativado",
           "低": "Baixo",
           "中": "Médio",
@@ -110,9 +110,9 @@
       },
       "thinking_level": {
         "name": "Nível de raciocínio",
-        "tooltip": "Controla se esta chamada ativa o raciocínio do modelo e com que intensidade. Padrão (conforme o serviço) reutiliza a opção «desativar cadeia de raciocínio» do serviço; Baixo/Médio/Alto/Muito alto são traduzidos conforme o «estilo de parâmetros de raciocínio» definido para o modelo no Gerenciador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Quais níveis um modelo pode usar é você quem decide: marque-os no Gerenciador de API → clique com o botão direito no modelo → editar parâmetros do modelo. Nenhum marcado = todos os níveis disponíveis.",
+        "tooltip": "Controla se o modelo pensa nesta execução e com que intensidade. «Padrão» não envia nenhum parâmetro de raciocínio e deixa a decisão para o provedor/modelo; «Desativado» aplica a lógica de desligamento (parâmetros de supressão e, se necessário, uma instrução «não pense» no prompt); Baixo / Médio / Alto / Muito alto são traduzidos em reasoning_effort, thinking.budget_tokens, thinkingConfig etc., conforme o «estilo de parâmetros de raciocínio» definido para este modelo no gerenciador de API. Os níveis disponíveis dependem das caixas marcadas em «Gerenciador de API → clique com o botão direito no modelo → parâmetros do modelo».",
         "options": {
-          "默认（跟随服务设置）": "Padrão (conforme o serviço)",
+          "默认（不干预）": "Padrão (sem interferência)",
           "关闭": "Desativado",
           "低": "Baixo",
           "中": "Médio",
@@ -226,9 +226,9 @@
       },
       "thinking_level": {
         "name": "Nível de raciocínio",
-        "tooltip": "Controla se esta chamada ativa o raciocínio do modelo e com que intensidade. Padrão (conforme o serviço) reutiliza a opção «desativar cadeia de raciocínio» do serviço; Baixo/Médio/Alto/Muito alto são traduzidos conforme o «estilo de parâmetros de raciocínio» definido para o modelo no Gerenciador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Quais níveis um modelo pode usar é você quem decide: marque-os no Gerenciador de API → clique com o botão direito no modelo → editar parâmetros do modelo. Nenhum marcado = todos os níveis disponíveis.",
+        "tooltip": "Controla se o modelo pensa nesta execução e com que intensidade. «Padrão» não envia nenhum parâmetro de raciocínio e deixa a decisão para o provedor/modelo; «Desativado» aplica a lógica de desligamento (parâmetros de supressão e, se necessário, uma instrução «não pense» no prompt); Baixo / Médio / Alto / Muito alto são traduzidos em reasoning_effort, thinking.budget_tokens, thinkingConfig etc., conforme o «estilo de parâmetros de raciocínio» definido para este modelo no gerenciador de API. Os níveis disponíveis dependem das caixas marcadas em «Gerenciador de API → clique com o botão direito no modelo → parâmetros do modelo».",
         "options": {
-          "默认（跟随服务设置）": "Padrão (conforme o serviço)",
+          "默认（不干预）": "Padrão (sem interferência)",
           "关闭": "Desativado",
           "低": "Baixo",
           "中": "Médio",
@@ -294,9 +294,9 @@
       },
       "thinking_level": {
         "name": "Nível de raciocínio",
-        "tooltip": "Controla se esta chamada ativa o raciocínio do modelo e com que intensidade. Padrão (conforme o serviço) reutiliza a opção «desativar cadeia de raciocínio» do serviço; Baixo/Médio/Alto/Muito alto são traduzidos conforme o «estilo de parâmetros de raciocínio» definido para o modelo no Gerenciador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Quais níveis um modelo pode usar é você quem decide: marque-os no Gerenciador de API → clique com o botão direito no modelo → editar parâmetros do modelo. Nenhum marcado = todos os níveis disponíveis.",
+        "tooltip": "Controla se o modelo pensa nesta execução e com que intensidade. «Padrão» não envia nenhum parâmetro de raciocínio e deixa a decisão para o provedor/modelo; «Desativado» aplica a lógica de desligamento (parâmetros de supressão e, se necessário, uma instrução «não pense» no prompt); Baixo / Médio / Alto / Muito alto são traduzidos em reasoning_effort, thinking.budget_tokens, thinkingConfig etc., conforme o «estilo de parâmetros de raciocínio» definido para este modelo no gerenciador de API. Os níveis disponíveis dependem das caixas marcadas em «Gerenciador de API → clique com o botão direito no modelo → parâmetros do modelo».",
         "options": {
-          "默认（跟随服务设置）": "Padrão (conforme o serviço)",
+          "默认（不干预）": "Padrão (sem interferência)",
           "关闭": "Desativado",
           "低": "Baixo",
           "中": "Médio",

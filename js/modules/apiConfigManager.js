@@ -1089,63 +1089,6 @@ class APIConfigManager {
         const settingsInlineContainer = document.createElement('div');
         settingsInlineContainer.className = 'service-settings-inline';
 
-        // 思维链控制开关
-        const thinkingContainer = document.createElement('div');
-        thinkingContainer.className = 'service-setting-item';
-
-        const thinkingLabel = document.createElement('span');
-        thinkingLabel.className = 'service-setting-label';
-        thinkingLabel.textContent = tUI('关闭思维链');
-
-        const thinkingIcon = document.createElement('i');
-        thinkingIcon.className = 'pi pi-info-circle service-setting-info-icon';
-
-        // 添加 tooltip
-        createTooltip({
-            target: thinkingIcon,
-            content: '针对部分支持关闭思维链的模型进行关闭。⚠️：并不是所有模型都支持，关闭思维链的模型会在日志中的模型信息后面多出一个“✏️”符号。',
-            position: 'top'
-        });
-
-        const thinkingLabelWrapper = document.createElement('div');
-        thinkingLabelWrapper.className = 'service-setting-label-wrapper';
-        thinkingLabelWrapper.appendChild(thinkingLabel);
-        thinkingLabelWrapper.appendChild(thinkingIcon);
-
-        // 创建开关
-        const thinkingSwitchWrapper = document.createElement('label');
-        thinkingSwitchWrapper.className = 'switch-wrapper';
-
-        const thinkingInput = document.createElement('input');
-        thinkingInput.type = 'checkbox';
-        thinkingInput.checked = service.disable_thinking ?? true;
-
-        const thinkingSlider = document.createElement('span');
-        thinkingSlider.className = `switch-slider${thinkingInput.checked ? ' checked' : ''}`;
-
-        const thinkingButton = document.createElement('span');
-        thinkingButton.className = `switch-button${thinkingInput.checked ? ' checked' : ''}`;
-        thinkingSlider.appendChild(thinkingButton);
-
-        thinkingInput.addEventListener('change', async (e) => {
-            const isChecked = e.target.checked;
-            if (isChecked) {
-                thinkingSlider.classList.add('checked');
-                thinkingButton.classList.add('checked');
-            } else {
-                thinkingSlider.classList.remove('checked');
-                thinkingButton.classList.remove('checked');
-            }
-            await this._updateService(service.id, { disable_thinking: isChecked });
-            service.disable_thinking = isChecked;
-        });
-
-        thinkingSwitchWrapper.appendChild(thinkingInput);
-        thinkingSwitchWrapper.appendChild(thinkingSlider);
-
-        thinkingContainer.appendChild(thinkingLabelWrapper);
-        thinkingContainer.appendChild(thinkingSwitchWrapper);
-        settingsInlineContainer.appendChild(thinkingContainer);
 
         // ---启用高级参数开关---
         const advancedParamsContainer = document.createElement('div');

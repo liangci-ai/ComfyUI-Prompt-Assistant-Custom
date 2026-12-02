@@ -25,9 +25,9 @@
       },
       "thinking_level": {
         "name": "Nivel de razonamiento",
-        "tooltip": "Controla si esta llamada activa el razonamiento del modelo y con qué intensidad. Predeterminado (según el servicio) reutiliza el interruptor «desactivar cadena de pensamiento» del servicio; Bajo/Medio/Alto/Muy alto se traducen según el «estilo de parámetros de razonamiento» configurado para el modelo en el Administrador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Qué niveles puede usar un modelo lo decides tú: márcalos en el Administrador de API → clic derecho en el modelo → editar parámetros del modelo. Sin marcar ninguno = todos los niveles disponibles.",
+        "tooltip": "Controla si el modelo razona en esta ejecución y con qué intensidad. « Predeterminado » no envía ningún parámetro de razonamiento y deja la decisión al proveedor/modelo; « Desactivado » aplica la lógica de apagado (parámetros de supresión y, si hace falta, una instrucción «no pienses» en el prompt); Bajo / Medio / Alto / Muy alto se traducen a reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., según el «estilo de parámetros de razonamiento» configurado para este modelo en el gestor de API. Los niveles disponibles dependen de las casillas marcadas en «Gestor de API → clic derecho en el modelo → parámetros del modelo».",
         "options": {
-          "默认（跟随服务设置）": "Predeterminado (según el servicio)",
+          "默认（不干预）": "Predeterminado (sin intervención)",
           "关闭": "Desactivado",
           "低": "Bajo",
           "中": "Medio",
@@ -110,9 +110,9 @@
       },
       "thinking_level": {
         "name": "Nivel de razonamiento",
-        "tooltip": "Controla si esta llamada activa el razonamiento del modelo y con qué intensidad. Predeterminado (según el servicio) reutiliza el interruptor «desactivar cadena de pensamiento» del servicio; Bajo/Medio/Alto/Muy alto se traducen según el «estilo de parámetros de razonamiento» configurado para el modelo en el Administrador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Qué niveles puede usar un modelo lo decides tú: márcalos en el Administrador de API → clic derecho en el modelo → editar parámetros del modelo. Sin marcar ninguno = todos los niveles disponibles.",
+        "tooltip": "Controla si el modelo razona en esta ejecución y con qué intensidad. « Predeterminado » no envía ningún parámetro de razonamiento y deja la decisión al proveedor/modelo; « Desactivado » aplica la lógica de apagado (parámetros de supresión y, si hace falta, una instrucción «no pienses» en el prompt); Bajo / Medio / Alto / Muy alto se traducen a reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., según el «estilo de parámetros de razonamiento» configurado para este modelo en el gestor de API. Los niveles disponibles dependen de las casillas marcadas en «Gestor de API → clic derecho en el modelo → parámetros del modelo».",
         "options": {
-          "默认（跟随服务设置）": "Predeterminado (según el servicio)",
+          "默认（不干预）": "Predeterminado (sin intervención)",
           "关闭": "Desactivado",
           "低": "Bajo",
           "中": "Medio",
@@ -226,9 +226,9 @@
       },
       "thinking_level": {
         "name": "Nivel de razonamiento",
-        "tooltip": "Controla si esta llamada activa el razonamiento del modelo y con qué intensidad. Predeterminado (según el servicio) reutiliza el interruptor «desactivar cadena de pensamiento» del servicio; Bajo/Medio/Alto/Muy alto se traducen según el «estilo de parámetros de razonamiento» configurado para el modelo en el Administrador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Qué niveles puede usar un modelo lo decides tú: márcalos en el Administrador de API → clic derecho en el modelo → editar parámetros del modelo. Sin marcar ninguno = todos los niveles disponibles.",
+        "tooltip": "Controla si el modelo razona en esta ejecución y con qué intensidad. « Predeterminado » no envía ningún parámetro de razonamiento y deja la decisión al proveedor/modelo; « Desactivado » aplica la lógica de apagado (parámetros de supresión y, si hace falta, una instrucción «no pienses» en el prompt); Bajo / Medio / Alto / Muy alto se traducen a reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., según el «estilo de parámetros de razonamiento» configurado para este modelo en el gestor de API. Los niveles disponibles dependen de las casillas marcadas en «Gestor de API → clic derecho en el modelo → parámetros del modelo».",
         "options": {
-          "默认（跟随服务设置）": "Predeterminado (según el servicio)",
+          "默认（不干预）": "Predeterminado (sin intervención)",
           "关闭": "Desactivado",
           "低": "Bajo",
           "中": "Medio",
@@ -294,9 +294,9 @@
       },
       "thinking_level": {
         "name": "Nivel de razonamiento",
-        "tooltip": "Controla si esta llamada activa el razonamiento del modelo y con qué intensidad. Predeterminado (según el servicio) reutiliza el interruptor «desactivar cadena de pensamiento» del servicio; Bajo/Medio/Alto/Muy alto se traducen según el «estilo de parámetros de razonamiento» configurado para el modelo en el Administrador de API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Qué niveles puede usar un modelo lo decides tú: márcalos en el Administrador de API → clic derecho en el modelo → editar parámetros del modelo. Sin marcar ninguno = todos los niveles disponibles.",
+        "tooltip": "Controla si el modelo razona en esta ejecución y con qué intensidad. « Predeterminado » no envía ningún parámetro de razonamiento y deja la decisión al proveedor/modelo; « Desactivado » aplica la lógica de apagado (parámetros de supresión y, si hace falta, una instrucción «no pienses» en el prompt); Bajo / Medio / Alto / Muy alto se traducen a reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., según el «estilo de parámetros de razonamiento» configurado para este modelo en el gestor de API. Los niveles disponibles dependen de las casillas marcadas en «Gestor de API → clic derecho en el modelo → parámetros del modelo».",
         "options": {
-          "默认（跟随服务设置）": "Predeterminado (según el servicio)",
+          "默认（不干预）": "Predeterminado (sin intervención)",
           "关闭": "Desactivado",
           "低": "Bajo",
           "中": "Medio",

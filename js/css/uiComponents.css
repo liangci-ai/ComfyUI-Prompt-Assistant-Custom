@@ -3155,15 +3155,23 @@ body.column-resizing * {
 .pa-tooltip {
     position: fixed;
     z-index: var(--settings-tooltip-z-index);
-    background: var(--p-surface-700);
-    /* border: 1px solid var(--p-dialog-border-color); */
-    border-radius: 6px;
-    padding: 6px 12px;
+    /* 实心底色 + 描边：悬停说明必须能盖住底下的页面内容 */
+    background-color: var(--pa-tooltip-background, #2f2f2f);
+    background-image: linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--pa-tooltip-background, #2f2f2f) 88%, #ffffff),
+        var(--pa-tooltip-background, #2f2f2f)
+    );
+    border: 1px solid var(--pa-tooltip-border-color, var(--border-default, #4e4e4e));
+    border-radius: 8px;
+    padding: 8px 13px;
     font-size: 13px;
-    color: var(--p-surface-0);
-    max-width: 300px;
+    line-height: 1.55;
+    color: var(--pa-tooltip-color, var(--p-text-color, #f2f2f2));
+    max-width: 320px;
     word-wrap: break-word;
-    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    white-space: normal;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.5), 0 2px 6px rgba(0, 0, 0, 0.3);
     opacity: 0;
     transform: scale(0.95);
     transition: opacity 0.15s ease, transform 0.15s ease;
@@ -3189,7 +3197,7 @@ body.column-resizing * {
     left: 50%;
     transform: translateX(-50%);
     border-width: 0 6px 6px 6px;
-    border-color: transparent transparent var(--p-surface-700) transparent;
+    border-color: transparent transparent var(--pa-tooltip-background, #2f2f2f) transparent;
 }
 
 /* 箭头在底部（tooltip 在上方） */
@@ -3198,7 +3206,7 @@ body.column-resizing * {
     left: 50%;
     transform: translateX(-50%);
     border-width: 6px 6px 0 6px;
-    border-color: var(--p-surface-700) transparent transparent transparent;
+    border-color: var(--pa-tooltip-background, #2f2f2f) transparent transparent transparent;
 }
 
 /* 箭头在左侧（tooltip 在右方） */
@@ -3207,7 +3215,7 @@ body.column-resizing * {
     top: 50%;
     transform: translateY(-50%);
     border-width: 6px 6px 6px 0;
-    border-color: transparent var(--p-surface-700) transparent transparent;
+    border-color: transparent var(--pa-tooltip-background, #2f2f2f) transparent transparent;
 }
 
 /* 箭头在右侧（tooltip 在左方） */
@@ -3216,7 +3224,7 @@ body.column-resizing * {
     top: 50%;
     transform: translateY(-50%);
     border-width: 6px 0 6px 6px;
-    border-color: transparent transparent transparent var(--p-surface-700);
+    border-color: transparent transparent transparent var(--pa-tooltip-background, #2f2f2f);
 }
 
 /* ===================================================

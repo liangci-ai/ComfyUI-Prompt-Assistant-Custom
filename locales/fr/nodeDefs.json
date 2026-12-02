@@ -25,9 +25,9 @@
       },
       "thinking_level": {
         "name": "Niveau de réflexion",
-        "tooltip": "Contrôle si cet appel active la réflexion du modèle et à quelle intensité. Par défaut (selon le service) réutilise l'interrupteur « désactiver la chaîne de raisonnement » du service ; Faible/Moyen/Élevé/Très élevé sont traduits selon le « style de paramètres de réflexion » défini pour le modèle dans le gestionnaire d'API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Les niveaux autorisés pour un modèle sont entièrement de votre ressort : cochez-les dans le gestionnaire d'API → clic droit sur le modèle → modifier les paramètres du modèle. Aucun coché = tous les niveaux disponibles.",
+        "tooltip": "Contrôle si le modèle réfléchit pour cet appel et à quelle intensité. « Par défaut » n'envoie aucun paramètre de réflexion et laisse le fournisseur/modèle décider ; « Désactivé » applique la logique d'extinction (paramètres de suppression et, si nécessaire, une consigne « ne réfléchis pas » dans le prompt) ; Faible / Moyen / Élevé / Très élevé sont traduits en reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., selon le « style de paramètres de réflexion » défini pour ce modèle dans le gestionnaire d'API. Les niveaux proposés dépendent des cases cochées dans « Gestionnaire d'API → clic droit sur le modèle → paramètres du modèle ».",
         "options": {
-          "默认（跟随服务设置）": "Par défaut (selon le service)",
+          "默认（不干预）": "Par défaut (aucune intervention)",
           "关闭": "Désactivé",
           "低": "Faible",
           "中": "Moyen",
@@ -110,9 +110,9 @@
       },
       "thinking_level": {
         "name": "Niveau de réflexion",
-        "tooltip": "Contrôle si cet appel active la réflexion du modèle et à quelle intensité. Par défaut (selon le service) réutilise l'interrupteur « désactiver la chaîne de raisonnement » du service ; Faible/Moyen/Élevé/Très élevé sont traduits selon le « style de paramètres de réflexion » défini pour le modèle dans le gestionnaire d'API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Les niveaux autorisés pour un modèle sont entièrement de votre ressort : cochez-les dans le gestionnaire d'API → clic droit sur le modèle → modifier les paramètres du modèle. Aucun coché = tous les niveaux disponibles.",
+        "tooltip": "Contrôle si le modèle réfléchit pour cet appel et à quelle intensité. « Par défaut » n'envoie aucun paramètre de réflexion et laisse le fournisseur/modèle décider ; « Désactivé » applique la logique d'extinction (paramètres de suppression et, si nécessaire, une consigne « ne réfléchis pas » dans le prompt) ; Faible / Moyen / Élevé / Très élevé sont traduits en reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., selon le « style de paramètres de réflexion » défini pour ce modèle dans le gestionnaire d'API. Les niveaux proposés dépendent des cases cochées dans « Gestionnaire d'API → clic droit sur le modèle → paramètres du modèle ».",
         "options": {
-          "默认（跟随服务设置）": "Par défaut (selon le service)",
+          "默认（不干预）": "Par défaut (aucune intervention)",
           "关闭": "Désactivé",
           "低": "Faible",
           "中": "Moyen",
@@ -226,9 +226,9 @@
       },
       "thinking_level": {
         "name": "Niveau de réflexion",
-        "tooltip": "Contrôle si cet appel active la réflexion du modèle et à quelle intensité. Par défaut (selon le service) réutilise l'interrupteur « désactiver la chaîne de raisonnement » du service ; Faible/Moyen/Élevé/Très élevé sont traduits selon le « style de paramètres de réflexion » défini pour le modèle dans le gestionnaire d'API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Les niveaux autorisés pour un modèle sont entièrement de votre ressort : cochez-les dans le gestionnaire d'API → clic droit sur le modèle → modifier les paramètres du modèle. Aucun coché = tous les niveaux disponibles.",
+        "tooltip": "Contrôle si le modèle réfléchit pour cet appel et à quelle intensité. « Par défaut » n'envoie aucun paramètre de réflexion et laisse le fournisseur/modèle décider ; « Désactivé » applique la logique d'extinction (paramètres de suppression et, si nécessaire, une consigne « ne réfléchis pas » dans le prompt) ; Faible / Moyen / Élevé / Très élevé sont traduits en reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., selon le « style de paramètres de réflexion » défini pour ce modèle dans le gestionnaire d'API. Les niveaux proposés dépendent des cases cochées dans « Gestionnaire d'API → clic droit sur le modèle → paramètres du modèle ».",
         "options": {
-          "默认（跟随服务设置）": "Par défaut (selon le service)",
+          "默认（不干预）": "Par défaut (aucune intervention)",
           "关闭": "Désactivé",
           "低": "Faible",
           "中": "Moyen",
@@ -294,9 +294,9 @@
       },
       "thinking_level": {
         "name": "Niveau de réflexion",
-        "tooltip": "Contrôle si cet appel active la réflexion du modèle et à quelle intensité. Par défaut (selon le service) réutilise l'interrupteur « désactiver la chaîne de raisonnement » du service ; Faible/Moyen/Élevé/Très élevé sont traduits selon le « style de paramètres de réflexion » défini pour le modèle dans le gestionnaire d'API (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Les niveaux autorisés pour un modèle sont entièrement de votre ressort : cochez-les dans le gestionnaire d'API → clic droit sur le modèle → modifier les paramètres du modèle. Aucun coché = tous les niveaux disponibles.",
+        "tooltip": "Contrôle si le modèle réfléchit pour cet appel et à quelle intensité. « Par défaut » n'envoie aucun paramètre de réflexion et laisse le fournisseur/modèle décider ; « Désactivé » applique la logique d'extinction (paramètres de suppression et, si nécessaire, une consigne « ne réfléchis pas » dans le prompt) ; Faible / Moyen / Élevé / Très élevé sont traduits en reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., selon le « style de paramètres de réflexion » défini pour ce modèle dans le gestionnaire d'API. Les niveaux proposés dépendent des cases cochées dans « Gestionnaire d'API → clic droit sur le modèle → paramètres du modèle ».",
         "options": {
-          "默认（跟随服务设置）": "Par défaut (selon le service)",
+          "默认（不干预）": "Par défaut (aucune intervention)",
           "关闭": "Désactivé",
           "低": "Faible",
           "中": "Moyen",

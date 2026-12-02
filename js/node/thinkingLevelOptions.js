@@ -22,7 +22,9 @@ const THINKING_NODE_NAMES = new Set([
 const SERVICE_WIDGET_CANDIDATES = ['vlm_service', 'llm_service', 'translate_service'];
 const THINKING_WIDGET_NAME = 'thinking_level';
 
-const DEFAULT_LEVEL = '默认（跟随服务设置）';
+const DEFAULT_LEVEL = '默认（不干预）';
+const LEGACY_LEVELS = ['默认（跟随服务设置）', '默认（不发送）'];
+
 
 // value -> { expires, levels, note, style }
 const capabilityCache = new Map();

@@ -25,9 +25,9 @@
       },
       "thinking_level": {
         "name": "Thinking level",
-        "tooltip": "Controls whether this call enables model reasoning and how strong it is. Default (follow service setting) reuses the service-level \"disable chain-of-thought\" switch; Low/Medium/High/Very high are translated via the model's \"thinking parameter style\" set in the API Manager (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Which levels a model may use is entirely up to you: tick them in API Manager → right-click the model → edit model parameters. Leave all unticked to allow every level.",
+        "tooltip": "Controls whether and how hard the model thinks for this run. “Default” sends no thinking parameters at all and leaves the decision to the provider/model; “Off” forces the off logic (suppression parameters plus, when needed, a “do not think” instruction in the prompt); Low / Medium / High / Very high are translated into reasoning_effort, thinking.budget_tokens, thinkingConfig and so on, following the “thinking parameter style” you set for this model in the API Manager. Which levels a given model offers is up to the levels you tick in API Manager → right-click the model → model parameter settings.",
         "options": {
-          "默认（跟随服务设置）": "Default (follow service setting)",
+          "默认（不干预）": "Default (no override)",
           "关闭": "Off",
           "低": "Low",
           "中": "Medium",
@@ -110,9 +110,9 @@
       },
       "thinking_level": {
         "name": "Thinking level",
-        "tooltip": "Controls whether this call enables model reasoning and how strong it is. Default (follow service setting) reuses the service-level \"disable chain-of-thought\" switch; Low/Medium/High/Very high are translated via the model's \"thinking parameter style\" set in the API Manager (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Which levels a model may use is entirely up to you: tick them in API Manager → right-click the model → edit model parameters. Leave all unticked to allow every level.",
+        "tooltip": "Controls whether and how hard the model thinks for this run. “Default” sends no thinking parameters at all and leaves the decision to the provider/model; “Off” forces the off logic (suppression parameters plus, when needed, a “do not think” instruction in the prompt); Low / Medium / High / Very high are translated into reasoning_effort, thinking.budget_tokens, thinkingConfig and so on, following the “thinking parameter style” you set for this model in the API Manager. Which levels a given model offers is up to the levels you tick in API Manager → right-click the model → model parameter settings.",
         "options": {
-          "默认（跟随服务设置）": "Default (follow service setting)",
+          "默认（不干预）": "Default (no override)",
           "关闭": "Off",
           "低": "Low",
           "中": "Medium",
@@ -226,9 +226,9 @@
       },
       "thinking_level": {
         "name": "Thinking level",
-        "tooltip": "Controls whether this call enables model reasoning and how strong it is. Default (follow service setting) reuses the service-level \"disable chain-of-thought\" switch; Low/Medium/High/Very high are translated via the model's \"thinking parameter style\" set in the API Manager (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Which levels a model may use is entirely up to you: tick them in API Manager → right-click the model → edit model parameters. Leave all unticked to allow every level.",
+        "tooltip": "Controls whether and how hard the model thinks for this run. “Default” sends no thinking parameters at all and leaves the decision to the provider/model; “Off” forces the off logic (suppression parameters plus, when needed, a “do not think” instruction in the prompt); Low / Medium / High / Very high are translated into reasoning_effort, thinking.budget_tokens, thinkingConfig and so on, following the “thinking parameter style” you set for this model in the API Manager. Which levels a given model offers is up to the levels you tick in API Manager → right-click the model → model parameter settings.",
         "options": {
-          "默认（跟随服务设置）": "Default (follow service setting)",
+          "默认（不干预）": "Default (no override)",
           "关闭": "Off",
           "低": "Low",
           "中": "Medium",
@@ -294,9 +294,9 @@
       },
       "thinking_level": {
         "name": "Thinking level",
-        "tooltip": "Controls whether this call enables model reasoning and how strong it is. Default (follow service setting) reuses the service-level \"disable chain-of-thought\" switch; Low/Medium/High/Very high are translated via the model's \"thinking parameter style\" set in the API Manager (reasoning_effort, thinking.budget_tokens, thinkingConfig, ...). Which levels a model may use is entirely up to you: tick them in API Manager → right-click the model → edit model parameters. Leave all unticked to allow every level.",
+        "tooltip": "Controls whether and how hard the model thinks for this run. “Default” sends no thinking parameters at all and leaves the decision to the provider/model; “Off” forces the off logic (suppression parameters plus, when needed, a “do not think” instruction in the prompt); Low / Medium / High / Very high are translated into reasoning_effort, thinking.budget_tokens, thinkingConfig and so on, following the “thinking parameter style” you set for this model in the API Manager. Which levels a given model offers is up to the levels you tick in API Manager → right-click the model → model parameter settings.",
         "options": {
-          "默认（跟随服务设置）": "Default (follow service setting)",
+          "默认（不干预）": "Default (no override)",
           "关闭": "Off",
           "低": "Low",
           "中": "Medium",

@@ -216,7 +216,7 @@ def get_rule_info(provider: str, model: str) -> Dict[str, Any]:
 # 档位统一用中文原文作为「提交值」，显示名由 locales/*/nodeDefs.json 的 options 映射翻译。
 
 THINKING_LEVELS: List[str] = [
-    "默认（跟随服务设置）",
+    "默认（不干预）",
     "关闭",
     "低",
     "中",
@@ -435,6 +435,11 @@ def get_thinking_capability(
     }
 
 
+def _gemini_can_disable_thinking(model: str) -> bool:
+    """官方约束：thinkingBudget=0 只有 Flash / Flash-Lite 系列合法，Pro 关不掉。"""
+    return bool(re.search(r"flash|lite", (model or "").strip().lower()))
+
+
 def _params_for_style(style: str, level: str) -> Dict[str, Any]:
     """把「档位 + 参数风格」翻译成请求参数。"""
     if style == "effort":
@@ -499,20 +504,41 @@ def _resolve_thinking_params_impl(
     把节点上的思考档位翻译成该服务商真实认识的请求参数。
 
     优先级约定：
-        · level 为 None / 默认档 → 退回原有「关闭思维链」逻辑
-          （build_thinking_suppression，与旧版本行为完全一致）；
-        · level 明确指定其它档位时，以节点档位为准（节点覆盖服务级开关）。
+        · 默认档 → 完全不发思考相关参数，交给服务商/模型自己的默认行为；
+        · 「关闭」档 → 沿用旧版「关闭思维链」开关打开时的抑制逻辑
+          （build_thinking_suppression + 提示词「不要思考」指令），
+          并按参数风格补充该方言能真关的写法；
+        · 其它档位 → 按参数风格翻译成对应强度参数。
     """
     normalized = (level or "").strip()
+    # 兼容旧工作流里保存过的档位文案
+    if normalized in ("默认（跟随服务设置）", "默认（不发送）", "默认"):
+        normalized = THINKING_LEVEL_DEFAULT
     effective_style = resolve_thinking_style(provider, model, style=style, protocol=protocol)
 
-    # 默认档：沿用旧逻辑；唯一特例是 Gemini 原生协议不能用 OpenAI 生态字段
+    # 默认档：沿用旧逻辑；唯一特例是 Gemini 原生协议不能用 OpenAI 生态字段    # 默认档：什么都不发 —— 完全不干预服务商/模型自己的默认思考行为
     if not normalized or normalized == THINKING_LEVEL_DEFAULT:
+        return {}
+
+    # 「关闭」档：复刻旧版「关闭思维链」开关打开时的效果（抑制参数 + 提示词指令），
+    # 并按参数风格补上该方言里「真关闭」的写法，避免只靠模型名正则碰运气。
+    if normalized == THINKING_LEVEL_OFF:
         if effective_style == "gemini":
-            if disable_thinking:
+            # Gemini 原生协议只认 thinkingConfig，不能发 OpenAI 方言字段；
+            # thinkingBudget=0 仅 Flash / Flash-Lite 合法，Pro 系列关不掉。
+            if _gemini_can_disable_thinking(model):
                 return {"thinkingConfig": {"thinkingBudget": 0}}
             return {}
-        return build_thinking_suppression(provider, model, disable_thinking=disable_thinking)
+        params = build_thinking_suppression(provider, model, disable_thinking=True)
+        style_off = {
+            "switch": {"thinking": {"type": "disabled"}},
+            "qwen": {"enable_thinking": False},
+            "ollama": {"think": False},
+        }.get(effective_style) or {}
+        if style_off:
+            params = dict(params or {})
+            params.update(style_off)
+        return params
 
     if not model and effective_style != "gemini":
         return {}
