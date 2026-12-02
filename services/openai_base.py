@@ -367,6 +367,9 @@ class OpenAICompatibleService(BaseAPIService):
             start_time = time.perf_counter()
             last_error_msg = ""
             
+            # 记录上一次失败的原因，供降级重试日志使用（空内容并不等于 HTTP 400）
+            last_failure_label = "HTTP 400"
+            
             # 三级降级重试循环 (Level 0 -> Level 2)
             for retry_level in range(3):
                 current_payload = cls._filter_payload(initial_payload, retry_level)
@@ -379,7 +382,7 @@ class OpenAICompatibleService(BaseAPIService):
                 if retry_level > 0:
                     removed_keys = set(initial_payload.keys()) - set(current_payload.keys())
                     removed_str = ", ".join(removed_keys) if removed_keys else "无参数变动"
-                    print(f"\n{WARN_PREFIX} ⚠️ HTTP 400错误, 触发Level-{retry_level}降级重试 | 服务:{provider_display_name} | 移除参数:[{removed_str}]", flush=True)
+                    print(f"\n{WARN_PREFIX} ⚠️ {last_failure_label}，触发Level-{retry_level}降级重试 | 服务:{provider_display_name} | 移除参数:[{removed_str}]", flush=True)
                     
                     # 关键修复：停止旧的进度条后再创建新的，防止线程泄漏
                     if pbar:
@@ -653,6 +656,11 @@ class OpenAICompatibleService(BaseAPIService):
                     return result
 
                 last_error_msg = result["error"]
+                # 200 但内容为空 = 模型把输出预算全用在思考上，与参数被拒不是一回事
+                if result.get("status_code") == 200:
+                    last_failure_label = "响应内容为空"
+                else:
+                    last_failure_label = f"HTTP {result.get('status_code') or '400'} 错误"
                 
                 # 只有 should_retry 为 True (HTTP 400) 且还有重试机会时，才继续循环
                 if not result.get("should_retry"):
