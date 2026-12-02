@@ -411,5 +411,6 @@
   "恢复默认": "Restore default",
   "恢复为模型当前保存的最大Token数": "Restore the max tokens value currently saved for this model",
   "全局最大Token数覆盖（含反推）": "Global max tokens override (incl. captioning)",
-  "对所有请求（图像/视频反推、翻译、扩写）强制使用的 max_tokens。0 = 不覆盖，跟随「API 管理器」里每个模型自己的「最大Token数」；填正数（如 8192、16384、32768）则所有请求都用这个值。注意：这个额度包含模型思考消耗的 token（思考 + 正文共用），且这里不设上限，真正能输出多长由服务商与模型决定。": "max_tokens forced for every request (image/video captioning, translation, expansion). 0 = no override, follow each model's own \"Max tokens\" in the API manager; a positive value (e.g. 8192, 16384, 32768) applies to all requests. Note: this budget includes reasoning tokens (thinking + answer share it), and it is not capped here — the real limit depends on the provider and model."
+  "对所有请求（图像/视频反推、翻译、扩写）强制使用的 max_tokens。0 = 不覆盖，跟随「API 管理器」里每个模型自己的「最大Token数」；填正数（如 8192、16384、32768）则所有请求都用这个值。注意：这个额度包含模型思考消耗的 token（思考 + 正文共用），且这里不设上限，真正能输出多长由服务商与模型决定。": "max_tokens forced for every request (image/video captioning, translation, expansion). 0 = no override, follow each model's own \"Max tokens\" in the API manager; a positive value (e.g. 8192, 16384, 32768) applies to all requests. Note: this budget includes reasoning tokens (thinking + answer share it), and it is not capped here — the real limit depends on the provider and model.",
+  "全局最大Token数（0=不覆盖）": "Global max tokens (0 = no override)"
 }

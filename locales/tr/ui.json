@@ -411,5 +411,6 @@
   "恢复默认": "Sıfırla",
   "恢复为模型当前保存的最大Token数": "Bu model için kayıtlı max_tokens değerine döndür",
   "全局最大Token数覆盖（含反推）": "Genel max_tokens geçersiz kılma (altyazı dahil)",
-  "对所有请求（图像/视频反推、翻译、扩写）强制使用的 max_tokens。0 = 不覆盖，跟随「API 管理器」里每个模型自己的「最大Token数」；填正数（如 8192、16384、32768）则所有请求都用这个值。注意：这个额度包含模型思考消耗的 token（思考 + 正文共用），且这里不设上限，真正能输出多长由服务商与模型决定。": "Tüm isteklerde (görsel/video altyazısı, çeviri, genişletme) zorunlu kullanılacak max_tokens. 0 = geçersiz kılma yok (API yöneticisindeki her modelin \"En fazla token\" değerine uyulur); pozitif bir değer (8192, 16384, 32768) tüm isteklerde kullanılır. Not: bu sınır düşünme tokenlarını da kapsar (düşünme + yanıt ortak) ve burada üst sınır yoktur; gerçek uzunluk sağlayıcıya ve modele bağlıdır."
+  "对所有请求（图像/视频反推、翻译、扩写）强制使用的 max_tokens。0 = 不覆盖，跟随「API 管理器」里每个模型自己的「最大Token数」；填正数（如 8192、16384、32768）则所有请求都用这个值。注意：这个额度包含模型思考消耗的 token（思考 + 正文共用），且这里不设上限，真正能输出多长由服务商与模型决定。": "Tüm isteklerde (görsel/video altyazısı, çeviri, genişletme) zorunlu kullanılacak max_tokens. 0 = geçersiz kılma yok (API yöneticisindeki her modelin \"En fazla token\" değerine uyulur); pozitif bir değer (8192, 16384, 32768) tüm isteklerde kullanılır. Not: bu sınır düşünme tokenlarını da kapsar (düşünme + yanıt ortak) ve burada üst sınır yoktur; gerçek uzunluk sağlayıcıya ve modele bağlıdır.",
+  "全局最大Token数（0=不覆盖）": "Genel maks. token (0 = geçersiz kılma yok)"
 }

@@ -411,5 +411,6 @@
   "恢复默认": "Rétablir",
   "恢复为模型当前保存的最大Token数": "Rétablir la valeur max_tokens enregistrée pour ce modèle",
   "全局最大Token数覆盖（含反推）": "Remplacement global de max_tokens (captions inclus)",
-  "对所有请求（图像/视频反推、翻译、扩写）强制使用的 max_tokens。0 = 不覆盖，跟随「API 管理器」里每个模型自己的「最大Token数」；填正数（如 8192、16384、32768）则所有请求都用这个值。注意：这个额度包含模型思考消耗的 token（思考 + 正文共用），且这里不设上限，真正能输出多长由服务商与模型决定。": "max_tokens imposé à toutes les requêtes (légendes image/vidéo, traduction, expansion). 0 = aucune substitution (suivre le « Max tokens » de chaque modèle dans le gestionnaire d'API) ; une valeur positive (8192, 16384, 32768) s'applique à toutes les requêtes. Remarque : ce quota inclut les tokens de réflexion (réflexion + réponse), et il n'est pas plafonné ici — la longueur réelle dépend du fournisseur et du modèle."
+  "对所有请求（图像/视频反推、翻译、扩写）强制使用的 max_tokens。0 = 不覆盖，跟随「API 管理器」里每个模型自己的「最大Token数」；填正数（如 8192、16384、32768）则所有请求都用这个值。注意：这个额度包含模型思考消耗的 token（思考 + 正文共用），且这里不设上限，真正能输出多长由服务商与模型决定。": "max_tokens imposé à toutes les requêtes (légendes image/vidéo, traduction, expansion). 0 = aucune substitution (suivre le « Max tokens » de chaque modèle dans le gestionnaire d'API) ; une valeur positive (8192, 16384, 32768) s'applique à toutes les requêtes. Remarque : ce quota inclut les tokens de réflexion (réflexion + réponse), et il n'est pas plafonné ici — la longueur réelle dépend du fournisseur et du modèle.",
+  "全局最大Token数（0=不覆盖）": "Tokens max. globaux (0 = sans remplacement)"
 }
