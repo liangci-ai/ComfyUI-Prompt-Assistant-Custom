@@ -1514,6 +1514,8 @@ class APIConfigManager {
                 maxTokensInput.input.min = '1';
                 maxTokensInput.input.removeAttribute('max');
                 maxTokensInput.input.step = '1';
+                // 思考 token 也算在 max_tokens 里，提前说清楚，避免「思考吃满额度、正文为空」
+                maxTokensInput.input.title = tUI('注意：这个额度包含模型思考消耗的 token（思考 + 正文共用）。');
                 maxTokensInput.input.value = selectedModel.max_tokens ?? 4096;
                 maxTokensInput.input.dataset.fieldName = 'max_tokens';
                 maxTokensInput.group.style.width = '135px';

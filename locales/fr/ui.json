@@ -405,5 +405,6 @@
   "请先设置起点": "Définissez d'abord l'image de début",
   "终点必须大于起点": "L'image de fin doit être postérieure à celle de début",
   "清空已选帧": "Effacer les images sélectionnées",
-  "🎬 视频手动抽帧工具": "🎬 Sélecteur manuel d'images vidéo"
+  "🎬 视频手动抽帧工具": "🎬 Sélecteur manuel d'images vidéo",
+  "注意：这个额度包含模型思考消耗的 token（思考 + 正文共用）。": "Remarque : ce plafond inclut les tokens de réflexion du modèle (réflexion et réponse partagent le même budget)."
 }

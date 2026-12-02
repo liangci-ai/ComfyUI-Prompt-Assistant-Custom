@@ -405,5 +405,6 @@
   "请先设置起点": "Configura primero el fotograma inicial",
   "终点必须大于起点": "El fotograma final debe ser mayor que el inicial",
   "清空已选帧": "Borrar fotogramas seleccionados",
-  "🎬 视频手动抽帧工具": "🎬 Selector manual de fotogramas de vídeo"
+  "🎬 视频手动抽帧工具": "🎬 Selector manual de fotogramas de vídeo",
+  "注意：这个额度包含模型思考消耗的 token（思考 + 正文共用）。": "Nota: este límite incluye los tokens de razonamiento del modelo (razonamiento y respuesta comparten el cupo)."
 }

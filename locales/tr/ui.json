@@ -405,5 +405,6 @@
   "请先设置起点": "Önce başlangıç karesini ayarlayın",
   "终点必须大于起点": "Bitiş karesi başlangıçtan büyük olmalı",
   "清空已选帧": "Seçili kareleri temizle",
-  "🎬 视频手动抽帧工具": "🎬 Manuel video kare seçici"
+  "🎬 视频手动抽帧工具": "🎬 Manuel video kare seçici",
+  "注意：这个额度包含模型思考消耗的 token（思考 + 正文共用）。": "Not: Bu üst sınır modelin düşünme token'larını da kapsar (düşünme ve yanıt aynı bütçeyi paylaşır)."
 }

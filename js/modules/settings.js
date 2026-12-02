@@ -1386,7 +1386,7 @@ export async function registerSettings() {
                     min: 0,
                     step: 256,
                     defaultValue: 0,
-                    tooltip: "图像/视频反推时一次性发给模型的 max_tokens。0 = 使用「API 管理器」里该模型配置的「最大Token数」；填正数（如 8192、16384、32768）则强制使用这个值。这里不设上限，真正能输出多长由服务商与模型决定；旧版本会在视觉任务里把它压到 1500，导致长描述被截断。",
+                    tooltip: "图像/视频反推时一次性发给模型的 max_tokens。0 = 使用「API 管理器」里该模型配置的「最大Token数」；填正数（如 8192、16384、32768）则强制使用这个值。这里不设上限，真正能输出多长由服务商与模型决定；旧版本会在视觉任务里把它压到 1500，导致长描述被截断。注意：这个额度包含模型思考消耗的 token（思考 + 正文共用）。",
                     onChange: (value) => {
                         const number = Math.max(0, Math.floor(Number(value) || 0));
                         logger.log(`反推任务最大Token数 - 已设为 ${number === 0 ? "跟随模型配置" : number}`);
