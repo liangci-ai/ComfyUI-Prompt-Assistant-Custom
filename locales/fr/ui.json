@@ -231,6 +231,8 @@
   "开通硅基流动API服务": "Activer SiliconFlow",
   "开通xflow API服务": "Activer xFlow",
   "请输入API Key": "Entrez l'API Key",
+  "显示密钥以便复制": "Afficher la clé pour la copier",
+  "隐藏密钥": "Masquer la clé",
   "关闭思维链": "Désactiver CoT",
   "针对部分支持关闭思维链的模型进行关闭。⚠️：并不是所有模型都支持，关闭思维链的模型会在日志中的模型信息后面多出一个“✏️”符号。": "Désactive la chaîne de pensée. Marqué par ✏️.",
   "启用高级参数": "Paramètres avancés",

@@ -231,6 +231,8 @@
   "开通硅基流动API服务": "SiliconFlow API'yi etkinleştir",
   "开通xflow API服务": "xFlow API'yi etkinleştir",
   "请输入API Key": "API Key girin",
+  "显示密钥以便复制": "Kopyalamak için anahtarı göster",
+  "隐藏密钥": "Anahtarı gizle",
   "关闭思维链": "Düşünce Zincirini Kapat",
   "针对部分支持关闭思维链的模型进行关闭。⚠️：并不是所有模型都支持，关闭思维链的模型会在日志中的模型信息后面多出一个“✏️”符号。": "Destekleyen modellerde CoT'yi devre dışı bırakır.",
   "启用高级参数": "Gelişmiş Parametreler",

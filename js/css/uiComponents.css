@@ -376,6 +376,10 @@
 
 /* 标题栏样式 */
 .settings-modal .p-dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: move;
     padding: var(--p-dialog-header-padding);
     border-bottom: 1px solid var(--p-dialog-border-color);
 
@@ -417,6 +421,9 @@
 }
 
 .settings-modal .p-dialog-footer {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
     padding: 10px 40px 20px 40px;
 
 
@@ -509,13 +516,19 @@
 
 .float-label-container label {
     position: absolute;
-    left: 0.75rem;
+    left: 8px;
+    margin: 0;
+    line-height: 1.25;
+    max-width: calc(100% - 16px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     top: 50%;
     transform: translateY(-50%);
     color: var(--p-text-muted-color);
-    font-size: 1rem;
+    font-size: 14px;
     font-weight: 400;
-    transition: all 0.2s ease;
+    transition: top 0.15s, font-size 0.15s, color 0.15s;
     pointer-events: none;
     background: var(--p-inputtext-background);
     border-radius: 6px;
@@ -523,10 +536,18 @@
     z-index: 1;
 }
 
-.float-label-container input {
+.float-label-container > input {
+    display: block;
+    box-sizing: border-box;
     width: 100%;
-    padding: 0.75rem;
-    font-size: 1rem;
+    height: 40px;
+    padding: 0 12px;
+    margin: 0;
+    font: inherit;
+    font-size: 14px;
+    line-height: normal;
+    caret-color: currentColor;
+    user-select: text;
     border: 1px solid var(--p-inputtext-border-color);
     border-radius: var(--p-inputtext-border-radius, 6px);
     background: var(--p-inputtext-background);
@@ -535,14 +556,19 @@
     box-shadow: var(--p-inputtext-shadow);
 }
 
-.float-label-container input:focus {
+.float-label-container > input:focus {
     outline: none;
     border-color: var(--p-inputtext-focus-border-color);
     box-shadow: var(--p-inputtext-focus-ring-shadow);
 }
 
-.float-label-container input:hover:not(:focus) {
+.float-label-container > input:hover:not(:focus):not(:disabled) {
     border-color: var(--p-inputtext-hover-border-color);
+}
+
+.api-config-dialog-v2 .float-label-container > input[readonly] {
+    border-style: dashed;
+    cursor: text;
 }
 
 /* 浮动状态 - 当输入框有值或获得焦点时 */
@@ -555,9 +581,34 @@
     font-weight: 500;
 }
 
-/* 密码输入框样式 */
-.float-label-container input[type="password"] {
-    font-family: monospace;
+/* 眼睛按钮不挤占密钥文字或光标的位置。 */
+.pa-key-field > input {
+    padding-right: 44px;
+}
+
+.pa-key-field > input::-ms-reveal {
+    display: none;
+}
+
+.pa-key-toggle {
+    position: absolute;
+    top: 50%;
+    right: 4px;
+    transform: translateY(-50%);
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: none;
+    border-radius: 5px;
+    color: var(--p-text-color);
+    background: transparent;
+    cursor: pointer;
+}
+
+.pa-key-toggle:hover {
+    background: var(--p-list-option-focus-background);
 }
 
 /* ---浮动标签 textarea 样式--- */
@@ -675,7 +726,8 @@
 /* 独立下拉选择组件样式（不依赖 PrimeVue 全局样式） */
 /* 仅影响通过小助手创建的选择框，不改变ComfyUI内置组件 */
 .pa-dropdown {
-    display: inline-flex;
+    display: flex;
+    box-sizing: border-box;
     align-items: center;
     position: relative;
     cursor: pointer;
@@ -686,7 +738,7 @@
     transition: border-color 0.2s;
     width: 100%;
     box-shadow: var(--p-inputtext-shadow);
-    height: 2.5rem;
+    height: 40px;
 }
 
 .pa-dropdown:hover {
@@ -699,14 +751,30 @@
 
 .pa-dropdown .pa-dropdown-label {
     flex: 1 1 auto;
+    display: block;
+    min-width: 0;
+    padding: 0 0 0 12px;
+    margin: 0;
+    font: inherit;
+    font-size: 14px;
+    line-height: 1.4;
+    text-align: start;
+    box-shadow: none;
+    background: transparent;
     border: 0 none;
     color: var(--p-inputtext-color);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
     width: 1%;
-    height: 100%;
+    height: auto;
     cursor: pointer;
+}
+
+.pa-dropdown input.pa-combobox-input {
+    height: 100%;
+    line-height: normal;
+    cursor: text;
 }
 
 .pa-dropdown .pa-dropdown-trigger {
@@ -715,7 +783,7 @@
     justify-content: center;
     flex-shrink: 0;
     width: 2.5rem;
-    color: var(--p-form-field-hover-border-color);
+    color: var(--p-text-muted-color);
     height: 100%;
 }
 
@@ -1248,6 +1316,7 @@
 }
 
 .service-setting-info-icon {
+    cursor: help;
     font-size: 16px;
     color: var(--p-text-muted-color);
     transition: color 0.2s ease;
@@ -2804,7 +2873,7 @@ body.column-resizing * {
 
 /* 为数字输入框添加自定义上下按钮 */
 .pa-confirm-popup-form input[type="number"] {
-    padding-right: 20px;
+    padding-right: 30px;
 }
 
 /* 数字输入框按钮组 */
@@ -3267,12 +3336,16 @@ body.column-resizing * {
 }
 
 .pa-multi-listbox-search-input {
+    display: block;
+    box-sizing: border-box;
+    height: 36px;
+    line-height: normal;
     width: 100%;
-    padding: 8px 12px;
+    padding: 0 12px;
     padding-right: 32px;
     border: 1px solid var(--p-divider-color);
     border-radius: 4px;
-    background: var(--p-input-background);
+    background: var(--p-inputtext-background);
     color: var(--p-text-color);
     font-size: 14px;
     outline: none;
@@ -3418,7 +3491,8 @@ body.column-resizing * {
 
 /* API 管理器主窗口 - 设置最小高度以适应内容 */
 .settings-modal.api-config-dialog-v2 {
-    min-height: 760px;
+    min-width: min(800px, 94vw);
+    min-height: min(760px, 90vh);
 }
 
 /* 调整通知区域位置到最底部 */
@@ -3432,7 +3506,7 @@ body.column-resizing * {
 /* 警告信息样式 */
 .api-config-warning {
     font-size: 12px;
-    color: color-mix(in srgb, var(--p-text-muted-color), transparent 50%);
+    color: var(--p-text-muted-color);
     padding: 10px 20px;
     line-height: 1.6;
     text-align: center;
@@ -3817,16 +3891,77 @@ th .pa-trans-text {
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 9px 12px;
+    padding: 2px 0;
     margin: 2px 0;
-    border-radius: 8px;
-    border: 1px solid transparent;
-    transition: background 0.16s ease, border-color 0.16s ease;
+    min-width: 0;
+    max-width: 100%;
 }
 
-.promptwidget-settings-row:hover {
-    background: var(--p-list-option-focus-background);
-    border-color: var(--border-default, #4e4e4e);
+/* 新版设置页不再为普通 .p-button 提供 PrimeVue 样式。只绘制插件自有按钮。 */
+.promptwidget-settings-value > .p-button,
+.api-config-dialog-v2 .settings-form-section .p-button,
+:is(.pa-settings-root .p-dialog-footer, .pa-confirm-popup-footer, .pa-multi-listbox-footer) .p-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
+    gap: 7px;
+    min-height: 32px;
+    padding: 6px 13px;
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
+    line-height: 1.4;
+    white-space: nowrap;
+    cursor: pointer;
+    background: #2563c4;
+    color: #fff;
+    border: 1px solid #407ce0;
+    border-radius: 7px;
+    transition: background-color 0.15s, border-color 0.15s;
+}
+
+.promptwidget-settings-value > div,
+.promptwidget-settings-value > .p-button {
+    width: 208px;
+    max-width: 100%;
+}
+
+.promptwidget-settings-value > .p-button,
+.promptwidget-settings-value .pa-dropdown {
+    height: 36px;
+}
+
+:is(.pa-settings-root, .pa-confirm-popup) .p-button.p-button-danger {
+    background: var(--p-button-danger-background, #bd3030);
+    border-color: var(--p-button-danger-border-color, #d64141);
+    color: #fff;
+}
+
+:is(.pa-settings-root, .pa-confirm-popup) .p-button.p-button-danger:hover {
+    background: var(--p-button-danger-hover-background, #a42222);
+}
+
+:is(.pa-settings-root, .pa-confirm-popup, .pa-multi-listbox) .p-button.p-button-secondary {
+    background: var(--p-inputtext-background);
+    color: var(--p-text-color);
+    border-color: var(--p-inputtext-border-color);
+}
+
+:is(.promptwidget-settings-value, .api-config-dialog-v2, .pa-confirm-popup, .pa-multi-listbox, .pa-settings-root .p-dialog-footer) .p-button:not(:disabled):not(.p-button-danger):hover {
+    color: white;
+    border-color: #538dff;
+    background: #1d50a5;
+}
+
+:is(.promptwidget-settings-value, .pa-settings-root, .pa-confirm-popup, .pa-multi-listbox) :is(button:focus-visible, .pa-dropdown:focus-within, .pa-dropdown.p-focus, .float-label-container > input:focus, .pa-multi-listbox-search-input:focus) {
+    outline: 2px solid #528df5;
+    outline-offset: 1px;
+}
+
+:is(.promptwidget-settings-value, .pa-settings-root, .pa-confirm-popup, .pa-multi-listbox) .p-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
 }
 
 /* 空标签单元不再占宽度，把空间让给控件 */
@@ -3897,6 +4032,23 @@ th .pa-trans-text {
 }
 
 /* ---API 管理器：一级标签页--- */
+.api-config-tabs .tab-button {
+    justify-content: center;
+}
+
+.api-config-tabs .tab-button:not(.active):not(:hover) {
+    border-color: var(--p-dialog-border-color);
+    background: var(--p-inputtext-background);
+}
+
+.api-config-tabs .tab-button:not(.active) .tab-subtitle {
+    color: var(--p-text-muted-color);
+}
+
+.api-config-tabs .settings-form-section-title {
+    color: var(--p-text-color);
+}
+
 .tab-header {
     gap: 10px;
     border-bottom: 1px solid var(--border-default, #4e4e4e);

@@ -47,6 +47,26 @@ const PA_DIALOG_SIZE_KEY = 'pa-dialog-size:';
 const PA_DIALOG_MIN_WIDTH = 480;
 const PA_DIALOG_MIN_HEIGHT = 320;
 
+// 浮层必须在 body 下，避免被设置窗口的 transform 和 overflow 裁切。
+// Reka 的 FocusScope 在 document 冒泡阶段同时检查 focusout 和 focusin。
+// 只隔离进入小助手浮层的焦点切换；保留原生 focus/blur、选区、剪贴板和失焦保存。
+const paFocusLayers = '.pa-settings-root, .pa-confirm-popup, .pa-multi-listbox';
+function keepPanelFocus(event) {
+    const next = event.type === 'focusout' ? event.relatedTarget : event.target;
+    if (next instanceof Element && next.closest(paFocusLayers)) {
+        event.stopPropagation();
+    }
+}
+
+function syncPanelFocus() {
+    const needed = document.querySelector('.pa-settings-root') &&
+        document.querySelector('[data-reka-dialog-content], [data-testid="settings-dialog"], .p-dialog');
+    for (const type of ['focusout', 'focusin']) {
+        if (needed) document.body.addEventListener(type, keepPanelFocus);
+        else document.body.removeEventListener(type, keepPanelFocus);
+    }
+}
+
 /**
  * 恢复上次保存的弹窗尺寸
  * @param {HTMLElement} modal 弹窗元素
@@ -574,6 +594,7 @@ export function createSettingsDialog(options) {
 
         // 显示弹窗和遮罩层
         document.body.appendChild(modal);
+        syncPanelFocus();
 
         // 支持拖拽缩放（右下角/四边/四角），并记住上次尺寸
         if (!isConfirmDialog) {
@@ -608,6 +629,7 @@ export function createSettingsDialog(options) {
  * @param {HTMLElement} overlay 遮罩层元素
  */
 export function closeModalWithAnimation(modal, overlay) {
+    if (activeTip && modal.contains(activeTip.target)) activeTip.hide();
     // 添加关闭动画类
     modal.classList.remove('modal-show');
     modal.classList.add('modal-hide');
@@ -624,6 +646,7 @@ export function closeModalWithAnimation(modal, overlay) {
         if (overlay && overlay.parentNode) {
             overlay.parentNode.removeChild(overlay);
         }
+        syncPanelFocus();
     }, 300); // 与 CSS transition 时间相匹配
 }
 
@@ -717,6 +740,7 @@ export function createInputGroup(label, placeholder, type = 'text') {
     const input = document.createElement('input');
     input.className = 'p-inputtext p-component';
     input.type = type;
+    input.setAttribute('aria-label', tUI(label, label));
     // 使用空格作为 placeholder 以触发 :not(:placeholder-shown) 选择器
     input.placeholder = ' ';
 
@@ -727,6 +751,34 @@ export function createInputGroup(label, placeholder, type = 'text') {
     // 组装结构: input 在前, label 在后 (使用 ~ 选择器)
     floatContainer.appendChild(input);
     floatContainer.appendChild(floatLabel);
+
+    // 浏览器禁止直接从 password 框复制。仅按用户要求临时显示，离开时重新隐藏。
+    if (type === 'password') {
+        input.autocomplete = 'off';
+        input.spellcheck = false;
+        const toggle = document.createElement('button');
+        toggle.type = 'button';
+        toggle.className = 'pa-key-toggle';
+        const setVisible = (visible) => {
+            input.type = visible ? 'text' : 'password';
+            toggle.title = visible ? tUI('隐藏密钥') : tUI('显示密钥以便复制');
+            toggle.setAttribute('aria-label', toggle.title);
+            toggle.innerHTML = `<i class="pi ${visible ? 'pi-eye-slash' : 'pi-eye'}" aria-hidden="true"></i>`;
+        };
+        setVisible(false);
+        toggle.addEventListener('mousedown', e => e.preventDefault());
+        toggle.addEventListener('click', () => {
+            const { selectionStart, selectionEnd } = input;
+            setVisible(input.type === 'password');
+            input.focus({ preventScroll: true });
+            input.setSelectionRange(selectionStart, selectionEnd);
+        });
+        floatContainer.addEventListener('focusout', e => {
+            if (!floatContainer.contains(e.relatedTarget) && input.type === 'text') setVisible(false);
+        });
+        floatContainer.classList.add('pa-key-field');
+        floatContainer.appendChild(toggle);
+    }
 
     // 如果是数字输入框,添加自定义上下调整按钮
     if (type === 'number') {
@@ -814,6 +866,10 @@ export function createSelectGroup(label, options, initialValue = null, config = 
     // Visible Part: Label and Trigger
     const dropdownLabel = document.createElement('span');
     dropdownLabel.className = 'pa-dropdown-label p-dropdown-label p-inputtext';
+    const setLabel = text => {
+        dropdownLabel.textContent = text;
+        dropdownLabel.title = text; // 设置页宽度有限，长模型名可悬停查看全文
+    };
 
     const dropdownTrigger = document.createElement('div');
     dropdownTrigger.className = 'pa-dropdown-trigger p-dropdown-trigger';
@@ -847,7 +903,7 @@ export function createSelectGroup(label, options, initialValue = null, config = 
         dropdownList.innerHTML = '';
 
         if (!newOptions || newOptions.length === 0) {
-            dropdownLabel.textContent = tUI('暂无选项');
+            setLabel(tUI('暂无选项'));
             return;
         }
 
@@ -871,7 +927,7 @@ export function createSelectGroup(label, options, initialValue = null, config = 
                 itemEl.classList.add('p-highlight');
 
                 select.value = opt.value;
-                dropdownLabel.textContent = tUI(opt.text, opt.text);
+                setLabel(tUI(opt.text, opt.text));
                 closePanel();
                 select.dispatchEvent(new Event('change', { bubbles: true }));
             });
@@ -889,7 +945,7 @@ export function createSelectGroup(label, options, initialValue = null, config = 
         if (valToSet !== null) {
             const selectedOption = newOptions.find(o => o.value === valToSet);
             if (selectedOption) {
-                dropdownLabel.textContent = tUI(selectedOption.text, selectedOption.text);
+                setLabel(tUI(selectedOption.text, selectedOption.text));
                 select.value = selectedOption.value;
                 // 设置高亮
                 const initialItem = dropdownList.querySelector(`.p-dropdown-item[data-value="${valToSet}"]`);
@@ -1014,7 +1070,7 @@ export function createSelectGroup(label, options, initialValue = null, config = 
     select.addEventListener('change', () => {
         const selectedOption = options.find(o => o.value === select.value);
         if (selectedOption) {
-            dropdownLabel.textContent = tUI(selectedOption.text, selectedOption.text);
+            setLabel(tUI(selectedOption.text, selectedOption.text));
             // Update highlight
             dropdownList.querySelectorAll('.p-dropdown-item').forEach(el => {
                 if (el.dataset.value === select.value) {
@@ -1971,6 +2027,9 @@ export function createContextMenu(options) {
     };
 }
 
+// 全部提示共用一个活动项（含尚未到期的延时显示）。切换卡片时旧元素不一定收到 mouseleave。
+let activeTip = null;
+
 /**
  * 创建 Tooltip 提示框 (参考 PrimeVue Tooltip)
  * @param {Object} options 配置选项
@@ -1988,7 +2047,8 @@ export function createTooltip(options) {
 
     let tooltip = null;
     let showTimeout = null;
-    let hideTimeout = null;
+    let lifetime = null;
+    let visibility = null;
 
     // 创建 tooltip 元素
     const createTooltipElement = () => {
@@ -2064,32 +2124,39 @@ export function createTooltip(options) {
         }
     };
 
-    // 显示 tooltip
-    const showTooltip = () => {
-        clearTimeout(hideTimeout);
-        showTimeout = setTimeout(() => {
-            if (!tooltip) {
-                createTooltipElement();
-            }
-            positionTooltip();
-            requestAnimationFrame(() => {
-                tooltip.classList.add('pa-tooltip-show');
-            });
-        }, 200); // 延迟 200ms 显示
-    };
-
-    // 隐藏 tooltip
     const hideTooltip = () => {
         clearTimeout(showTimeout);
-        if (tooltip) {
-            tooltip.classList.remove('pa-tooltip-show');
-            hideTimeout = setTimeout(() => {
-                if (tooltip && tooltip.parentNode) {
-                    tooltip.parentNode.removeChild(tooltip);
-                    tooltip = null;
-                }
-            }, 150);
+        lifetime?.abort();
+        lifetime = null;
+        visibility?.disconnect();
+        visibility = null;
+        tooltip?.remove();
+        tooltip = null;
+        if (activeTip?.hide === hideTooltip) activeTip = null;
+    };
+
+    const showTooltip = () => {
+        activeTip?.hide();
+        activeTip = { target, hide: hideTooltip };
+        lifetime = new AbortController();
+        const options = { capture: true, passive: true, signal: lifetime.signal };
+        for (const type of ['pointerdown', 'scroll', 'keydown', 'resize']) {
+            window.addEventListener(type, hideTooltip, options);
         }
+        window.addEventListener('blur', hideTooltip, { signal: lifetime.signal });
+        showTimeout = setTimeout(() => {
+            if (!target.isConnected || !target.matches(':hover') || target.closest('.modal-hide')) {
+                hideTooltip();
+                return;
+            }
+            createTooltipElement();
+            positionTooltip();
+            tooltip.classList.add('pa-tooltip-show');
+            visibility = new IntersectionObserver(([entry]) => {
+                if (!entry.isIntersecting) hideTooltip();
+            });
+            visibility.observe(target);
+        }, 200);
     };
 
     // 绑定事件
@@ -2098,14 +2165,9 @@ export function createTooltip(options) {
 
     // 销毁方法
     const destroy = () => {
-        clearTimeout(showTimeout);
-        clearTimeout(hideTimeout);
+        hideTooltip();
         target.removeEventListener('mouseenter', showTooltip);
         target.removeEventListener('mouseleave', hideTooltip);
-        if (tooltip && tooltip.parentNode) {
-            tooltip.parentNode.removeChild(tooltip);
-        }
-        tooltip = null;
     };
 
     return {
@@ -2314,8 +2376,10 @@ export function createMultiSelectListbox(options) {
 
     // 创建透明背景层
     const overlay = document.createElement('div');
+    overlay.setAttribute('data-dismissable-layer', '');
     overlay.style.cssText = `
         position: fixed;
+        pointer-events: auto;
         top: 0;
         left: 0;
         width: 100%;

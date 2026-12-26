@@ -658,8 +658,7 @@ class APIConfigManager {
             await this._saveBaiduConfig();
         });
 
-        const secretInput = createInputGroup('Secret Key', '请输入百度翻译密钥');
-        secretInput.input.type = 'password';
+        const secretInput = createInputGroup('Secret Key', '请输入百度翻译密钥', 'password');
         secretInput.input.value = this.baiduConfig.secret_key || '';
         secretInput.input.addEventListener('input', (e) => {
             this.baiduConfig.secret_key = e.target.value;
@@ -1017,28 +1016,24 @@ class APIConfigManager {
         // 基本信息
         const baseUrlInput = createInputGroup('Base URL', 'https://api.example.com/v1');
         baseUrlInput.input.value = service.base_url || '';
-        // 智谱和 xflow 服务的 Base URL 禁用修改
+        // 预置地址仍不可改，但允许聚焦、选中和复制。
         if (service.id === 'zhipu' || service.id === 'xFlow') {
-            baseUrlInput.input.disabled = true;
+            baseUrlInput.input.readOnly = true;
             baseUrlInput.input.title = tUI('该预置服务商的 Base URL 不可修改');
-            baseUrlInput.input.classList.add('pa-input-disabled');
         }
 
         baseUrlInput.input.addEventListener('change', async (e) => {
             await this._updateService(service.id, { base_url: e.target.value });
         });
 
-        // API Key输入框（简化版，直接使用明文）
-        const apiKeyInput = createInputGroup('API Key', '请输入API Key');
-        apiKeyInput.input.type = 'password';
+        const apiKeyInput = createInputGroup('API Key', '请输入API Key', 'password');
         apiKeyInput.input.value = service.api_key || '';
 
         // 失焦时保存
         apiKeyInput.input.addEventListener('blur', async (e) => {
             const newApiKey = e.target.value.trim();
-            if (newApiKey !== service.api_key) {
+            if (newApiKey !== (service.api_key || '')) {
                 await this._updateService(service.id, { api_key: newApiKey });
-                service.api_key = newApiKey;
             }
         });
 
