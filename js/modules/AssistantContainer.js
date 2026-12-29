@@ -1,4 +1,5 @@
-import { app } from "../../../scripts/app.js";
+import { app } from "../../../../scripts/app.js";
+import { logger } from "../utils/logger.js";
 import { EventManager } from "../utils/eventManager.js";
 import "../lib/Sortable.min.js";
 
@@ -81,7 +82,7 @@ export class AssistantContainer {
 
         // 动画结束后移除初始化类
         this.indicator.addEventListener('animationend', () => {
-            this.indicator.classList.remove('indicator-init');
+            this.indicator?.classList.remove('indicator-init');
         }, { once: true });
 
         this.element.appendChild(this.indicator);
@@ -405,7 +406,10 @@ export class AssistantContainer {
 
         // 折叠前设置短暂延迟，允许鼠标在间隙/按钮之间移动
         // 但如果用户移回，expand() 会取消此操作。
+        clearTimeout(this._collapseTimer);
         this._collapseTimer = setTimeout(() => {
+            this._collapseTimer = null;
+            if (this.isDestroyed || !this.element) return;
             // 再次检查，因为在延迟期间状态可能已改变
             if (this.shouldCollapse && !this.shouldCollapse()) {
                 return;
@@ -439,6 +443,7 @@ export class AssistantContainer {
 
         // 使用 requestAnimationFrame 确保 DOM 已更新
         requestAnimationFrame(() => {
+            if (this.isDestroyed || !this.element) return;
             // 获取当前鼠标位置下的元素
             const hoveredElements = document.querySelectorAll(':hover');
 
@@ -459,9 +464,9 @@ export class AssistantContainer {
     }
 
     _setupSortable() {
-        if (!this.content) return;
+        if (!this.content || typeof window.Sortable !== 'function') return;
 
-        this._sortable = new Sortable(this.content, {
+        this._sortable = new window.Sortable(this.content, {
             animation: 150,
             ghostClass: 'sortable-ghost',
             onEnd: (evt) => {

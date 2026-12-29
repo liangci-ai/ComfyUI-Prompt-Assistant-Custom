@@ -10,11 +10,12 @@ V3 迁移说明：
 功能说明：
     - 支持单张图像输入
     - 支持动态多图输入（io.Autogrow，与 MiniMax H3 相同：接图后在下方自动新增 image_0/image_1...）
-    - 多图默认一次 API 调用（analyze_images）；可选逐图独立调用
+    - 多图默认一次 API 调用；可选逐图独立调用
     - 支持 IMAGE batch 输入：逐帧独立调用 VLM，输出合并文本 + 字符串列表
-    - 两个输出端口：
+    - 三个输出端口（含实际发送尺寸 image_size）：
         · caption_text  (STRING)      - 所有结果用 "\\n---\\n" 合并的完整文本
-        · caption_list  (STRING List) - 每张/每帧独立结果的字符串列表（is_output_list=True）
+        · caption_list  (STRING List) - 每次调用一项（is_output_list=True）
+        · image_size    (STRING)      - 每张图实际发送的尺寸与 JPEG 大小
 """
 
 from typing import Any, Dict, List, Optional, Tuple
@@ -24,6 +25,7 @@ from comfy.model_management import InterruptProcessingException
 from comfy_api.latest import io
 
 from ..services.vlm import VisionService
+from ..services.caption_policy import CaptionPolicy, REQUEST_MODES, caption_mode, caption_limit
 from ..utils.common import (
     format_api_error, format_model_with_thinking, generate_request_id,
     get_model_max_images, log_prepare, log_error, TASK_IMAGE_CAPTION, SOURCE_NODE,
@@ -34,8 +36,6 @@ from ..services.thinking_control import (
     THINKING_LEVEL_DEFAULT,
     THINKING_LEVEL_OFF,
     THINKING_LEVELS,
-    build_thinking_suppression,
-    resolve_thinking_params,
 )
 from .base import VLMNodeBase
 
@@ -60,7 +60,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
         active_vision_id = None
         if system_prompts:
             vision_prompts = system_prompts.get('vision_prompts', {}) or {}
-            active_vision_id = system_prompts.get('active_prompts', {}).get('vision')
+            active = system_prompts.get('active_prompts') or {}
 
         prompt_template_options = []
         id_to_display_name = {}
@@ -75,6 +75,9 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
             prompt_template_options.append(display_name)
 
         default_template_name = prompt_template_options[0] if prompt_template_options else "反推-自然语言"
+        if system_prompts:
+            active_vision_id = next((active.get(k) for k in ('vision_zh', 'vision_en', 'vision')
+                                     if active.get(k) in id_to_display_name), None)
         if active_vision_id and active_vision_id in id_to_display_name:
             default_template_name = id_to_display_name[active_vision_id]
 
@@ -121,7 +124,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
                     default="合并（一次调用）",
                     tooltip=(
                         "合并：把所有已连接图像一次送给 VLM；"
-                        "分别：每张图像单独反推。"
+                        "分别：每张图像单独反推。单端口批次始终逐帧。"
                     ),
                 ),
                 io.Combo.Input(
@@ -166,7 +169,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
                     tooltip=(
                         "发给 AI 前的图像压缩策略。"
                         "自动：按图片数量阶梯压缩（1 张最长边 1024/JPEG 75，图越多越小）；"
-                        "关闭：原样发送原图（长边超过 4096px 或总量过大时会自动强制压缩一次）；"
+                        "关闭：原尺寸 JPEG 95（长边超过 4096px 或总量过大时自动压缩）；"
                         "自定义：用下面「最大边长」「压缩质量」两项。"
                         "压缩只影响发给 AI 的副本，不影响本节点拿到的原图分辨率"
                     )
@@ -199,7 +202,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
                     default=default_service,
                     tooltip=(
                         "本次反推使用的视觉模型服务。"
-                        "服务商与模型在设置里的「API 管理器」配置，也可以在反推按钮上右键切换"
+                        "服务商与模型在设置里的「API 管理器」配置"
                     )
                 ),
                 # 思考档位（前端会按当前所选模型自动裁剪可选项）
@@ -207,7 +210,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
                     "thinking_level",
                     options=THINKING_LEVELS,
                     default=THINKING_LEVEL_DEFAULT,
-                    tooltip="控制本次调用是否开启模型思考以及思考强度。「默认」= 完全不发送思考相关参数，由服务商与模型自己决定；「关闭」= 走关闭逻辑（发送抑制参数，必要时附加「不要思考」的提示词指令）；低 / 中 / 高 / 超高 会按该模型在 API 管理器里设置的「思考参数风格」翻译成 reasoning_effort、thinking.budget_tokens、thinkingConfig 等参数。某个模型能用哪几档由你在「API 管理器 → 右键模型 → 修改模型参数设置」里勾选。",
+                    tooltip="「默认」不发送思考参数；「关闭」只尝试抑制推理。低 / 中 / 高 / 超高 / max / ultra 按模型的思考参数风格转换，部分档位参数相同。API 管理器可限制档位。精简模式忽略本项。",
                 ),
                 io.Boolean.Input(
                     "ollama_auto_unload",
@@ -223,9 +226,15 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
                     max=0xffffffffffffffff,
                     control_after_generate=True,
                     tooltip=(
-                        "反推本身是确定性的，这个值只用于判断是否重跑："
+                        "不发送给模型，也不能保证结果相同。这个值只用于判断是否重跑："
                         "改成非固定值（randomize 等）会强制重新执行"
                     )
+                ),
+                # 追加在 seed 及 control_after_generate 之后，旧工作流的控件位置不变。
+                io.Combo.Input(
+                    'request_mode', options=list(REQUEST_MODES.values()), optional=True,
+                    default=REQUEST_MODES['inherit'],
+                    tooltip='节点 > 模型 > 全局。精简模式只发模型与消息，忽略思考档位、采样和 Token 上限。非流式仅适用于 OpenAI 兼容服务。',
                 ),
             ],
             outputs=[
@@ -238,14 +247,14 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
                 io.String.Output(
                     "caption_list",
                     is_output_list=True,
-                    tooltip="每张图各自的反推结果列表，单张时是只有一个元素的列表"
+                    tooltip="每次调用一条结果。合并模式只有一条；分别模式或单口批次按顺序逐张返回。"
                 ),
                 # 本次实际发送给 AI 的图像尺寸（便于把 AI 给的坐标换算回原图）
                 io.String.Output(
                     "image_size",
                     tooltip=(
                         "本次实际发送给 AI 的图像尺寸，例如 1536x2304→683x1024（缩放 0.445x）；"
-                        "多图用分号分隔。AI 返回的坐标属于这个尺寸，乘回缩放比才是原图像素"
+                        "多图用分号分隔。若模型按发送图像像素输出坐标，各轴乘原尺寸/发送尺寸换回原图"
                     )
                 ),
             ],
@@ -273,6 +282,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
         compress_quality=None,
         thinking_level=None,
         image=None,
+        request_mode=None,
         **extra_images
     ):
         """替代 V1 IS_CHANGED；按 Autogrow image_0.. 顺序指纹，兼容旧 image/image_N。"""
@@ -287,7 +297,26 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
         if not image_hashes:
             image_hashes = [cls._compute_image_hash(None)]
 
+        # 固定 seed 时，改了模型参数或规则也应使缓存失效，不记录密钥。
+        settings = None
+        if vlm_service:
+            try:
+                _, svc, cfg = cls._build_provider_config(vlm_service, ollama_auto_unload)
+                mode = caption_mode(request_mode, cfg['caption_mode'])
+                minimal = mode == 'minimal' and svc.get('type') not in ('gemini', 'anthropic', 'ollama')
+                settings = (svc.get('type'), svc.get('enable_advanced_params'), svc.get('filter_thinking_output'),
+                             cfg['base_url'], cfg['model'], cfg['temperature'], cfg['top_p'], cfg['thinking_style'],
+                            tuple(cfg['thinking_levels']), mode,
+                            caption_limit(svc.get('type'), cfg['max_tokens'], svc.get('enable_advanced_params'), minimal))
+            except ValueError:
+                pass  # 配置不完整时由 execute 给出明确错误
+        if rule and not custom_rule:
+            try:
+                temp_rule_hash = cls._build_prompt(rule, False, '', '')[0]
+            except ValueError:
+                temp_rule_hash = None  # 缓存检查阶段不报错，由 execute 提供可操作的提示。
         return hash((
+            settings, request_mode,
             tuple(image_hashes),
             multi_image_mode,
             rule,
@@ -348,7 +377,6 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
         # 旧工作流：必填 image + image_2...
         if _valid(image):
             collected.setdefault("image_0", image)
-            collected.setdefault("image", image)
 
         for key, tensor in extra_images.items():
             if not str(key).startswith("image"):
@@ -377,7 +405,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
         if len(image_tensor.shape) == 4 and image_tensor.shape[0] > 1:
             return [image_tensor[i:i + 1] for i in range(image_tensor.shape[0])]
 
-        # 统一成 4D，便于后续 _image_to_base64
+        # 统一成单帧 4D 张量。
         if len(image_tensor.shape) == 3:
             image_tensor = image_tensor.unsqueeze(0)
         return [image_tensor]
@@ -423,6 +451,8 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
         target_model = None
         if model_name:
             target_model = next((m for m in vlm_models if m.get('name') == model_name), None)
+            if not target_model:
+                raise ValueError(f'视觉模型不存在：{vlm_service}，请重新选择，未改用其他模型')
         if not target_model:
             target_model = next(
                 (m for m in vlm_models if m.get('is_default')),
@@ -437,7 +467,10 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
             'base_url': service.get('base_url', ''),
             'api_key': service.get('api_key', ''),
             'temperature': target_model.get('temperature', 0.7),
-            'max_tokens': target_model.get('max_tokens', 1000),
+            'max_tokens': target_model.get('max_tokens', 8192),
+            'thinking_levels': target_model.get('thinking_levels') or [],
+            'thinking_style': target_model.get('thinking_style') or 'auto',
+            'caption_mode': target_model.get('caption_mode', 'inherit'),
             'top_p': target_model.get('top_p', 0.9),
         }
         if service.get('type') == 'ollama':
@@ -463,6 +496,8 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
         rule_name = "Custom Rule" if (custom_rule and custom_rule_content) else rule
         system_message = None
 
+        if custom_rule and not (custom_rule_content or '').strip():
+            raise ValueError('自定义规则已开启但内容为空，请填写规则或关闭自定义规则')
         if custom_rule and custom_rule_content:
             system_message = {"role": "system", "content": custom_rule_content}
         else:
@@ -483,7 +518,10 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
                     template_found = True
                     break
 
-            if not template_found or not system_message or not system_message.get('content'):
+            if not template_found or not system_message or not (system_message.get('content') or '').strip():
+                if rule and (rule != '反推-自然语言' or any(
+                        'node' in v.get('showIn', ['node']) for v in vision_prompts.values())):
+                    raise ValueError(f'反推规则「{rule}」不存在或内容为空，请重新选择规则，未发送图片')
                 if multi_image_count > 1:
                     system_message = {
                         "role": "system",
@@ -509,154 +547,26 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
         return prompt_to_send, rule_name
 
     # -------------------------------------------------------------------------
-    # 内部辅助：分析单张图像
-    # -------------------------------------------------------------------------
-
+    # 每组帧只生成一份请求策略、一次计时和一条结果。
     @classmethod
-    def _analyze_single_image(
-        cls,
-        image_data: str,
-        prompt_to_send: str,
-        rule_name: str,
-        service_id: str,
-        service: dict,
-        provider_config: dict,
-        request_id: str,
-        frame_index=None,
-        frame_label: Optional[str] = None,
-        compress_mode=None,
-        compress_max_edge=None,
-        compress_quality=None,
-        sizes_out: Optional[list] = None,
-        thinking_level=None,
-    ) -> str:
-        """
-        对单张图像调用 VLM 进行分析，返回文本结果。
-        """
-        if frame_label:
-            label = f" [{frame_label}]"
-        elif frame_index is not None:
-            label = f" [Frame {frame_index + 1}]"
-        else:
-            label = ""
-
-        model_full_name = provider_config.get('model')
-        disable_thinking_enabled = (str(thinking_level or '').strip() == THINKING_LEVEL_OFF)  # 「关闭」档 = 旧版「关闭思维链」开关打开时的效果；其它档位一律不干预
-        thinking_extra = resolve_thinking_params(
-            service_id, model_full_name,
-            disable_thinking=disable_thinking_enabled,
-            level=thinking_level,
-        )
-        model_display = format_model_with_thinking(model_full_name, bool(thinking_extra))
-        service_display_name = service.get('name', service_id)
-
-        log_prepare(
-            TASK_IMAGE_CAPTION, request_id, SOURCE_NODE,
-            service_display_name, model_display, rule_name + label
-        )
-
-        result = cls._run_vision_task(
-            VisionService.analyze_image,
-            service_id,
-            image_data=image_data,
-            prompt_content=prompt_to_send,
-            request_id=request_id,
-            custom_provider=service_id,
-            custom_provider_config=provider_config,
-            source=SOURCE_NODE,
-            compress_mode=compress_mode,
-            compress_max_edge=compress_max_edge,
-            compress_quality=compress_quality,
-            sizes_out=sizes_out,
-            thinking_level=thinking_level,
-        )
-
-        if result and result.get('success'):
-            data = result.get('data', {})
-            # V3 重构后返回键名为 description，兼容旧版 caption
-            caption_text = data.get('description', data.get('caption', '')).strip()
-            if not caption_text:
-                error_msg = 'API returned empty result'
-                log_error(TASK_IMAGE_CAPTION, request_id, error_msg, source=SOURCE_NODE)
-                raise RuntimeError(f"Analysis failed: {error_msg}")
-            return caption_text
-        else:
-            error_msg = (
-                result.get('error', 'Unknown error') if result
-                else 'No result returned'
+    def _caption(cls, frames, prompt, label, service_id, service, config, request_id,
+                 compress_mode, max_edge, quality, sizes, level):
+        policy = CaptionPolicy.create(service, config, level, config.get('request_mode'))
+        log_prepare(TASK_IMAGE_CAPTION, request_id, SOURCE_NODE, service.get('name', service_id),
+                    format_model_with_thinking(config['model'], policy.level == THINKING_LEVEL_OFF), label)
+        try:
+            result = cls._run_vision_task(
+                VisionService.caption_frames, service_id, frames=frames, prompt=prompt,
+                config=config, service=service, request_id=request_id, source=SOURCE_NODE,
+                compression=(compress_mode, max_edge, quality), sizes=sizes, policy=policy,
             )
-            if error_msg == "任务被中断":
+        finally:
+            policy.report(request_id)
+        if not result or not result.get('success'):
+            if result and result.get('error') == '任务被中断':
                 raise InterruptProcessingException()
-            log_error(TASK_IMAGE_CAPTION, request_id, error_msg, source=SOURCE_NODE)
-            raise RuntimeError(f"Analysis failed: {error_msg}")
-
-    @classmethod
-    def _analyze_multi_images(
-        cls,
-        images_data: List[str],
-        prompt_to_send: str,
-        rule_name: str,
-        service_id: str,
-        service: dict,
-        provider_config: dict,
-        request_id: str,
-        compress_mode=None,
-        compress_max_edge=None,
-        compress_quality=None,
-        sizes_out: Optional[list] = None,
-        thinking_level=None,
-    ) -> str:
-        """一次 API 调用分析多张图像。"""
-        model_full_name = provider_config.get('model')
-        disable_thinking_enabled = (str(thinking_level or '').strip() == THINKING_LEVEL_OFF)  # 「关闭」档 = 旧版「关闭思维链」开关打开时的效果；其它档位一律不干预
-        thinking_extra = resolve_thinking_params(
-            service_id, model_full_name,
-            disable_thinking=disable_thinking_enabled,
-            level=thinking_level,
-        )
-        model_display = format_model_with_thinking(model_full_name, bool(thinking_extra))
-        service_display_name = service.get('name', service_id)
-
-        log_prepare(
-            TASK_IMAGE_CAPTION, request_id, SOURCE_NODE,
-            service_display_name, model_display,
-            f"{rule_name} [Multi {len(images_data)}]"
-        )
-
-        result = cls._run_vision_task(
-            VisionService.analyze_images,
-            service_id,
-            images_data=images_data,
-            prompt_content=prompt_to_send,
-            request_id=request_id,
-            custom_provider=service_id,
-            custom_provider_config=provider_config,
-            source=SOURCE_NODE,
-            task_type=TASK_IMAGE_CAPTION,
-            compress_mode=compress_mode,
-            compress_max_edge=compress_max_edge,
-            compress_quality=compress_quality,
-            sizes_out=sizes_out,
-            thinking_level=thinking_level,
-        )
-
-        if result and result.get('success'):
-            data = result.get('data', {})
-            caption_text = data.get('description', data.get('caption', '')).strip()
-            if not caption_text:
-                error_msg = 'API returned empty result'
-                log_error(TASK_IMAGE_CAPTION, request_id, error_msg, source=SOURCE_NODE)
-                raise RuntimeError(f"Analysis failed: {error_msg}")
-            return caption_text
-
-        error_msg = (
-            result.get('error', 'Unknown error') if result
-            else 'No result returned'
-        )
-        if error_msg == "任务被中断":
-            raise InterruptProcessingException()
-        log_error(TASK_IMAGE_CAPTION, request_id, error_msg, source=SOURCE_NODE)
-        raise RuntimeError(f"Analysis failed: {error_msg}")
+            raise RuntimeError((result or {}).get('error') or 'No result returned')
+        return result['content'].strip()
 
     # -------------------------------------------------------------------------
     # execute（V3 主执行方法）
@@ -679,6 +589,7 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
         compress_quality=None,
         thinking_level=None,
         image=None,
+        request_mode=None,
         **extra_images
     ):
         unique_id = cls.hidden.unique_id
@@ -695,11 +606,17 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
                 vlm_service, ollama_auto_unload
             )
             model_full_name = provider_config.get('model', '')
+            provider_config['request_mode'] = request_mode
             max_images = get_model_max_images(model_full_name)
 
+            mode_text = str(multi_image_mode or '')
+            separate_mode = mode_text.startswith(('Separate', '分别')) or (
+                'Separate' in mode_text and 'Combined' not in mode_text)
+            multi_port = len(cls._iter_image_slots(images=images, image=image, **extra_images)) > 1
+            use_combined = len(frames) > 1 and multi_port and not separate_mode
             original_count = len(frames)
             truncated_count = 0
-            if original_count > max_images:
+            if use_combined and original_count > max_images:
                 frames = frames[:max_images]
                 truncated_count = original_count - max_images
                 print(
@@ -713,17 +630,10 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
                 custom_rule=bool(custom_rule),
                 custom_rule_content=custom_rule_content or "",
                 user_prompt=user_prompt or "",
-                multi_image_count=len(frames),
+                multi_image_count=len(frames) if use_combined else 1,
             )
 
             request_id = generate_request_id("vlm", None, unique_id)
-            mode_text = str(multi_image_mode or "")
-            separate_mode = (
-                mode_text.startswith("Separate")
-                or mode_text.startswith("分别")
-                or ("Separate" in mode_text and "Combined" not in mode_text)
-            )
-            multi_port = len(cls._iter_image_slots(images=images, image=image, **extra_images)) > 1
 
             def _notify_truncated():
                 if truncated_count <= 0:
@@ -743,70 +653,30 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
             # 多动态端口 + Combined：一次 API 综合分析
             # 单端口 batch：始终逐帧（兼容旧行为）
             # Separate：始终逐图
-            use_combined = len(frames) > 1 and multi_port and not separate_mode
+            use_combined = use_combined and len(frames) > 1
 
             # 记录每张图实际发送尺寸（供第三个输出端口回传给下游换算坐标）
             sizes_out: List[Tuple[Any, Any, int, int]] = []
 
-            if use_combined:
-                images_data = [cls._image_to_base64(frame) for _, frame in frames]
-                description = cls._analyze_multi_images(
-                    images_data=images_data,
-                    prompt_to_send=prompt_to_send,
-                    rule_name=rule_name,
-                    service_id=service_id,
-                    service=service,
-                    provider_config=provider_config,
-                    request_id=request_id,
-                    compress_mode=compress_mode,
-                    compress_max_edge=compress_max_edge,
-                    compress_quality=compress_quality,
-                    sizes_out=sizes_out,
-                    thinking_level=thinking_level,
-                )
-                _notify_truncated()
-                return io.NodeOutput(description, [description], format_image_sizes(sizes_out))
-
-            single_prompt, _ = cls._build_prompt(
-                rule=rule,
-                custom_rule=bool(custom_rule),
-                custom_rule_content=custom_rule_content or "",
-                user_prompt=user_prompt or "",
-                multi_image_count=1,
-            )
-
-            results: List[str] = []
-            total = len(frames)
-            for i, (label, frame) in enumerate(frames):
-                image_data = cls._image_to_base64(frame)
-                frame_provider_config = provider_config
-                if service.get('type') == 'ollama':
-                    frame_provider_config = provider_config.copy()
-                    frame_provider_config['auto_unload'] = bool(ollama_auto_unload) and i == total - 1
-
-                frame_request_id = (
-                    request_id if total == 1
-                    else generate_request_id("vlm", None, f"{unique_id}_f{i}")
-                )
-                description = cls._analyze_single_image(
-                    image_data=image_data,
-                    prompt_to_send=single_prompt if total > 1 else prompt_to_send,
-                    rule_name=rule_name,
-                    service_id=service_id,
-                    service=service,
-                    provider_config=frame_provider_config,
-                    request_id=frame_request_id,
-                    frame_index=i if total > 1 else None,
-                    frame_label=label if total > 1 else None,
-                    compress_mode=compress_mode,
-                    compress_max_edge=compress_max_edge,
-                    compress_quality=compress_quality,
-                    sizes_out=sizes_out,
-                    thinking_level=thinking_level,
-                )
-                results.append(description)
-
+            groups = [[frame for _, frame in frames]] if use_combined else ([frame] for _, frame in frames)
+            total = 1 if use_combined else len(frames)
+            results = []
             _notify_truncated()
+            for i, group in enumerate(groups):
+                label = rule_name or 'Default Rule'
+                frame_request_id = request_id
+                if use_combined:
+                    label += f' [Multi {len(group)}]'
+                elif total > 1:
+                    label += f' [{i + 1}/{total} · {frames[i][0]}]'
+                    frame_request_id = generate_request_id('vlm', None, f'{unique_id}_f{i}')
+                config = dict(provider_config)
+                if service.get('type') == 'ollama':
+                    config['auto_unload'] = bool(ollama_auto_unload) and i == total - 1
+                results.append(cls._caption(
+                    group, prompt_to_send, label, service_id, service, config, frame_request_id,
+                    compress_mode, compress_max_edge, compress_quality, sizes_out, thinking_level,
+                ))
 
             size_text = format_image_sizes(sizes_out)
 

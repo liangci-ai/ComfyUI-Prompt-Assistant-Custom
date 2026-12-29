@@ -25,14 +25,16 @@
       },
       "thinking_level": {
         "name": "Nível de raciocínio",
-        "tooltip": "Controla se o modelo pensa nesta execução e com que intensidade. «Padrão» não envia nenhum parâmetro de raciocínio e deixa a decisão para o provedor/modelo; «Desativado» aplica a lógica de desligamento (parâmetros de supressão e, se necessário, uma instrução «não pense» no prompt); Baixo / Médio / Alto / Muito alto são traduzidos em reasoning_effort, thinking.budget_tokens, thinkingConfig etc., conforme o «estilo de parâmetros de raciocínio» definido para este modelo no gerenciador de API. Os níveis disponíveis dependem das caixas marcadas em «Gerenciador de API → clique com o botão direito no modelo → parâmetros do modelo».",
+        "tooltip": "“Padrão” não envia parâmetros de raciocínio e deixa a decisão a cargo do provedor e do modelo. “Desativado” apenas tenta suprimir o raciocínio. O estilo dos parâmetros de raciocínio do modelo converte Baixo / Médio / Alto / Muito alto / max / ultra em parâmetros da solicitação. Níveis diferentes podem usar os mesmos parâmetros. Para limitar os níveis disponíveis, clique com o botão direito no modelo no gerenciador de API e escolha “Editar parâmetros”.",
         "options": {
           "默认（不干预）": "Padrão (sem interferência)",
           "关闭": "Desativado",
           "低": "Baixo",
           "中": "Médio",
           "高": "Alto",
-          "超高": "Muito alto"
+          "超高": "Muito alto",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -45,7 +47,7 @@
       },
       "seed": {
         "name": "Semente",
-        "tooltip": "A saída é determinística: com seed fixa o resultado é sempre igual. Use aleatória/incremento para forçar nova execução (o ComfyUI usa a seed para decidir reutilizar o cache)."
+        "tooltip": "Só para o cache. Altere para executar de novo. Não é enviada ao modelo nem garante resultados iguais."
       }
     },
     "outputs": {
@@ -73,7 +75,7 @@
       },
       "rule": {
         "name": "Regra",
-        "tooltip": "Regra predefinida para esta legenda; a regra personalizada abaixo só é usada no modo Personalizado"
+        "tooltip": "Ignorada se a regra personalizada estiver ativa."
       },
       "custom_rule": {
         "name": "Regra Personalizada",
@@ -89,7 +91,7 @@
       },
       "compress_mode": {
         "name": "Modo de compressão",
-        "tooltip": "Como comprimir as imagens antes de enviar à IA. Automático: tamanho/qualidade conforme a quantidade (1 -> 1024px, qualidade 75; mais -> menor). Desligado: envia o original (mais nítido, porém mais lento e caro; compressão forçada se um lado passar de 4096 ou o volume for grande). Personalizado: os dois ajustes abaixo.",
+        "tooltip": "Auto: uma imagem até 1024 px, JPEG 75. Desligado: dimensões originais, JPEG 95. Compressão acima de 4096 px ou do limite de dados.",
         "options": {
           "自动（推荐）": "Automático (recomendado)",
           "关闭（原图）": "Desativado (original)",
@@ -110,14 +112,16 @@
       },
       "thinking_level": {
         "name": "Nível de raciocínio",
-        "tooltip": "Controla se o modelo pensa nesta execução e com que intensidade. «Padrão» não envia nenhum parâmetro de raciocínio e deixa a decisão para o provedor/modelo; «Desativado» aplica a lógica de desligamento (parâmetros de supressão e, se necessário, uma instrução «não pense» no prompt); Baixo / Médio / Alto / Muito alto são traduzidos em reasoning_effort, thinking.budget_tokens, thinkingConfig etc., conforme o «estilo de parâmetros de raciocínio» definido para este modelo no gerenciador de API. Os níveis disponíveis dependem das caixas marcadas em «Gerenciador de API → clique com o botão direito no modelo → parâmetros do modelo».",
+        "tooltip": "“Padrão” não envia parâmetros de raciocínio e deixa a decisão a cargo do provedor e do modelo. “Desativado” apenas tenta suprimir o raciocínio. O estilo dos parâmetros de raciocínio do modelo converte Baixo / Médio / Alto / Muito alto / max / ultra em parâmetros da solicitação. Níveis diferentes podem usar os mesmos parâmetros. Para limitar os níveis disponíveis, clique com o botão direito no modelo no gerenciador de API e escolha “Editar parâmetros”. O modo mínimo não envia parâmetros de raciocínio.",
         "options": {
           "默认（不干预）": "Padrão (sem interferência)",
           "关闭": "Desativado",
           "低": "Baixo",
           "中": "Médio",
           "高": "Alto",
-          "超高": "Muito alto"
+          "超高": "Muito alto",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -126,7 +130,7 @@
       },
       "seed": {
         "name": "Semente",
-        "tooltip": "A saída é determinística: com seed fixa o resultado é sempre igual. Use aleatória/incremento para forçar nova execução (o ComfyUI usa a seed para decidir reutilizar o cache)."
+        "tooltip": "Só para o cache. Altere para executar de novo. Não é enviada ao modelo nem garante resultados iguais."
       },
       "image_1": {
         "name": "Imagem 2",
@@ -187,6 +191,16 @@
       "image_15": {
         "name": "Imagem 16",
         "tooltip": "Imagem nº 16. Ao conectar, a próxima porta vazia aparece abaixo."
+      },
+      "request_mode": {
+        "name": "Modo de solicitação",
+        "tooltip": "Nó > modelo > global. JSON só para APIs compatíveis com OpenAI. O modo mínimo envia apenas modelo e mensagens, sem desligar o raciocínio.",
+        "options": {
+          "跟随设置": "Herdar",
+          "标准（流式）": "Padrão (fluxo)",
+          "标准（非流式）": "Padrão (JSON)",
+          "精简（非流式）": "Mínimo (JSON)"
+        }
       }
     },
     "outputs": {
@@ -196,11 +210,11 @@
       },
       "1": {
         "name": "Lista de Prompts",
-        "tooltip": "Lista de legendas para cada imagem no lote"
+        "tooltip": "Um resultado por chamada. Lotes de uma entrada são processados imagem por imagem."
       },
       "2": {
         "name": "Tamanho enviado",
-        "tooltip": "Tamanho/peso reais enviados à IA nesta execução, ex. 1536x2304 -> 683x1024 (escala 0.445x) 4KB; mostra «sem compressão» quando desligado. As coordenadas da legenda referem-se a este tamanho."
+        "tooltip": "Dimensões originais e enviadas e tamanho JPEG. Converta apenas coordenadas em pixels da imagem enviada."
       }
     }
   },
@@ -226,14 +240,16 @@
       },
       "thinking_level": {
         "name": "Nível de raciocínio",
-        "tooltip": "Controla se o modelo pensa nesta execução e com que intensidade. «Padrão» não envia nenhum parâmetro de raciocínio e deixa a decisão para o provedor/modelo; «Desativado» aplica a lógica de desligamento (parâmetros de supressão e, se necessário, uma instrução «não pense» no prompt); Baixo / Médio / Alto / Muito alto são traduzidos em reasoning_effort, thinking.budget_tokens, thinkingConfig etc., conforme o «estilo de parâmetros de raciocínio» definido para este modelo no gerenciador de API. Os níveis disponíveis dependem das caixas marcadas em «Gerenciador de API → clique com o botão direito no modelo → parâmetros do modelo».",
+        "tooltip": "“Padrão” não envia parâmetros de raciocínio e deixa a decisão a cargo do provedor e do modelo. “Desativado” apenas tenta suprimir o raciocínio. O estilo dos parâmetros de raciocínio do modelo converte Baixo / Médio / Alto / Muito alto / max / ultra em parâmetros da solicitação. Níveis diferentes podem usar os mesmos parâmetros. Para limitar os níveis disponíveis, clique com o botão direito no modelo no gerenciador de API e escolha “Editar parâmetros”. O Baidu Translate não usa parâmetros de raciocínio.",
         "options": {
           "默认（不干预）": "Padrão (sem interferência)",
           "关闭": "Desativado",
           "低": "Baixo",
           "中": "Médio",
           "高": "Alto",
-          "超高": "Muito alto"
+          "超高": "Muito alto",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -242,7 +258,7 @@
       },
       "seed": {
         "name": "Semente",
-        "tooltip": "A saída é determinística: com seed fixa o resultado é sempre igual. Use aleatória/incremento para forçar nova execução (o ComfyUI usa a seed para decidir reutilizar o cache)."
+        "tooltip": "Só para o cache. Altere para executar de novo. Não é enviada ao modelo nem garante resultados iguais."
       }
     },
     "outputs": {
@@ -294,14 +310,16 @@
       },
       "thinking_level": {
         "name": "Nível de raciocínio",
-        "tooltip": "Controla se o modelo pensa nesta execução e com que intensidade. «Padrão» não envia nenhum parâmetro de raciocínio e deixa a decisão para o provedor/modelo; «Desativado» aplica a lógica de desligamento (parâmetros de supressão e, se necessário, uma instrução «não pense» no prompt); Baixo / Médio / Alto / Muito alto são traduzidos em reasoning_effort, thinking.budget_tokens, thinkingConfig etc., conforme o «estilo de parâmetros de raciocínio» definido para este modelo no gerenciador de API. Os níveis disponíveis dependem das caixas marcadas em «Gerenciador de API → clique com o botão direito no modelo → parâmetros do modelo».",
+        "tooltip": "“Padrão” não envia parâmetros de raciocínio e deixa a decisão a cargo do provedor e do modelo. “Desativado” apenas tenta suprimir o raciocínio. O estilo dos parâmetros de raciocínio do modelo converte Baixo / Médio / Alto / Muito alto / max / ultra em parâmetros da solicitação. Níveis diferentes podem usar os mesmos parâmetros. Para limitar os níveis disponíveis, clique com o botão direito no modelo no gerenciador de API e escolha “Editar parâmetros”.",
         "options": {
           "默认（不干预）": "Padrão (sem interferência)",
           "关闭": "Desativado",
           "低": "Baixo",
           "中": "Médio",
           "高": "Alto",
-          "超高": "Muito alto"
+          "超高": "Muito alto",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -314,17 +332,17 @@
       },
       "seed": {
         "name": "Semente",
-        "tooltip": "A saída é determinística: com seed fixa o resultado é sempre igual. Use aleatória/incremento para forçar nova execução (o ComfyUI usa a seed para decidir reutilizar o cache)."
+        "tooltip": "Só para o cache. Altere para executar de novo. Não é enviada ao modelo nem garante resultados iguais."
       },
       "video_frames": {
         "name": "Imagens",
-        "tooltip": "Lote IMAGE de quadros. Compressão em duas etapas: local por quantidade de quadros (<=4 -> 1024/85, <=8 -> 896/80, mais -> 768/75) e depois no serviço por quantidade de imagens (ex. 4-6 -> 768/70). Este nó ainda não tem chave de compressão."
+        "tooltip": "Sequência de quadros de vídeo (lote IMAGE, [quadros,H,W,C]). Aceita nós de sequência de imagens. Os quadros são compactados automaticamente uma única vez antes do envio, conforme a quantidade (por exemplo, de 4 a 6: lado maior de 768 px, qualidade 70). A resolução da prévia não muda."
       }
     },
     "outputs": {
       "0": {
         "name": "Saída do Prompt",
-        "tooltip": "Legenda do vídeo gerada"
+        "tooltip": "Descrição que o modelo gera com base em todos os quadros de vídeo extraídos nesta execução."
       },
       "1": {
         "name": "Frames de Visualização",
@@ -338,13 +356,13 @@
     "inputs": {
       "kontext": {
         "name": "Preset Kontext",
-        "tooltip": "Escolha um preset Kontext; o nó devolve o prompt de sistema salvo nele, sem chamar modelo."
+        "tooltip": "Escolha um preset KonText para obter o conteúdo com o prefixo e o sufixo compartilhados. Presets antigos são retornados sem alterações."
       }
     },
     "outputs": {
       "0": {
         "name": "Prompt de sistema",
-        "tooltip": "O prompt de sistema salvo no preset escolhido."
+        "tooltip": "Prompt de sistema do preset KonText escolhido, para uso nos nós seguintes."
       }
     }
   }

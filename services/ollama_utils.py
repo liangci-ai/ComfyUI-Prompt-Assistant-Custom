@@ -137,14 +137,13 @@ def should_retry_without_ollama_think(payload: Dict[str, Any], result: Dict[str,
     if "think" not in payload or result.get("success"):
         return False
 
-    error_text = str(result.get("error", "")).lower()
-    return (
-        "think" in error_text
-        or "support" in error_text
-        or "invalid" in error_text
-        or "unknown field" in error_text
-        or "unsupported" in error_text
-    )
+    # Only retry rejected think fields, not authentication errors, bad models or partial output.
+    if result.get('status_code') not in (200, 400, 422) or result.get('partial'):
+        return False
+    error_text = str(result.get('error', '')).lower()
+    return 'think' in error_text and any(word in error_text for word in (
+        'does not support', 'not supported', 'unsupported', 'invalid', 'unknown field',
+        'unmarshal', 'unexpected', 'not allowed', 'must be', '不支持', '无效'))
 
 
 def is_ollama_reasoning_only_response(result: Dict[str, Any]) -> bool:

@@ -65,6 +65,8 @@ function protectAndExtract(html, options = {}) {
   const texts = [];
   const placeholders = [];
   let index = 0;
+  let prefix = PH_PREFIX;
+  while (body.innerHTML.includes(prefix)) prefix += 'T';
 
   const walker = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT, {
     acceptNode(node) {
@@ -96,7 +98,7 @@ function protectAndExtract(html, options = {}) {
     const { lead, core, trail } = splitLeadingTrailing(node.nodeValue, opts.keepSurroundingPunctuation);
     if (!core) continue; // 全是空白或标点且设置保持
 
-    const ph = `${PH_PREFIX}${index}${PH_SUFFIX}`;
+    const ph = `${prefix}${index}${PH_SUFFIX}`;
     texts.push(core);
     placeholders.push(ph);
     nodeRecords.push({ node, lead, trail, ph });
@@ -117,7 +119,7 @@ function protectAndExtract(html, options = {}) {
       if (alt && alt.trim() && !isInCodeContext(img)) {
         const { lead, core, trail } = splitLeadingTrailing(alt, opts.keepSurroundingPunctuation);
         if (!core) continue;
-        const ph = `${PH_PREFIX}${index}${PH_SUFFIX}`;
+        const ph = `${prefix}${index}${PH_SUFFIX}`;
         texts.push(core);
         placeholders.push(ph);
         imgAltRecords.push({ el: img, lead, trail, ph });
@@ -140,14 +142,16 @@ function protectAndExtract(html, options = {}) {
 
 // 回填翻译
 function restoreWithTranslations(placeholderHTML, placeholders, translations) {
-  let html = placeholderHTML;
-  for (let i = 0; i < placeholders.length; i++) {
-    const ph = placeholders[i];
-    const tr = translations[i] ?? '';
-    // 只替换一次以保持顺序
-    html = html.replace(ph, tr);
+  // A translation is text, including inside alt="...". Replace in one pass so $&,
+  // markup and placeholder-like output cannot modify the original document.
+  if (!placeholders.length) return placeholderHTML;
+  if (placeholders.length === 1) translations = [translations.join('\n')];
+  if (translations.length !== placeholders.length || translations.some(t => !t?.trim())) {
+    throw new Error('译文段落与原文不匹配，已保留原笔记');
   }
-  return html;
+  const entities = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  const values = new Map(placeholders.map((ph, i) => [ph, translations[i].replace(/[&<>"']/g, c => entities[c])]));
+  return placeholderHTML.replace(/⟪T+\d+⟫/g, ph => values.get(ph) ?? ph);
 }
 
 export const MarkdownNoteTranslate = {

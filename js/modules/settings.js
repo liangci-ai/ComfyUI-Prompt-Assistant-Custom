@@ -26,6 +26,7 @@ import {
 
 import { apiConfigManager } from "./apiConfigManager.js";
 import { rulesConfigManager } from "./rulesConfigManager.js";
+import { openUsageGuide } from './usageGuide.js';
 import {
     createSettingsDialog,
     closeModalWithAnimation,
@@ -494,9 +495,7 @@ export async function registerSettings() {
         patchToastLocalization();
         syncGlobalUiLocalization();
 
-        app.registerExtension({
-            name: "PromptAssistant.Settings",
-            settings: localizeSettingsPayload([
+        const settings = localizeSettingsPayload([
                 {
                     id: UI_LANGUAGE_SETTING_ID,
                     name: "界面语言",
@@ -520,7 +519,7 @@ export async function registerSettings() {
                     category: ["✨提示词小助手", "小助手功能开关", "总开关"],
                     type: "boolean",
                     defaultValue: true,
-                    tooltip: "关闭后，提示词小助手所有功能将禁用",
+                    tooltip: "关闭前端小助手；已添加到工作流的节点仍可执行。",
                     onChange: async (value) => {
                         try {
                             // 获取当前状态，用于判断是否是初始化
@@ -835,7 +834,7 @@ export async function registerSettings() {
                     category: ["✨提示词小助手", "翻译功能设置", "翻译缓存"],
                     type: "boolean",
                     defaultValue: true,
-                    tooltip: "开启后，如果翻译内容翻译过，则使用历史翻译结果，避免相同内容重复翻译改变原意。如果需要重新翻译，请随便加一个空格即可跳过缓存。",
+                    tooltip: "命中缓存时复用翻译结果。需要重新请求时，可先关闭使用翻译缓存。",
                     onChange: (value) => {
                         const oldValue = FEATURES.useTranslateCache;
                         FEATURES.useTranslateCache = value;
@@ -1012,7 +1011,7 @@ export async function registerSettings() {
                     category: ["✨提示词小助手", "系统", "流式体验"],
                     type: "boolean",
                     defaultValue: true,
-                    tooltip: "开启时，翻译、扩写、识别等功能将以逐字生成的流式效果显示；关闭时则恢复为全部生成后一次性显示的阻塞模式。",
+                    tooltip: "控制小助手生成时的显示效果。图像反推节点实际使用流式还是非流式，由请求模式决定。",
                     onChange: (value) => {
                         FEATURES.enableStreaming = value;
                         logger.log(`流式输出开关 - 已${value ? "启用" : "禁用"}`);
@@ -1159,6 +1158,26 @@ export async function registerSettings() {
 
 
 
+                {
+                    id: 'PromptAssistant.Settings.UsageGuide',
+                    name: '使用说明',
+                    category: ['✨提示词小助手', '使用说明', '使用说明'],
+                    tooltip: '查找功能、节点参数及其所在位置，不会运行工作流。',
+                    type: () => {
+                        const row = document.createElement('div');
+                        row.className = 'promptwidget-settings-row';
+                        const cell = document.createElement('div');
+                        cell.className = 'promptwidget-settings-value';
+                        const button = document.createElement('button');
+                        button.type = 'button';
+                        button.className = 'p-button p-component';
+                        button.textContent = tUI('打开使用说明');
+                        button.addEventListener('click', () => openUsageGuide(settings, button));
+                        cell.append(button);
+                        row.append(cell);
+                        return row;
+                    }
+                },
                 // 关于插件信息
                 {
                     id: "PromptAssistant.Settings.About",
@@ -1321,12 +1340,12 @@ export async function registerSettings() {
 
                                 // 检查图片是否已开始加载（naturalHeight > 0 说明图片正在加载）
                                 if (wechatQrImg.naturalHeight > 0) {
-                                    Logger.log(2, '远程二维码加载中，延长等待时间');
+                                    logger.debug('远程二维码加载中，延长等待时间');
                                     // 图片已开始加载，继续等待 onload，取消超时回退
                                     if (qrFallbackTimer) { clearTimeout(qrFallbackTimer); qrFallbackTimer = null; }
                                 } else {
                                     // 图片未开始加载，可能是网络问题，回退到本地
-                                    Logger.log(1, '远程二维码加载超时，切换到本地备用图');
+                                    logger.warn('远程二维码加载超时，切换到本地备用图');
                                     loadLocalQr();
                                 }
                             }, 3000); // 延长到 3 秒，给远程图片更多加载时间
@@ -1377,7 +1396,30 @@ export async function registerSettings() {
                     }
                 },
 
-                // 全局最大Token数覆盖：0 = 不覆盖（跟随各模型配置），>0 = 所有请求都用这个值
+                {
+                    id: 'PromptAssistant.Settings.CaptionRequestMode',
+                    name: '图像反推节点 · 默认请求模式',
+                    category: ['✨提示词小助手', '配置', '反推请求模式'],
+                    type: 'combo',
+                    options: [
+                        { text: '标准（流式）', value: 'standard' },
+                        { text: '标准（非流式）', value: 'json' },
+                        { text: '精简（非流式）', value: 'minimal' },
+                    ],
+                    defaultValue: 'standard',
+                    tooltip: '优先级：节点 > API 管理器中的视觉模型 > 此设置。非流式仅适用于 OpenAI 兼容服务。精简模式不发思考、采样和 Token 上限。',
+                    onChange: value => window.dispatchEvent(new CustomEvent('pa:caption-mode', { detail: value })),
+                },
+                {
+                    id: 'PromptAssistant.Settings.CaptionTiming',
+                    name: '图像反推节点 · 分阶段计时',
+                    category: ['✨提示词小助手', '配置', '反推计时'],
+                    type: 'boolean',
+                    defaultValue: false,
+                    tooltip: '在终端显示每次调用的图像处理、客户端准备、请求次数和总耗时。流式请求另显示首段正文时间。不记录图片、规则或密钥。',
+                },
+
+                // 全局最大Token数覆盖
                 {
                     id: "PromptAssistant.Settings.VisionMaxTokens",
                     name: "全局最大Token数（0=不覆盖）",
@@ -1391,7 +1433,7 @@ export async function registerSettings() {
                     attrs: { min: 0, max: 262144, step: 256 },
                     sortOrder: 10,
                     defaultValue: 0,
-                    tooltip: "对所有请求（图像/视频反推、翻译、扩写）强制使用的 max_tokens。0 = 不覆盖，跟随「API 管理器」里每个模型自己的「最大Token数」；填正数（如 8192、16384、32768）则所有请求都用这个值。可以拖动滑杆，也可以直接点右边的数字框输入任意值（范围 0-262144）。注意：这个额度包含模型思考消耗的 token（思考 + 正文共用），真正能输出多长由服务商与模型决定。",
+                    tooltip: '0 跟随模型；正数优先于模型上限。精简模式不发送上限。部分服务的思考与正文共用额度，实际限制由服务商决定。',
                     onChange: (value) => {
                         const number = Math.max(0, Math.floor(Number(value) || 0));
                         logger.log(`全局最大Token数覆盖 - 已设为 ${number === 0 ? "不覆盖（跟随各模型配置）" : number}`);
@@ -1406,7 +1448,7 @@ export async function registerSettings() {
                     category: ["✨提示词小助手", "配置", "输出与截断"],
                     type: "boolean",
                     defaultValue: true,
-                    tooltip: "开启后，即使「启用高级参数」是关闭状态，翻译/扩写等普通请求也会带上 max_tokens（数值取该模型在「模型参数设置」里配置的「最大Token数」）。部分服务商在不传该参数时用很小的默认值（2048/4096），长内容会被提前截断。若服务商因未知参数报错，请关闭本项。",
+                    tooltip: '高级参数关闭时仍发送最大 Token 数，避免长输出被截断。图像反推标准模式下，全局正数或协议必填时始终发送；精简模式始终省略。',
                     onChange: (value) => {
                         logger.log(`总是发送最大Token数 - 已${value ? "启用" : "禁用"}`);
                     }
@@ -1440,8 +1482,8 @@ export async function registerSettings() {
                     }
                 },
 
-            ])
-        });
+            ]);
+        app.registerExtension({ name: 'PromptAssistant.Settings', settings });
 
         logger.log("小助手设置注册成功");
         return true;

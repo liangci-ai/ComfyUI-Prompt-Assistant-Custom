@@ -3,6 +3,7 @@
  * 提供通用的弹窗管理功能
  */
 
+import { app } from '../../../../scripts/app.js';
 import { logger } from './logger.js';
 import { UIToolkit } from "./UIToolkit.js";
 import { promptAssistant } from "../modules/PromptAssistant.js";
@@ -12,6 +13,7 @@ class PopupManager {
     // 保存当前活动弹窗及其信息
     static activePopup = null;
     static activePopupInfo = null;
+    static _showRequest = 0;
     static eventHandlers = {
         mousedown: null,
         keydown: null,
@@ -28,53 +30,24 @@ class PopupManager {
      * 显示弹窗，确保同时只有一个弹窗显示
      */
     static async showPopup(options) {
-        const { popup, anchorButton, buttonInfo, onClose, preventCloseOnElementTypes = [], enableResize = false } = options;
-
-        // Close any open context menus first
+        const { popup } = options;
+        if (this.activePopup === popup) return popup;
+        const request = ++this._showRequest;
         const { buttonMenu } = await import('../services/btnMenu.js');
-        buttonMenu.hideMenu();
+        if (request === this._showRequest) await buttonMenu.hideMenu();
 
-        // 如果已有其他弹窗，先关闭它
-        if (this.activePopup && this.activePopup !== popup) {
-            // 【关键】标记正在切换弹窗
-            this._isTransitioning = true;
-
-            // 清除当前活动弹窗引用，避免hidePopup中的状态冲突
-            this.activePopup = null;
-            this.activePopupInfo = null;
-
-            // 清理所有事件监听器
-            this.cleanupAllEventListeners();
-
-            // 关闭旧弹窗
-            if (oldPopupInfo && oldPopupInfo.onClose) {
-                try {
-                    oldPopupInfo.onClose();
-                } catch (error) {
-                    logger.error(`执行关闭回调失败: ${error.message}`);
-                }
+        // 快速切换或关闭时，过期请求不能在动画结束后重新打开旧窗口。
+        const switching = request === this._showRequest && !!this.activePopup;
+        if (switching) this._isTransitioning = true;
+        try {
+            if (switching) await this.hidePopup(this.activePopup);
+            if (request !== this._showRequest || options.buttonInfo?.widget?.isDestroyed) {
+                options.onClose?.();
+                return null;
             }
-
-            // 添加关闭动画
-            const isPopupUp = oldPopup.classList.contains('popup-up');
-            oldPopup.classList.add(isPopupUp ? 'popup-closing-up' : 'popup-closing-down');
-
-            // 等待动画完成后再显示新弹窗
-            return new Promise(resolve => {
-                setTimeout(() => {
-                    if (oldPopup.parentNode) {
-                        oldPopup.parentNode.removeChild(oldPopup);
-                    }
-                    // 显示新弹窗
-                    this._showNewPopup(options);
-                    // 清除切换标记
-                    this._isTransitioning = false;
-                    resolve();
-                }, 200);
-            });
-        } else {
-            // 没有活动弹窗，直接显示新弹窗
-            return Promise.resolve(this._showNewPopup(options));
+            return this._showNewPopup(options);
+        } finally {
+            if (switching) this._isTransitioning = false;
         }
     }
 
@@ -116,7 +89,7 @@ class PopupManager {
         if (enableResize) {
             // 使用 setTimeout 确保在 DOM 完全渲染后再添加调节功能
             setTimeout(() => {
-                this.setupResizeEvents(popup);
+                if (this.activePopup === popup) this.setupResizeEvents(popup);
             }, 0);
         }
 
@@ -143,12 +116,6 @@ class PopupManager {
                 this.eventHandlers[event] = null;
             }
         });
-
-        // 恢复原始的选择变化事件处理函数
-        if (window.app?.canvas && this.activePopup?._originalOnSelectionChange) {
-            window.app.canvas.onSelectionChange = this.activePopup._originalOnSelectionChange;
-            this.activePopup._originalOnSelectionChange = null;
-        }
 
         // 执行弹窗自身的清理函数
         if (this.activePopup && typeof this.activePopup._cleanup === 'function') {
@@ -269,6 +236,7 @@ class PopupManager {
         }
 
         popup._cleanupFunctions.push(() => {
+            handleMouseUp();
             titleBar.removeEventListener('mousedown', handleMouseDown);
             // 确保清理可能残留的事件监听器
             document.removeEventListener('mousemove', handleMouseMove);
@@ -314,6 +282,7 @@ class PopupManager {
         // 窗口大小调节相关变量
         let isResizing = false;
         let startX, startY, startWidth, startHeight;
+        let previousUserSelect, previousCursor;
         const minWidth = 300; // 最小宽度
         const minHeight = 200; // 最小高度
 
@@ -340,6 +309,8 @@ class PopupManager {
             popup.style.transition = 'none';
 
             // 阻止文本选择
+            previousUserSelect = document.body.style.userSelect;
+            previousCursor = document.body.style.cursor;
             document.body.style.userSelect = 'none';
             document.body.style.cursor = 'nw-resize';
 
@@ -388,8 +359,8 @@ class PopupManager {
             popup.style.transition = '';
 
             // 恢复默认样式
-            document.body.style.userSelect = '';
-            document.body.style.cursor = '';
+            document.body.style.userSelect = previousUserSelect;
+            document.body.style.cursor = previousCursor;
 
             // 移除临时的事件监听器
             document.removeEventListener('mousemove', handleResizeMove, { capture: true });
@@ -413,15 +384,17 @@ class PopupManager {
         resizeHandle.addEventListener('mousedown', handleResizeStart, { capture: true });
 
         // 添加鼠标悬停效果来提高可见性
-        resizeHandle.addEventListener('mouseenter', () => {
+        const showHandle = () => {
             resizeHandle.style.opacity = '1';
-        });
+        };
 
-        resizeHandle.addEventListener('mouseleave', () => {
+        const fadeHandle = () => {
             if (!isResizing) {
                 resizeHandle.style.opacity = '0.7';
             }
-        });
+        };
+        resizeHandle.addEventListener('mouseenter', showHandle);
+        resizeHandle.addEventListener('mouseleave', fadeHandle);
 
         // 改进清理函数的保存方式，避免覆盖
         if (!popup._cleanupFunctions) {
@@ -430,15 +403,20 @@ class PopupManager {
 
         popup._cleanupFunctions.push(() => {
             resizeHandle.removeEventListener('mousedown', handleResizeStart, { capture: true });
-            resizeHandle.removeEventListener('mouseenter', () => { });
-            resizeHandle.removeEventListener('mouseleave', () => { });
+            resizeHandle.removeEventListener('mouseenter', showHandle);
+            resizeHandle.removeEventListener('mouseleave', fadeHandle);
             // 确保清理可能残留的事件监听器
             document.removeEventListener('mousemove', handleResizeMove, { capture: true });
             document.removeEventListener('mouseup', handleResizeEnd, { capture: true });
 
-            // 恢复默认样式
-            document.body.style.userSelect = '';
-            document.body.style.cursor = '';
+            if (isResizing) {
+                isResizing = false;
+                popup.classList.remove('resizing');
+                popup.style.transition = '';
+                document.body.style.userSelect = previousUserSelect;
+                document.body.style.cursor = previousCursor;
+            }
+            resizeHandle.remove();
         });
 
         // 如果还没有总的清理函数，创建一个
@@ -529,23 +507,16 @@ class PopupManager {
         // 清理之前的事件监听器
         this.cleanupAllEventListeners();
 
-        // 保存原始的选择变化事件处理函数
-        if (window.app?.canvas) {
-            popup._originalOnSelectionChange = window.app.canvas.onSelectionChange;
-
-            // 重写选择变化事件处理函数
-            window.app.canvas.onSelectionChange = (...args) => {
-                // 如果弹窗已经不存在，恢复原始处理函数
-                if (!popup.isConnected) {
-                    if (popup._originalOnSelectionChange) {
-                        window.app.canvas.onSelectionChange = popup._originalOnSelectionChange;
-                    }
+        // 仅在钩子仍归本弹窗所有时恢复，避免覆盖后注册的第三方回调。
+        const canvas = app.canvas;
+        const originalSelectionChange = canvas?.onSelectionChange;
+        let selectionHandler;
+        if (canvas) {
+            selectionHandler = (...args) => {
+                originalSelectionChange?.apply(canvas, args);
+                if (!popup.isConnected || this.activePopup !== popup) {
+                    if (canvas.onSelectionChange === selectionHandler) canvas.onSelectionChange = originalSelectionChange;
                     return;
-                }
-
-                // 调用原始处理函数
-                if (popup._originalOnSelectionChange) {
-                    popup._originalOnSelectionChange.apply(window.app.canvas, args);
                 }
 
                 // 获取当前聚焦的元素
@@ -587,6 +558,7 @@ class PopupManager {
                     onClose();
                 }
             };
+            canvas.onSelectionChange = selectionHandler;
         }
 
         // 记录鼠标点击时间，用于避免双击问题
@@ -722,9 +694,12 @@ class PopupManager {
             document.removeEventListener('focus', handleFocus, true);
 
             // 恢复原始的选择变化事件处理函数
-            if (window.app?.canvas && popup._originalOnSelectionChange) {
-                window.app.canvas.onSelectionChange = popup._originalOnSelectionChange;
-                popup._originalOnSelectionChange = null;
+            if (canvas && canvas.onSelectionChange === selectionHandler) {
+                canvas.onSelectionChange = originalSelectionChange;
+            }
+            // 拖动和缩放使用了独立的全局监听器，也要一同释放。
+            for (const cleanup of popup._cleanupFunctions?.splice(0) || []) {
+                try { cleanup(); } catch (error) { logger.warn(`弹窗清理失败: ${error.message}`); }
             }
         };
 
@@ -741,6 +716,7 @@ class PopupManager {
         if (this.activePopup === popup) {
             // 保存信息用于下面的回调
             const popupInfo = this.activePopupInfo;
+            onClose ??= popupInfo?.onClose;
 
             // 执行弹窗自身的清理函数
             if (popup._cleanup && typeof popup._cleanup === 'function') {
@@ -759,26 +735,12 @@ class PopupManager {
             // 清理所有事件监听器
             this.cleanupAllEventListeners();
 
-            // 重置中央按钮状态
-            if (popupInfo && popupInfo.buttonInfo) {
-                const { widget, buttonId } = popupInfo.buttonInfo;
-                // 无论按钮状态如何，都强制重置
-                UIToolkit.setActiveButton(null);
-                // 强制更新所有实例的可见性
-                promptAssistant.updateAllInstancesVisibility();
-                // 强制更新当前widget的状态
-                if (widget) {
-                    promptAssistant.updateAssistantVisibility(widget);
-                }
-            }
+            // 重置按钮和实例状态
+            UIToolkit.setActiveButton(null);
+            promptAssistant.updateAllInstancesVisibility();
+            const widget = popupInfo?.buttonInfo?.widget;
+            if (widget) promptAssistant.updateAssistantVisibility(widget);
 
-            // 即使没有buttonInfo，也尝试更新所有实例状态
-            if (!popupInfo || !popupInfo.buttonInfo) {
-                UIToolkit.setActiveButton(null);
-                promptAssistant.updateAllInstancesVisibility();
-            }
-
-            // 执行关闭回调
             if (typeof onClose === 'function') {
                 try {
                     onClose();
@@ -795,7 +757,7 @@ class PopupManager {
         // 动画结束后移除元素
         return new Promise(resolve => {
             setTimeout(() => {
-                if (popup.parentNode) {
+                if (this.activePopup !== popup && popup.parentNode) {
                     popup.parentNode.removeChild(popup);
                 }
                 resolve();
@@ -807,89 +769,11 @@ class PopupManager {
      * 关闭所有打开的弹窗
      */
     static async closeAllPopups() {
-        if (this.activePopup) {
-            // 保存当前活动弹窗信息
-            const popupInfo = this.activePopupInfo;
-            const activePopup = this.activePopup;
-
-            // 执行弹窗自身的清理函数
-            if (activePopup._cleanup && typeof activePopup._cleanup === 'function') {
-                try {
-                    activePopup._cleanup();
-                    activePopup._cleanup = null; // 防止重复调用
-                } catch (error) {
-                    logger.error(`执行弹窗清理函数失败: ${error.message}`);
-                }
-            }
-
-            // 清除活跃弹窗引用
-            this.activePopup = null;
-            this.activePopupInfo = null;
-
-            // 清理所有事件监听器
-            this.cleanupAllEventListeners();
-
-            // 重置中央按钮状态
-            if (popupInfo && popupInfo.buttonInfo) {
-                const { widget, buttonId } = popupInfo.buttonInfo;
-                // 无论按钮状态如何，都强制重置
-                UIToolkit.setActiveButton(null);
-                // 强制更新所有实例的可见性
-                promptAssistant.updateAllInstancesVisibility();
-                // 强制更新当前widget的状态
-                if (widget) {
-                    promptAssistant.updateAssistantVisibility(widget);
-                }
-            }
-
-            // 即使没有buttonInfo，也尝试更新所有实例状态
-            if (!popupInfo || !popupInfo.buttonInfo) {
-                UIToolkit.setActiveButton(null);
-                promptAssistant.updateAllInstancesVisibility();
-            }
-
-            // 执行关闭回调
-            if (popupInfo && popupInfo.onClose) {
-                try {
-                    popupInfo.onClose();
-                } catch (error) {
-                    logger.error(`执行关闭回调失败: ${error.message}`);
-                }
-            }
-        }
-
-        // 获取所有弹窗
-        const popups = document.querySelectorAll('.popup_container');
-        const closePromises = [];
-
-        // 为所有弹窗添加关闭动画
-        popups.forEach(popup => {
-            // 执行弹窗自身的清理函数
-            if (popup._cleanup && typeof popup._cleanup === 'function') {
-                try {
-                    popup._cleanup();
-                    popup._cleanup = null; // 防止重复调用
-                } catch (error) {
-                    logger.error(`执行弹窗清理函数失败: ${error.message}`);
-                }
-            }
-
-            const isPopupUp = popup.classList.contains('popup-up');
-            popup.classList.add(isPopupUp ? 'popup-closing-up' : 'popup-closing-down');
-
-            // 添加到Promise数组
-            closePromises.push(new Promise(resolve => {
-                setTimeout(() => {
-                    if (popup.parentNode) {
-                        popup.parentNode.removeChild(popup);
-                    }
-                    resolve();
-                }, 200);
-            }));
-        });
-
-        // 等待所有弹窗关闭完成
-        await Promise.all(closePromises);
+        ++this._showRequest;
+        // 使用同一关闭流程，确保回调、清理和动画仅执行一次。
+        const popups = new Set(document.querySelectorAll('.popup_container'));
+        if (this.activePopup) popups.add(this.activePopup);
+        await Promise.all(Array.from(popups, popup => this.hidePopup(popup)));
 
         logger.debug('弹窗管理 | 动作:关闭所有弹窗');
     }

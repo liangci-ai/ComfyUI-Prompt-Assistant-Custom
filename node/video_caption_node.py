@@ -14,14 +14,10 @@ V3 迁移说明：
     - 保留对模型最大支持帧数的检测与截断逻辑
 """
 
-import base64
 import hashlib
-from io import BytesIO
-from typing import List, Optional, Tuple
+from typing import List, Optional
 
-import numpy as np
 import torch
-from PIL import Image as PILImage
 
 from comfy.model_management import InterruptProcessingException
 from comfy_api.latest import io
@@ -34,10 +30,8 @@ from ..utils.common import (
 )
 from ..services.thinking_control import (
     THINKING_LEVEL_DEFAULT,
-    THINKING_LEVEL_OFF,
     THINKING_LEVELS,
-    build_thinking_suppression,
-    resolve_thinking_params,
+    service_thinking,
 )
 from .base import VLMNodeBase
 
@@ -89,9 +83,7 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
                     "video_frames",
                     tooltip=(
                         "视频帧序列（IMAGE batch，[帧数,H,W,C]），适合接图像序列类节点。"
-                        "抽帧后先在本地按帧数压一次（≤4 帧最长边 1024/质量 85，≤8 帧 896/80，更多帧 768/75），"
-                        "发给 AI 前还会按图片数量再压一次（如 4-6 帧 768/质量 70），"
-                        "所以实际发送尺寸会比本地这一步更小；本节点暂未提供压缩开关"
+                        "实际发送前按帧数自动压缩一次（如 4-6 帧最长边 768/质量 70），不改变预览帧分辨率"
                     ),
                     optional=True
                 ),
@@ -164,7 +156,7 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
                     default=default_service,
                     tooltip=(
                         "本次视频反推使用的视觉模型服务。"
-                        "服务商与模型在设置里的「API 管理器」配置，也可以在反推按钮上右键切换"
+                        "服务商与模型在设置里的「API 管理器」配置"
                     )
                 ),
                 # 思考档位（前端会按当前所选模型自动裁剪可选项）
@@ -172,7 +164,7 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
                     "thinking_level",
                     options=THINKING_LEVELS,
                     default=THINKING_LEVEL_DEFAULT,
-                    tooltip="控制本次调用是否开启模型思考以及思考强度。「默认」= 完全不发送思考相关参数，由服务商与模型自己决定；「关闭」= 走关闭逻辑（发送抑制参数，必要时附加「不要思考」的提示词指令）；低 / 中 / 高 / 超高 会按该模型在 API 管理器里设置的「思考参数风格」翻译成 reasoning_effort、thinking.budget_tokens、thinkingConfig 等参数。某个模型能用哪几档由你在「API 管理器 → 右键模型 → 修改模型参数设置」里勾选。",
+                    tooltip="「默认」不发送思考参数；「关闭」会尽量关闭思考。低 / 中 / 高 / 超高 / max / ultra 按模型的思考参数风格发送，部分档位可能映射到相同参数。可在「API 管理器 → 右键模型 → 修改模型参数设置」里勾选可用档位。",
                 ),
                 io.Boolean.Input(
                     "ollama_auto_unload",
@@ -188,15 +180,14 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
                     max=0xffffffffffffffff,
                     control_after_generate=True,
                     tooltip=(
-                        "反推本身是确定性的，这个值只用于判断是否重跑："
-                        "改成非固定值（randomize 等）会强制重新执行"
+                        "改变种子会让 ComfyUI 重新执行；种子不发送给模型，不保证相同回答。"
                     )
                 ),
             ],
             outputs=[
                 io.String.Output(
                     "caption_text",
-                    tooltip="视频反推得到的描述文本；开启合并模式时是所有帧结果合并后的一段文本"
+                    tooltip="模型根据本次抽取的所有视频帧生成的描述文本"
                 ),
                 io.Image.Output(
                     "preview_frames",
@@ -222,32 +213,18 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
         user_hint_hash = hashlib.md5((user_prompt or "").encode('utf-8')).hexdigest()
         indices_hash = hashlib.md5((manual_indices or "").encode('utf-8')).hexdigest()
 
-        # 从两个输入端口中提取有效张量，用于哈希计算
-        effective_frames = cls._resolve_input_tensor(video_frames, video)
-
-        video_hash = ""
-        if effective_frames is not None and hasattr(effective_frames, "shape"):
-            try:
-                if len(effective_frames.shape) == 4:
-                    total = effective_frames.shape[0]
-                    idxs = [0, total // 2, total - 1] if total > 2 else list(range(total))
-                    hash_data = b""
-                    for idx in idxs:
-                        h, w = effective_frames.shape[1:3]
-                        ch, cw = h // 2, w // 2
-                        sz = min(50, h // 4, w // 4)
-                        patch = effective_frames[
-                            idx,
-                            max(0, ch - sz):min(h, ch + sz),
-                            max(0, cw - sz):min(w, cw + sz),
-                            0
-                        ].cpu().numpy().tobytes()
-                        hash_data += patch
-                    video_hash = hashlib.md5(hash_data).hexdigest()
-                else:
-                    video_hash = str(effective_frames.shape)
-            except Exception:
-                video_hash = "hash_error"
+        # ComfyUI 的连线输入由上游签名负责，指纹阶段不提前解码整个 VIDEO。
+        lazy_video = callable(getattr(video, 'get_components', None))
+        frames = cls._resolve_input_tensor(video_frames, None if lazy_video else video)
+        video_hash = id(video) if lazy_video else None
+        if frames is not None:
+            digest = hashlib.blake2b(digest_size=16)
+            digest.update(str((tuple(frames.shape), frames.dtype)).encode())
+            # 直接传入张量时涵盖所选帧的所有像素，不再只看三帧中心的红色通道。
+            indices = cls._frame_indices(frames.shape[0], sampling_mode, frame_count, manual_indices)
+            for idx in indices:
+                digest.update(frames[idx].detach().cpu().contiguous().view(torch.uint8).numpy())
+            video_hash = digest.digest()
 
         return hash((
             video_hash,
@@ -261,7 +238,9 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
             vlm_service,
             bool(ollama_auto_unload),
             seed,
-            thinking_level
+            thinking_level,
+            cls._model_fingerprint(vlm_service, 'vlm'),
+            None if custom_rule and custom_rule_content else cls._rule_fingerprint('video', rule),
         ))
 
     # -------------------------------------------------------------------------
@@ -283,7 +262,7 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
         - 带有 frames/video 属性的对象
         """
         # 优先使用 IMAGE batch 端口
-        if video_frames is not None and video_frames.numel() > 0:
+        if isinstance(video_frames, torch.Tensor) and video_frames.numel() > 0:
             return video_frames
 
         # 尝试从 VIDEO 端口提取
@@ -293,54 +272,34 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
         if isinstance(video, torch.Tensor):
             return video if video.numel() > 0 else None
 
-        # ComfyUI V3 原生 VideoInput 对象（io.Video 类型）
-        # 通过 get_components().images 提取帧张量（形状 [N, H, W, C]）
-        try:
-            from comfy_api.input import VideoInput as _VideoInput
-            if isinstance(video, _VideoInput):
-                components = video.get_components()
-                tensor = components.images
-                if isinstance(tensor, torch.Tensor) and tensor.numel() > 0:
-                    return tensor
-                return None
-        except Exception:
-            pass
-
         if isinstance(video, dict):
-            # VHS 节点一般使用 'frames' 或 'video' 键
-            tensor = video.get('frames') or video.get('video')
-            if tensor is not None and isinstance(tensor, torch.Tensor):
-                return tensor if tensor.numel() > 0 else None
-            # 遍历所有值，找第一个 Tensor
-            for v in video.values():
-                if isinstance(v, torch.Tensor) and v.numel() > 0:
-                    return v
+            # Tensor 不能用于布尔 or；不要误取容器内的音频/掩码张量。
+            for key in ('frames', 'video', 'images', *video):
+                tensor = video.get(key)
+                if isinstance(tensor, torch.Tensor) and tensor.ndim == 4 and tensor.numel() > 0:
+                    return tensor
             return None
 
         # 兼容具有 frames/video 属性的对象（兼容旧式 VHS 等节点）
-        for attr in ('frames', 'video'):
+        for attr in ('frames', 'video', 'images'):
             t = getattr(video, attr, None)
             if isinstance(t, torch.Tensor) and t.numel() > 0:
                 return t
 
-        # 最后尝试 get_components() 鸭子类型兼容（非 VideoInput 子类但接口相同）
-        try:
+        # 原生 VideoInput 和相同接口的第三方视频：只解码一次，保留解码异常。
+        if callable(getattr(video, 'get_components', None)):
             components = video.get_components()
-            tensor = components.images
+            if isinstance(components, dict):
+                return cls._resolve_input_tensor(None, components)
+            tensor = getattr(components, 'images', None)
             if isinstance(tensor, torch.Tensor) and tensor.numel() > 0:
                 return tensor
-        except Exception:
-            pass
 
         # 尝试索引访问（少数特殊容器）
         try:
             first = video[0]
-            if isinstance(first, torch.Tensor):
-                return first
-            if isinstance(first, dict):
-                t = first.get('frames') or first.get('video')
-                if isinstance(t, torch.Tensor):
-                    return t
+            if isinstance(first, (torch.Tensor, dict)):
+                return cls._resolve_input_tensor(None, first)
         except Exception:
             pass
 
@@ -414,76 +373,15 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
         return sorted(list(indices))
 
     @classmethod
-    def _extract_frames_and_tensor(
-        cls,
-        tensor: torch.Tensor,
-        sampling_mode: str,
-        frame_count: int,
-        manual_indices: str
-    ) -> Tuple[List[str], torch.Tensor]:
-        """
-        按指定模式从张量中提取帧，同时返回 base64 列表和预览张量。
-
-        参数：
-            tensor        : 形状 [N, H, W, C]（ComfyUI IMAGE 标准）的帧张量
-            sampling_mode : "Auto (Uniform)" 或 "Manual (Indices)"
-            frame_count   : 自动模式下目标帧数
-            manual_indices: 手动模式下的索引字符串
-
-        返回：
-            (base64_list, preview_tensor)
-            - base64_list  : 每帧的 JPEG base64 data URL 列表
-            - preview_tensor: 选中帧的张量，形状 [K, H, W, C]
-        """
-        total = tensor.shape[0]
-
+    def _frame_indices(cls, total, sampling_mode, frame_count, manual_indices):
+        """仅计算索引，等确定模型上限后再复制所需的帧。"""
         if sampling_mode == "Manual (Indices)":
             selected = cls._parse_frame_indices(manual_indices, total)
             if not selected:
                 print(f"{WARN_PREFIX} 手动帧索引无效或为空，回退到均匀采样 8 帧")
                 selected = cls._uniform_sample(total, min(8, total))
-        else:
-            # Auto (Uniform) 模式
-            selected = cls._uniform_sample(total, min(frame_count, total))
-
-        # 提取选中帧张量 [K, H, W, C]
-        preview_tensor = tensor[selected]
-
-        request_frame_count = preview_tensor.shape[0]
-        if request_frame_count <= 4:
-            max_edge = 1024
-            jpeg_quality = 85
-        elif request_frame_count <= 8:
-            max_edge = 896
-            jpeg_quality = 80
-        else:
-            max_edge = 768
-            jpeg_quality = 75
-
-        # 转换为 base64 列表
-        base64_list = []
-        resample_filter = getattr(
-            getattr(PILImage, "Resampling", PILImage),
-            "LANCZOS",
-            PILImage.BICUBIC,
-        )
-        for i in range(preview_tensor.shape[0]):
-            frame_np = (preview_tensor[i].cpu().numpy() * 255).clip(0, 255).astype(np.uint8)
-            img = PILImage.fromarray(frame_np)
-            longest_edge = max(img.size)
-            if longest_edge > max_edge:
-                scale = max_edge / longest_edge
-                new_size = (
-                    max(1, int(img.size[0] * scale)),
-                    max(1, int(img.size[1] * scale)),
-                )
-                img = img.resize(new_size, resample_filter)
-            buf = BytesIO()
-            img.save(buf, format="JPEG", quality=jpeg_quality, optimize=True)
-            encoded = base64.b64encode(buf.getvalue()).decode('utf-8')
-            base64_list.append(f"data:image/jpeg;base64,{encoded}")
-
-        return base64_list, preview_tensor
+            return selected
+        return cls._uniform_sample(total, max(1, min(frame_count or 5, total)))
 
     # -------------------------------------------------------------------------
     # execute（V3 主执行方法）
@@ -515,12 +413,9 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
             # ------------------------------------------------------------------
             # 2. 抽帧（根据模式）
             # ------------------------------------------------------------------
-            frames_data, preview_tensor = cls._extract_frames_and_tensor(
-                input_tensor,
-                sampling_mode or "Auto (Uniform)",
-                frame_count or 5,
-                manual_indices or ""
-            )
+            if input_tensor.ndim != 4 or input_tensor.shape[-1] not in (1, 3, 4):
+                raise ValueError(f"Expected video frames [N,H,W,C], got {tuple(input_tensor.shape)}")
+            selected = cls._frame_indices(input_tensor.shape[0], sampling_mode, frame_count, manual_indices)
 
             # ------------------------------------------------------------------
             # 3. 构建提示词
@@ -535,20 +430,10 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
                 system_prompts = config_manager.get_system_prompts()
                 video_prompts = system_prompts.get('video_prompts', {}) if system_prompts else {}
 
-                template_found = False
-                for key, value in video_prompts.items():
-                    name = value.get('name', key)
-                    category = value.get('category', '')
-                    display_name = f"{category}/{name}" if category else name
-                    if display_name == rule or value.get('name') == rule or key == rule:
-                        system_message = {
-                            "role": value.get('role', 'system'),
-                            "content": value.get('content', '')
-                        }
-                        template_found = True
-                        break
-
-                if not template_found or not system_message or not system_message.get('content'):
+                entry = cls._rule_entry(video_prompts or {}, rule)
+                if entry.get('content'):
+                    system_message = {"role": entry.get('role', 'system'), "content": entry['content']}
+                else:
                     system_message = {"role": "system", "content": "请详细描述这段视频的内容"}
                     rule_name = "Default Rule"
 
@@ -564,15 +449,7 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
             if not service:
                 raise ValueError(f"Service config not found: {vlm_service}")
 
-            vlm_models = service.get('vlm_models', [])
-            target_model = None
-            if model_name:
-                target_model = next((m for m in vlm_models if m.get('name') == model_name), None)
-            if not target_model:
-                target_model = next(
-                    (m for m in vlm_models if m.get('is_default')),
-                    vlm_models[0] if vlm_models else None
-                )
+            target_model = cls._selected_model(service, 'vlm', model_name)
             if not target_model:
                 raise ValueError(f"Service {vlm_service} has no available vision models")
 
@@ -594,18 +471,21 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
             model_full_name = provider_config.get('model')
             max_images = get_model_max_images(model_full_name)
 
-            original_count = len(frames_data)
+            original_count = len(selected)
             truncated_count = 0
             if original_count > max_images:
-                frames_data = frames_data[:max_images]
-                # 同步截断预览张量
-                preview_tensor = preview_tensor[:max_images]
+                # 与旧工作流一致，按时间顺序保留最前面的若干个已选索引。
+                selected = selected[:max_images]
                 truncated_count = original_count - max_images
                 print(
                     f"{WARN_PREFIX} ⚠️ 帧数截断 | "
                     f"原始:{original_count} → 实际:{max_images} | "
                     f"已忽略:{truncated_count}帧 | 模型:{model_full_name}"
                 )
+
+            # 预览与实际请求使用同一批帧，交给服务层 prepare_images_for_api 一次编码。
+            preview_tensor = input_tensor[selected]
+            frames_data = list(preview_tensor.unbind(0))
 
             # 注入帧数元信息，帮助模型逐帧分析
             actual_frame_count = len(frames_data)
@@ -626,13 +506,8 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
             # ------------------------------------------------------------------
             request_id = generate_request_id("video", None, unique_id)
 
-            disable_thinking_enabled = (str(thinking_level or '').strip() == THINKING_LEVEL_OFF)  # 「关闭」档 = 旧版「关闭思维链」开关打开时的效果；其它档位一律不干预
-            thinking_extra = resolve_thinking_params(
-                service_id, model_full_name,
-                disable_thinking=disable_thinking_enabled,
-                level=thinking_level,
-            )
-            model_display = format_model_with_thinking(model_full_name, bool(thinking_extra))
+            thinking_disabled, _ = service_thinking(service, model_full_name, 'vlm', thinking_level)
+            model_display = format_model_with_thinking(model_full_name, thinking_disabled)
             service_display_name = service.get('name', service_id)
 
             log_prepare(
@@ -654,6 +529,7 @@ class VideoCaptionNode(VLMNodeBase, io.ComfyNode):
                 request_id=request_id,
                 custom_provider=service_id,
                 custom_provider_config=provider_config,
+                task_type=TASK_VIDEO_CAPTION,
                 source=SOURCE_NODE,
                 thinking_level=thinking_level
             )

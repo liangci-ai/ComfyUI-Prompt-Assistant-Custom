@@ -23,6 +23,7 @@ class HistoryManager {
     static currentWidgetKey = null; // 当前widgetKey
     static eventCleanups = [];    // 事件清理函数数组
     static activeTooltip = null;  // 当前活动的 tooltip
+    static tooltipCleanup = null;
 
     /**
      * 显示历史记录弹窗
@@ -45,11 +46,12 @@ class HistoryManager {
             const historyList = HistoryCacheService.getHistoryList({
                 nodeId: nodeId,
                 limit: 100,  // 增加限制以确保有足够的历史数据
-                workflowId: app.graph?._workflow_id
+                workflowId: app.graph?._workflow_id || 'unknown'
             });
 
             // 创建新弹窗
             const popup = this._createHistoryPopup({ historyList, nodeId });
+            this.popupInstance = popup;
 
             // 使用PopupManager显示弹窗
             await PopupManager.showPopup({
@@ -58,7 +60,7 @@ class HistoryManager {
                 buttonInfo: params.buttonInfo,
                 onClose: () => {
                     // 清理事件监听
-                    this._cleanupEvents();
+                    if (this.popupInstance === popup) this._cleanupEvents();
                     // 执行传入的关闭回调
                     if (typeof onClose === 'function') {
                         onClose();
@@ -88,6 +90,8 @@ class HistoryManager {
      * 清理所有事件监听
      */
     static _cleanupEvents() {
+        this.popupInstance = null;
+        this._hideTooltip();
         // 执行并清空所有事件清理函数
         if (this.eventCleanups.length > 0) {
             this.eventCleanups.forEach(cleanup => {
@@ -145,12 +149,27 @@ class HistoryManager {
 
         // 保存当前tooltip引用
         this.activeTooltip = tooltip;
+        const lifetime = new AbortController();
+        const hide = () => this._hideTooltip();
+        for (const type of ['pointerdown', 'scroll', 'keydown', 'blur']) {
+            window.addEventListener(type, hide, { capture: true, signal: lifetime.signal });
+        }
+        const observer = new MutationObserver(() => {
+            if (!target.isConnected) this._hideTooltip();
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+        this.tooltipCleanup = () => {
+            lifetime.abort();
+            observer.disconnect();
+            this.tooltipCleanup = null;
+        };
     }
 
     /**
      * 隐藏tooltip
      */
     static _hideTooltip() {
+        this.tooltipCleanup?.();
         if (this.activeTooltip) {
             this.activeTooltip.remove();
             this.activeTooltip = null;

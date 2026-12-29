@@ -11,6 +11,7 @@ from typing import Any, Callable, Dict, Optional
 
 from .base_node import BaseNode
 from ...utils.common import format_api_error
+from ...services.core import HTTPClientPool
 
 
 class LLMNodeBase(BaseNode):
@@ -28,8 +29,7 @@ class LLMNodeBase(BaseNode):
         """
         获取所有可用的 LLM 服务/模型选项列表
 
-        返回格式: ["百度翻译", "智谱/glm-4-flash", "Ollama/qwen3:14b", ...]
-        百度翻译服务无模型概念，仅显示服务名；其他服务显示为"服务名/模型名"格式
+        返回格式: ["智谱/glm-4-flash", "Ollama/qwen3:14b", ...]
 
         返回：
             List[str]: 服务/模型选项列表
@@ -43,9 +43,8 @@ class LLMNodeBase(BaseNode):
             service_name = service.get('name', '')
             service_type = service.get('type', '')
 
-            # 百度翻译特殊处理：仅显示服务名
+            # 百度翻译仅支持翻译，不可用于扩写
             if service_type == 'baidu':
-                options.append(service_name)
                 continue
 
             # 其他服务：遍历 llm_models
@@ -82,7 +81,6 @@ class LLMNodeBase(BaseNode):
 
         # ---硬编码添加百度翻译---
         # 百度翻译使用独立的 baidu_translate 配置，不在 model_services 列表中
-        config_manager.load_config().get('baidu_translate', {})
         # 即使没有配置 app_id，也要显示百度选项
         options.append("百度翻译")
 
@@ -118,27 +116,9 @@ class LLMNodeBase(BaseNode):
             - service_id: 服务 ID（如 'zhipu', 'baidu'）
             - model_name: 模型名称，如果没有则为 None
         """
-        from ...config_manager import config_manager
-
-        # 分割字符串
-        if '/' in service_model_str:
-            service_name, model_name = service_model_str.split('/', 1)
-        else:
-            service_name = service_model_str
-            model_name = None
-
-        # ---特殊处理：百度翻译---
-        if service_name in ['百度翻译', '百度', 'baidu']:
+        if service_model_str in ('百度翻译', '百度', 'baidu'):
             return 'baidu', None
-
-        # 查找对应的 service_id
-        services = config_manager.get_all_services()
-        for service in services:
-            if service.get('name') == service_name:
-                return service.get('id'), model_name
-
-        # 未找到，返回 None
-        return None, None
+        return BaseNode._match_service_model(service_model_str, 'llm')
 
     @classmethod
     def _get_provider_config(
@@ -211,6 +191,9 @@ class LLMNodeBase(BaseNode):
                             task.cancel()
                         # 等待任务取消完成，忽略取消错误
                         loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+                    # 此线程的连接池属于本次事件循环，必须在关闭循环之前释放。
+                    loop.run_until_complete(HTTPClientPool.close_all())
+                    loop.run_until_complete(loop.shutdown_asyncgens())
                 except Exception:
                     pass
                 finally:

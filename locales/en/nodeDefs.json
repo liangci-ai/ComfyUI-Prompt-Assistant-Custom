@@ -5,7 +5,7 @@
     "inputs": {
       "rule": {
         "name": "Rule",
-        "tooltip": "Preset rule for prompt enhancement; the custom rule below is used only when set to Custom"
+        "tooltip": "Select a preset. A non-empty custom rule overrides it when Custom Rule is enabled."
       },
       "custom_rule": {
         "name": "Custom Rule",
@@ -21,18 +21,20 @@
       },
       "llm_service": {
         "name": "LLM Service",
-        "tooltip": "Which API service/model to use for this run; right-click the dropdown to switch services"
+        "tooltip": "Select the service and model for this run. Configure them in API Manager."
       },
       "thinking_level": {
         "name": "Thinking level",
-        "tooltip": "Controls whether and how hard the model thinks for this run. “Default” sends no thinking parameters at all and leaves the decision to the provider/model; “Off” forces the off logic (suppression parameters plus, when needed, a “do not think” instruction in the prompt); Low / Medium / High / Very high are translated into reasoning_effort, thinking.budget_tokens, thinkingConfig and so on, following the “thinking parameter style” you set for this model in the API Manager. Which levels a given model offers is up to the levels you tick in API Manager → right-click the model → model parameter settings.",
+        "tooltip": "Default sends no thinking parameters and leaves the choice to the provider and model. Off only tries to suppress reasoning. The model’s thinking parameter style maps Low / Medium / High / Very high / max / ultra to request parameters. Different levels may send the same parameters. To limit the available levels, right-click the model in API Manager and choose Edit model parameters.",
         "options": {
           "默认（不干预）": "Default (no override)",
           "关闭": "Off",
           "低": "Low",
           "中": "Medium",
           "高": "High",
-          "超高": "Very high"
+          "超高": "Very high",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -41,11 +43,11 @@
       },
       "source_text": {
         "name": "Source Text",
-        "tooltip": "Optional source text sent along as context"
+        "tooltip": "Optional upstream text, merged with User Prompt for enhancement."
       },
       "seed": {
         "name": "Seed",
-        "tooltip": "Output is deterministic: a fixed seed always gives the same result. Use random/increment to force a re-run (ComfyUI uses the seed to decide whether it may reuse its cache)."
+        "tooltip": "Used for ComfyUI caching only, not sent to the model. Change it to rerun. A fixed seed does not guarantee the same answer."
       }
     },
     "outputs": {
@@ -69,11 +71,11 @@
       },
       "multi_image_mode": {
         "name": "Multi Image Mode",
-        "tooltip": "Combined: one API call; Separate: per image"
+        "tooltip": "Multiple ports can be combined or processed separately. A single-port batch always runs per image."
       },
       "rule": {
         "name": "Rule",
-        "tooltip": "Preset rule for this captioning run; the custom rule below is used only when set to Custom"
+        "tooltip": "Preset ignored when Custom Rule is on."
       },
       "custom_rule": {
         "name": "Custom Rule",
@@ -81,7 +83,7 @@
       },
       "custom_rule_content": {
         "name": "Custom Rule Content",
-        "tooltip": "The custom rule text that replaces the preset rule"
+        "tooltip": "Required when Custom Rule is on; ignored otherwise."
       },
       "user_prompt": {
         "name": "User Prompt",
@@ -89,7 +91,7 @@
       },
       "compress_mode": {
         "name": "Compress Mode",
-        "tooltip": "How images are compressed before being sent to the AI. Auto: size/quality picked by image count (1 image -> 1024px, quality 75; more images -> smaller). Off: send the original (sharpest, but slower and pricier; still force-compressed if an edge exceeds 4096 or the payload is too large). Custom: use the two settings below.",
+        "tooltip": "Auto: up to 1024px, JPEG 75 for one image. Off: original dimensions, JPEG 95, not the original file. Over 4096px or the payload limit, auto compression applies. Custom uses the two fields below.",
         "options": {
           "自动（推荐）": "Auto (recommended)",
           "关闭（原图）": "Off (original size)",
@@ -106,27 +108,29 @@
       },
       "vlm_service": {
         "name": "VLM Service",
-        "tooltip": "Which API service/model to use for this run; right-click the dropdown to switch services"
+        "tooltip": "Select a vision model. Right-click the model in API Manager to set request mode and thinking levels."
       },
       "thinking_level": {
         "name": "Thinking level",
-        "tooltip": "Controls whether and how hard the model thinks for this run. “Default” sends no thinking parameters at all and leaves the decision to the provider/model; “Off” forces the off logic (suppression parameters plus, when needed, a “do not think” instruction in the prompt); Low / Medium / High / Very high are translated into reasoning_effort, thinking.budget_tokens, thinkingConfig and so on, following the “thinking parameter style” you set for this model in the API Manager. Which levels a given model offers is up to the levels you tick in API Manager → right-click the model → model parameter settings.",
+        "tooltip": "Default sends no thinking parameters and leaves the choice to the provider and model. Off only tries to suppress reasoning. The model’s thinking parameter style maps Low / Medium / High / Very high / max / ultra to request parameters. Different levels may send the same parameters. To limit the available levels, right-click the model in API Manager and choose Edit model parameters. Minimal mode sends no thinking parameters.",
         "options": {
           "默认（不干预）": "Default (no override)",
           "关闭": "Off",
           "低": "Low",
           "中": "Medium",
           "高": "High",
-          "超高": "Very high"
+          "超高": "Very high",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
         "name": "Auto Unload",
-        "tooltip": "Unload the Ollama model after this request to free VRAM (this node only; the same-named setting only affects the frontend assistant)"
+        "tooltip": "Ollama only: request unloading after the last image. Turn off to avoid repeated model loads."
       },
       "seed": {
         "name": "Seed",
-        "tooltip": "Output is deterministic: a fixed seed always gives the same result. Use random/increment to force a re-run (ComfyUI uses the seed to decide whether it may reuse its cache)."
+        "tooltip": "Used for ComfyUI caching only, not sent to the model. Change it to rerun. A fixed seed does not guarantee the same answer."
       },
       "image_1": {
         "name": "Image 2",
@@ -187,6 +191,16 @@
       "image_15": {
         "name": "Image 16",
         "tooltip": "Image #16. Connecting reveals the next port below."
+      },
+      "request_mode": {
+        "name": "Request mode",
+        "tooltip": "Node > model > global. JSON modes require an OpenAI-compatible endpoint. Minimal sends only model and messages; omitting reasoning settings does not disable reasoning.",
+        "options": {
+          "跟随设置": "Inherit",
+          "标准（流式）": "Standard (stream)",
+          "标准（非流式）": "Standard (JSON)",
+          "精简（非流式）": "Minimal (JSON)"
+        }
       }
     },
     "outputs": {
@@ -196,11 +210,11 @@
       },
       "1": {
         "name": "Prompt List",
-        "tooltip": "Per-image or per-call results"
+        "tooltip": "One result per call. Combined returns one; a single-port batch always runs per image."
       },
       "2": {
         "name": "Sent Size",
-        "tooltip": "Actual size/weight sent to the AI this run, e.g. 1536x2304 -> 683x1024 (scale 0.445x) 4KB; shows \"uncompressed\" when compression is off. Caption coordinates refer to this size."
+        "tooltip": "Original and sent dimensions plus JPEG size. Scale coordinates only if the model returns pixels of the transmitted image."
       }
     }
   },
@@ -222,18 +236,20 @@
       },
       "translate_service": {
         "name": "Translate Service",
-        "tooltip": "Which API service/model to use for this run; right-click the dropdown to switch services"
+        "tooltip": "Select the translation service and model. Configure them in API Manager."
       },
       "thinking_level": {
         "name": "Thinking level",
-        "tooltip": "Controls whether and how hard the model thinks for this run. “Default” sends no thinking parameters at all and leaves the decision to the provider/model; “Off” forces the off logic (suppression parameters plus, when needed, a “do not think” instruction in the prompt); Low / Medium / High / Very high are translated into reasoning_effort, thinking.budget_tokens, thinkingConfig and so on, following the “thinking parameter style” you set for this model in the API Manager. Which levels a given model offers is up to the levels you tick in API Manager → right-click the model → model parameter settings.",
+        "tooltip": "Default sends no thinking parameters and leaves the choice to the provider and model. Off only tries to suppress reasoning. The model’s thinking parameter style maps Low / Medium / High / Very high / max / ultra to request parameters. Different levels may send the same parameters. To limit the available levels, right-click the model in API Manager and choose Edit model parameters. Baidu Translate does not use thinking parameters.",
         "options": {
           "默认（不干预）": "Default (no override)",
           "关闭": "Off",
           "低": "Low",
           "中": "Medium",
           "高": "High",
-          "超高": "Very high"
+          "超高": "Very high",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -242,7 +258,7 @@
       },
       "seed": {
         "name": "Seed",
-        "tooltip": "Output is deterministic: a fixed seed always gives the same result. Use random/increment to force a re-run (ComfyUI uses the seed to decide whether it may reuse its cache)."
+        "tooltip": "Used for ComfyUI caching only, not sent to the model. Change it to rerun. A fixed seed does not guarantee the same answer."
       }
     },
     "outputs": {
@@ -258,7 +274,7 @@
     "inputs": {
       "rule": {
         "name": "Rule",
-        "tooltip": "Preset rule for this video captioning run; the custom rule below is used only when set to Custom"
+        "tooltip": "Select a preset. A non-empty custom rule overrides it when Custom Rule is enabled."
       },
       "custom_rule": {
         "name": "Custom Rule",
@@ -274,7 +290,7 @@
       },
       "vlm_service": {
         "name": "VLM Service",
-        "tooltip": "Which API service/model to use for this run; right-click the dropdown to switch services"
+        "tooltip": "Select the vision service and model. Configure them in API Manager."
       },
       "sampling_mode": {
         "name": "Sampling Mode",
@@ -294,14 +310,16 @@
       },
       "thinking_level": {
         "name": "Thinking level",
-        "tooltip": "Controls whether and how hard the model thinks for this run. “Default” sends no thinking parameters at all and leaves the decision to the provider/model; “Off” forces the off logic (suppression parameters plus, when needed, a “do not think” instruction in the prompt); Low / Medium / High / Very high are translated into reasoning_effort, thinking.budget_tokens, thinkingConfig and so on, following the “thinking parameter style” you set for this model in the API Manager. Which levels a given model offers is up to the levels you tick in API Manager → right-click the model → model parameter settings.",
+        "tooltip": "Default sends no thinking parameters and leaves the choice to the provider and model. Off only tries to suppress reasoning. The model’s thinking parameter style maps Low / Medium / High / Very high / max / ultra to request parameters. Different levels may send the same parameters. To limit the available levels, right-click the model in API Manager and choose Edit model parameters.",
         "options": {
           "默认（不干预）": "Default (no override)",
           "关闭": "Off",
           "低": "Low",
           "中": "Medium",
           "高": "High",
-          "超高": "Very high"
+          "超高": "Very high",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -314,17 +332,17 @@
       },
       "video_frames": {
         "name": "Images",
-        "tooltip": "IMAGE batch of frames. Frames are compressed twice: first locally by count (<=4 frames 1024/q85, <=8 frames 896/80, more 768/75), then in the service by image count (e.g. 4-6 images 768/70). This node has no compression switch yet."
+        "tooltip": "Video frames as an IMAGE batch [frames,H,W,C] from an image sequence node. Frames are automatically compressed once before sending, based on the frame count (e.g. 4–6 frames: longest side 768 px, quality 70). The preview resolution is unchanged."
       },
       "seed": {
         "name": "Seed",
-        "tooltip": "Output is deterministic: a fixed seed always gives the same result. Use random/increment to force a re-run (ComfyUI uses the seed to decide whether it may reuse its cache)."
+        "tooltip": "Used for ComfyUI caching only, not sent to the model. Change it to rerun. A fixed seed does not guarantee the same answer."
       }
     },
     "outputs": {
       "0": {
         "name": "Prompt Output",
-        "tooltip": "Generated video caption"
+        "tooltip": "Description the model generates from all video frames sampled in this run."
       },
       "1": {
         "name": "Preview frames",
@@ -338,13 +356,13 @@
     "inputs": {
       "kontext": {
         "name": "Kontext Preset",
-        "tooltip": "Pick a Kontext preset; the node outputs that preset's saved system prompt verbatim and calls no model."
+        "tooltip": "Choose a KonText preset to output its content with the shared prefix and suffix. Older presets are output verbatim."
       }
     },
     "outputs": {
       "0": {
         "name": "System Prompt",
-        "tooltip": "The saved system prompt of the selected preset."
+        "tooltip": "The selected KonText preset’s system prompt for use by downstream nodes."
       }
     }
   }

@@ -13,6 +13,30 @@ import torch
 from PIL import Image
 
 
+def encode_caption_frame(tensor, max_size, quality, enabled):
+    """从一帧 IMAGE 直接生成最终 JPEG。关闭缩放也仍需把像素编码为文件。"""
+    if tensor.ndim == 4 and tensor.shape[0] == 1:
+        tensor = tensor[0]
+    if tensor.ndim != 3 or tensor.shape[-1] not in (1, 3, 4):
+        raise ValueError(f'图像反推需要 HWC / BHWC 格式的灰度、RGB 或 RGBA 图像：{tuple(tensor.shape)}')
+    values = tensor.detach().to(device='cpu', dtype=torch.float32).numpy()
+    pixels = np.multiply(values, 255.0)
+    np.clip(pixels, 0, 255, out=pixels)
+    pixels = np.rint(pixels, out=pixels).astype(np.uint8)
+    image = Image.fromarray(pixels[..., 0] if pixels.shape[-1] == 1 else pixels)
+    original = image.size
+    if enabled:
+        image.thumbnail(max_size, Image.Resampling.LANCZOS)
+    if image.mode == 'RGBA':
+        background = Image.new('RGB', image.size, 'white')
+        background.paste(image, mask=image.getchannel('A'))
+        image = background
+    buffer = BytesIO()
+    image.save(buffer, format='JPEG', quality=quality if enabled else 95)
+    data = base64.b64encode(buffer.getbuffer()).decode('ascii')
+    return 'data:image/jpeg;base64,' + data, (original, image.size, 0, buffer.tell())
+
+
 def tensor_to_base64(image_tensor: torch.Tensor, quality: int = 95) -> str:
     """
     将图像tensor转换为base64编码的data URL

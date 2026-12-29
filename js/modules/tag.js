@@ -3,6 +3,7 @@
  * 负责管理标签的显示和操作
  */
 
+import { app } from '../../../../scripts/app.js';
 import { logger } from '../utils/logger.js';
 import { CacheService, TagCacheService } from "../services/cache.js";
 import { UIToolkit } from "../utils/UIToolkit.js";
@@ -156,6 +157,7 @@ class TagManager {
     static currentInputId = null;
     static currentWidgetKey = null;
     static activeTooltip = null;
+    static tooltipCleanup = null;
     static usedTags = new Map();    // 存储已使用标签的Map: key为标签值，value为对应的DOM元素
     static currentCsvFile = null;   // 当前选中的CSV文件
     static favorites = {};          // 收藏列表缓存 {name: value}
@@ -456,7 +458,7 @@ class TagManager {
         // 创建tooltip元素
         const tooltip = document.createElement('div');
         tooltip.className = 'tag_tooltip';
-        tooltip.innerHTML = text; // 使用 innerHTML 以支持 HTML 内容
+        tooltip.textContent = text;
         document.body.appendChild(tooltip);
 
         // 获取目标元素的位置和尺寸
@@ -473,12 +475,27 @@ class TagManager {
 
         // 保存当前tooltip引用
         this.activeTooltip = tooltip;
+        const lifetime = new AbortController();
+        const hide = () => this._hideTooltip();
+        for (const type of ['pointerdown', 'scroll', 'keydown', 'blur']) {
+            window.addEventListener(type, hide, { capture: true, signal: lifetime.signal });
+        }
+        const observer = new MutationObserver(() => {
+            if (!target.isConnected) this._hideTooltip();
+        });
+        observer.observe(document.body, { childList: true, subtree: true });
+        this.tooltipCleanup = () => {
+            lifetime.abort();
+            observer.disconnect();
+            this.tooltipCleanup = null;
+        };
     }
 
     /**
      * 隐藏tooltip
      */
     static _hideTooltip() {
+        this.tooltipCleanup?.();
         if (this.activeTooltip) {
             this.activeTooltip.remove();
             this.activeTooltip = null;
@@ -662,8 +679,6 @@ class TagManager {
             tabContents.style.flexDirection = 'column';
             tabContents.style.flex = '1'; // 确保内容区域占满剩余空间
             tabContents.style.minHeight = '0'; // 允许flex收缩
-            tabContents.style.flex = '1'; // 确保内容区域占满剩余空间
-            tabContents.style.minHeight = '0'; // 允许flex收缩
 
             // 获取所有一级分类和标签
             const categories = Object.keys(data);
@@ -793,7 +808,7 @@ class TagManager {
             const resizeObserver = new ResizeObserver(() => {
                 updateIndicators();
             });
-            resizeObserver.observe(popup);
+            resizeObserver.observe(container);
 
             // 添加清理函数
             const resizeCleanup = () => {
@@ -1314,7 +1329,7 @@ class TagManager {
     /**
      * 为二级分类创建手风琴元素
      */
-    static _createAccordionElement(key, value, level) {
+    static _createAccordionElement(key, value, level, tabName = null) {
         const accordion = document.createElement('div');
         accordion.className = 'tag_accordion';
 
@@ -1342,8 +1357,8 @@ class TagManager {
         content.className = 'tag_accordion_content';
 
         // 递归创建子内容
-        const childContent = this._createInnerAccordion(data, (parseInt(level) + 1).toString(), tabName, categoryName);
-        accordion.appendChild(childContent);
+        const childContent = this._createInnerAccordion(value, (parseInt(level, 10) + 1).toString(), tabName, key);
+        content.appendChild(childContent);
 
         // 添加手风琴切换事件，包含关闭其他手风琴的逻辑
         const accordionCleanup = EventManager.addDOMListener(header, 'click', (e) => {
@@ -3306,236 +3321,6 @@ class TagManager {
     }
 
     /**
-     * 创建特殊标签页结构（包含正常标签、收藏标签和已插入标签）
-     */
-    static _createTabsWithSpecialCategories(tagData, favorites, container, nodeId, inputId) {
-        // 创建标签页框架
-        const tabsContainer = document.createElement('div');
-        tabsContainer.className = 'popup_tabs_container';
-
-        // 创建标签滚动区域
-        const tabsScroll = document.createElement('div');
-        tabsScroll.className = 'popup_tabs_scroll';
-
-        // 创建标签栏
-        const tabs = document.createElement('div');
-        tabs.className = 'popup_tabs';
-
-        // 创建内容区域
-        const content = document.createElement('div');
-        content.className = 'popup_content';
-
-        // 准备所有分类
-        const categories = [];
-
-        // 1. 添加收藏夹分类
-        categories.push({
-            name: 'favorites',
-            displayName: '⭐️ 收藏',
-            data: favorites,
-            type: 'favorites'
-        });
-
-        // 2. 添加CSV中的分类
-        if (tagData) {
-            // 构建查找表
-            this.tagLookup.clear();
-            const buildLookup = (obj) => {
-                for (const [key, value] of Object.entries(obj)) {
-                    if (typeof value === 'object' && value !== null) {
-                        buildLookup(value);
-                    } else if (typeof value === 'string') {
-                        // Value -> Name 映射
-                        // 注意：如果不同标签有相同的值，后面的会覆盖前面的名称。这通常是可以接受的。
-                        this.tagLookup.set(value, key);
-                    }
-                }
-            };
-            buildLookup(tagData);
-
-            Object.keys(tagData).forEach(key => {
-                categories.push({
-                    name: key,
-                    displayName: key,
-                    data: tagData[key],
-                    type: 'normal'
-                });
-            });
-        }
-
-        // 3. 添加已插入分类
-        categories.push({
-            name: '已插入',
-            displayName: '📝 已插入',
-            data: null,
-            type: 'inserted'
-        });
-
-        // 获取上次激活的标签页
-        let activeTabName = this.getLastActiveTab();
-        // 如果上次激活的是普通分类，但当前CSV中没有这个分类，则重置为第一个分类
-        if (activeTabName &&
-            activeTabName !== 'favorites' &&
-            activeTabName !== '已插入' &&
-            tagData && !tagData[activeTabName]) {
-            activeTabName = null;
-        }
-
-        if (!activeTabName && categories.length > 0) {
-            activeTabName = categories[0].name;
-        }
-
-        // 创建标签页和内容
-        categories.forEach((category, index) => {
-            // 创建标签
-            const tab = document.createElement('div');
-            tab.className = 'popup_tab';
-            tab.textContent = category.displayName;
-            tab.setAttribute('data-category', category.name);
-
-            // 创建内容容器
-            const tabContent = document.createElement('div');
-            tabContent.className = 'popup_tab_content';
-            tabContent.setAttribute('data-category', category.name);
-
-            // 激活状态处理
-            if (category.name === activeTabName) {
-                tab.classList.add('active');
-                tabContent.classList.add('active');
-
-                // 立即加载当前激活的标签页内容
-                if (category.type === 'favorites') {
-                    // 使用标准的 _loadCategoryContent 加载，因为数据结构已统一
-                    this._loadCategoryContent(tabContent, category.data, 'favorites');
-                } else if (category.type === 'inserted') {
-                    this._loadInsertedTagsContent(tabContent);
-                } else {
-                    this._loadCategoryContent(tabContent, category.data, category.name);
-                }
-            }
-
-            // 标签点击事件
-            const tabClickCleanup = EventManager.addDOMListener(tab, 'click', () => {
-                // 切换标签激活状态
-                tabs.querySelectorAll('.popup_tab').forEach(t => t.classList.remove('active'));
-                tab.classList.add('active');
-
-                // 切换内容激活状态
-                content.querySelectorAll('.popup_tab_content').forEach(c => c.classList.remove('active'));
-                tabContent.classList.add('active');
-
-                // 记录激活的标签页
-                this.setLastActiveTab(category.name);
-
-                // 懒加载内容或需要实时刷新的内容
-                if (!tabContent.hasAttribute('data-loaded') || category.type === 'favorites') {
-                    if (category.type === 'favorites') {
-                        // 收藏页每次点击都重新获取最新数据
-                        // 先清空现有内容
-                        tabContent.innerHTML = '';
-                        // 重新获取收藏数据
-                        ResourceManager.getFavorites().then(favorites => {
-                            this.favorites = favorites; // 更新本地缓存
-                            this._loadCategoryContent(tabContent, favorites, 'favorites');
-                            tabContent.setAttribute('data-loaded', 'true');
-                        }).catch(err => {
-                            console.error("刷新收藏失败", err);
-                        });
-                    } else if (category.type === 'inserted') {
-                        this._loadInsertedTagsContent(tabContent);
-                        tabContent.setAttribute('data-loaded', 'true');
-                    } else {
-                        // 常规分类只加载一次
-                        if (!tabContent.hasAttribute('data-loaded')) {
-                            this._loadCategoryContent(tabContent, category.data, category.name);
-                            tabContent.setAttribute('data-loaded', 'true');
-                        }
-                    }
-                } else if (category.type === 'inserted') {
-                    // 已插入标签页每次点击都刷新
-                    this._loadInsertedTagsContent(tabContent);
-                }
-
-                // 确保标签完全可见
-                tab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
-            });
-            this.eventCleanups.push(tabClickCleanup);
-
-            tabs.appendChild(tab);
-            content.appendChild(tabContent);
-        });
-
-        // ---在 Tab 栏末尾添加"新建分类"按钮---
-        const addTabButton = document.createElement('div');
-        addTabButton.className = 'popup_tab add_category_tab';
-        addTabButton.title = '新建分类';
-
-        const addTabIcon = document.createElement('span');
-        addTabIcon.className = 'pi pi-plus';
-        addTabButton.appendChild(addTabIcon);
-
-        const addTabClickCleanup = EventManager.addDOMListener(addTabButton, 'click', (e) => {
-            e.stopPropagation();
-            this._handleAddCategory(addTabButton, null, tabs, content, tagData);
-        });
-        this.eventCleanups.push(addTabClickCleanup);
-        tabs.appendChild(addTabButton);
-
-        // 添加滚动指示器
-        const leftIndicator = document.createElement('div');
-        leftIndicator.className = 'popup_tabs_indicator left';
-        const leftIcon = document.createElement('i');
-        leftIcon.className = 'pi pi-chevron-left';
-        leftIndicator.appendChild(leftIcon);
-
-        const rightIndicator = document.createElement('div');
-        rightIndicator.className = 'popup_tabs_indicator right';
-        const rightIcon = document.createElement('i');
-        rightIcon.className = 'pi pi-chevron-right';
-        rightIndicator.appendChild(rightIcon);
-
-        // 更新指示器状态
-        const updateIndicators = () => {
-            const { scrollLeft, scrollWidth, clientWidth } = tabsScroll;
-            leftIndicator.style.display = scrollLeft > 0 ? 'flex' : 'none';
-            rightIndicator.style.display = scrollLeft < scrollWidth - clientWidth - 1 ? 'flex' : 'none';
-        };
-
-        // 监听滚动事件
-        const scrollCleanup = EventManager.addDOMListener(tabsScroll, 'scroll', updateIndicators);
-        this.eventCleanups.push(scrollCleanup);
-
-        // 监听窗口大小变化
-        const resizeObserver = new ResizeObserver(updateIndicators);
-        resizeObserver.observe(tabsScroll);
-        // 保存清理函数
-        this.eventCleanups.push(() => resizeObserver.disconnect());
-
-        // 添加指示器点击事件
-        const leftClickCleanup = EventManager.addDOMListener(leftIndicator, 'click', () => {
-            tabsScroll.scrollBy({ left: -200, behavior: 'smooth' });
-        });
-        this.eventCleanups.push(leftClickCleanup);
-
-        const rightClickCleanup = EventManager.addDOMListener(rightIndicator, 'click', () => {
-            tabsScroll.scrollBy({ left: 200, behavior: 'smooth' });
-        });
-        this.eventCleanups.push(rightClickCleanup);
-
-        // 组装DOM
-        tabsScroll.appendChild(tabs);
-        tabsContainer.appendChild(leftIndicator);
-        tabsContainer.appendChild(tabsScroll);
-        tabsContainer.appendChild(rightIndicator);
-
-        container.appendChild(tabsContainer);
-        container.appendChild(content);
-
-        // 初始化指示器
-        setTimeout(updateIndicators, 0);
-    }
-
-    /**
      * 按照CSV文件的分类结构重新组织收藏标签
      * @param {Object} csvData CSV文件的分类结构
      * @param {Object} favorites 收藏标签数据
@@ -3618,6 +3403,7 @@ class TagManager {
 
         // 异步加载分类内容
         setTimeout(() => {
+            if (!this.popupInstance?.contains(contentElement)) return;
             try {
                 // 创建分类内容
                 if (typeof categoryData === 'object' && categoryData !== null) {
@@ -3645,7 +3431,7 @@ class TagManager {
                                 const normalizedFileName = this.currentCsvFile.replace(/\.(csv|json|yaml|yml)$/i, '');
 
                                 // 查找对应的手风琴
-                                const targetAccordion = contentElement.querySelector(`.tag_accordion[data-category="${normalizedFileName}"]`);
+                                const targetAccordion = contentElement.querySelector(`.tag_accordion[data-category="${CSS.escape(normalizedFileName)}"]`);
                                 if (targetAccordion) {
                                     const header = targetAccordion.querySelector('.tag_accordion_header');
                                     if (header && !header.classList.contains('active')) {
@@ -3681,7 +3467,7 @@ class TagManager {
     /**
      * 显示标签弹窗
      */
-    static showTagPopup(options) {
+    static async showTagPopup(options) {
         const {
             anchorButton,
             nodeId,
@@ -3696,10 +3482,9 @@ class TagManager {
         this.currentNodeId = nodeId;
         this.currentInputId = inputId;
         this.currentWidgetKey = options.widgetKey || null;
-        this.onTagSelectCallback = onTagSelect;
-
         // 清理现有事件监听
         this._cleanupEvents();
+        this.onTagSelectCallback = onTagSelect;
 
         // 初始化 Sortable
         this._initSortable();
@@ -3707,6 +3492,9 @@ class TagManager {
         try {
             // 创建弹窗容器
             const popup = document.createElement('div');
+            this.popupInstance = popup;
+            let loadVersion = 0;
+            const isCurrent = version => this.popupInstance === popup && version === loadVersion;
             popup.className = 'popup_container tag_popup'; // 添加tag_popup类用于特定样式
             popup.style.display = 'flex';
             popup.style.flexDirection = 'column';
@@ -3875,20 +3663,22 @@ class TagManager {
             // CSV切换处理函数
             const handleCsvChange = async (filename) => {
                 if (filename && filename !== this.currentCsvFile) {
+                    const version = ++loadVersion;
                     this.currentCsvFile = filename;
-                    await ResourceManager.setSelectedTagFile(filename);
-
-                    // 重新加载数据
-                    loadingIndicator.style.display = 'block';
-                    contentContainer.innerHTML = '';
-                    contentContainer.appendChild(loadingIndicator);
-
                     try {
+                        resetContent();
+                        loadingIndicator.style.display = 'block';
+                        loadingIndicator.textContent = '加载标签数据...';
+                        contentContainer.appendChild(loadingIndicator);
+                        await ResourceManager.setSelectedTagFile(filename);
+                        if (!isCurrent(version)) return;
                         const [tagData, favorites] = await Promise.all([
                             ResourceManager.loadTagsCsv(filename),
                             ResourceManager.getFavorites()
                         ]);
 
+                        if (!isCurrent(version)) return;
+                        this.tagData = tagData;
                         this.favorites = favorites;
 
                         // 移除加载指示器
@@ -3899,19 +3689,8 @@ class TagManager {
                         // 重新创建标签页
                         this._createTabsWithSpecialCategories(tagData, favorites, contentContainer, nodeId, inputId);
 
-                        // 如果当前在收藏标签页，重新加载收藏标签内容
-                        // _loadCategoryContent会自动展开当前CSV对应的手风琴
-                        setTimeout(() => {
-                            const activeTab = contentContainer.querySelector('.popup_tab.active');
-                            if (activeTab && activeTab.getAttribute('data-category') === '⭐️') {
-                                const favoritesContent = contentContainer.querySelector('.popup_tab_content[data-category="⭐️"]');
-                                if (favoritesContent) {
-                                    // 重新加载收藏标签内容（会自动展开当前CSV）
-                                    this._loadCategoryContent(favoritesContent, favorites, 'favorites');
-                                }
-                            }
-                        }, 50);
                     } catch (error) {
+                        if (!isCurrent(version)) return;
                         logger.error(`切换CSV文件失败: ${error.message}`);
                         loadingIndicator.textContent = '加载失败，请重试';
                     }
@@ -3937,6 +3716,7 @@ class TagManager {
             // 添加清除按钮点击事件
             const clearBtnCleanup = EventManager.addDOMListener(clearBtn, 'click', (e) => {
                 e.stopPropagation();
+                clearTimeout(this.searchTimeout);
                 searchInput.value = '';
                 clearBtn.style.display = 'none';
                 searchInput.blur(); // 让搜索框失去焦点
@@ -3969,12 +3749,14 @@ class TagManager {
 
             // 添加刷新事件
             const refreshCleanup = EventManager.addDOMListener(refreshBtn, 'click', async () => {
+                if (!this.currentCsvFile || this.popupInstance !== popup) return;
+                const version = ++loadVersion;
                 try {
                     refreshBtn.style.transform = 'rotate(360deg)';
                     refreshBtn.style.transition = 'transform 0.5s';
 
                     // 显示加载指示器
-                    contentContainer.innerHTML = '';
+                    resetContent();
                     const refreshLoadingIndicator = document.createElement('div');
                     refreshLoadingIndicator.className = 'loading_indicator';
                     refreshLoadingIndicator.textContent = '重新加载标签数据...';
@@ -3989,6 +3771,7 @@ class TagManager {
                             ResourceManager.loadTagsCsv(this.currentCsvFile, true), // 强制重新加载
                             ResourceManager.getFavorites()
                         ]);
+                        if (!isCurrent(version)) return;
                         this.favorites = favorites;
                         TagManager.tagData = tagData;
 
@@ -4005,6 +3788,7 @@ class TagManager {
                     }
 
                 } catch (error) {
+                    if (!isCurrent(version)) return;
                     logger.error(`标签刷新失败: ${error.message}`);
                     // 显示错误信息
                     contentContainer.innerHTML = '';
@@ -4091,7 +3875,15 @@ class TagManager {
             }
 
             // 显示弹窗
-            PopupManager.showPopup({
+            const titleCleanupCount = this.eventCleanups.length;
+            const resetContent = () => {
+                this._cleanupContent(titleCleanupCount);
+                searchInput.value = '';
+                clearBtn.style.display = 'none';
+                contentContainer.innerHTML = '';
+            };
+            this.currentCsvFile = null;
+            const shown = await PopupManager.showPopup({
                 popup: popup,
                 anchorButton: anchorButton,
                 buttonInfo: buttonInfo,
@@ -4122,7 +3914,7 @@ class TagManager {
                     } catch (e) {
                         logger.error(`保存弹窗状态失败: ${e.message}`);
                     }
-                    this._cleanupEvents();
+                    if (this.popupInstance === popup) this._cleanupEvents();
                     if (typeof onClose === 'function') {
                         onClose();
                     }
@@ -4130,6 +3922,7 @@ class TagManager {
             });
 
             // 显示加载指示器
+            if (!shown || this.popupInstance !== popup) return;
             const loadingIndicator = document.createElement('div');
             loadingIndicator.className = 'loading_indicator';
             loadingIndicator.textContent = '加载标签数据...';
@@ -4140,12 +3933,19 @@ class TagManager {
 
             // 加载数据并创建标签页
             (async () => {
+                const version = ++loadVersion;
                 try {
                     // 1. 获取CSV文件列表
                     const files = await ResourceManager.getTagFileList();
+                    if (!isCurrent(version)) return;
+                    if (!files?.length) {
+                        loadingIndicator.textContent = '暂无可用的标签文件';
+                        return;
+                    }
 
                     // 2. 获取上次选择的文件
                     let selectedFile = await ResourceManager.getSelectedTagFile();
+                    if (!isCurrent(version)) return;
 
                     // 确保选择的文件在列表中
                     if (!files.includes(selectedFile) && files.length > 0) {
@@ -4205,6 +4005,7 @@ class TagManager {
                         ResourceManager.getFavorites()
                     ]);
 
+                    if (!isCurrent(version)) return;
                     this.favorites = favorites;
 
                     // 移除加载指示器
@@ -4218,6 +4019,7 @@ class TagManager {
                     this._createTabsWithSpecialCategories(tagData, favorites, contentContainer, nodeId, inputId);
 
                 } catch (error) {
+                    if (!isCurrent(version)) return;
                     logger.error(`初始化标签弹窗失败: ${error.message}`);
                     loadingIndicator.textContent = '加载失败，请重试';
                 }
@@ -4402,12 +4204,14 @@ class TagManager {
                 if (currentActiveTab === tab) return;
 
                 if (currentActiveTab) {
+                    currentActiveTab.classList.remove('active');
                     currentActiveTab.classList.add('exiting');
                     const animationEndHandler = () => {
-                        currentActiveTab.classList.remove('active', 'exiting');
+                        currentActiveTab.classList.remove('exiting');
                         currentActiveTab.removeEventListener('transitionend', animationEndHandler);
                     };
                     currentActiveTab.addEventListener('transitionend', animationEndHandler);
+                    setTimeout(animationEndHandler, 300);
                 }
 
                 tabContents.querySelectorAll('.popup_tab_content').forEach(c => {
@@ -4415,10 +4219,11 @@ class TagManager {
                     c.style.display = 'none';
                 });
 
+                tab.classList.remove('exiting');
                 tab.classList.add('active');
 
                 const contentId = tab.getAttribute('data-category');
-                const content = tabContents.querySelector(`.popup_tab_content[data-category="${contentId}"]`);
+                const content = tabContents.querySelector(`.popup_tab_content[data-category="${CSS.escape(contentId)}"]`);
                 if (content) {
                     content.classList.add('active');
                     content.style.display = 'block';
@@ -4590,6 +4395,7 @@ class TagManager {
 
         // 更新标签状态
         setTimeout(() => {
+            if (!this.popupInstance?.contains(tabsContainer)) return;
             this.compareInputWithCache(nodeId, inputId, true);
         }, 100);
     }
@@ -4598,17 +4404,18 @@ class TagManager {
      * 处理搜索
      */
     static _handleSearch(searchText) {
-        const tagItems = document.querySelectorAll('.tag_item');
-        const accordions = document.querySelectorAll('.tag_accordion');
-        const tabs = document.querySelectorAll('.popup_tab');
-        const tabContents = document.querySelectorAll('.popup_tab_content');
-        const popup = document.querySelector('.popup_container');
-        const tabsContainer = document.querySelector('.popup_tabs_container');
-        const tagCategoryContainers = document.querySelectorAll('.tag_category_container');
+        const popup = this.popupInstance;
+        if (!popup?.isConnected) return;
+        const tagItems = popup.querySelectorAll('.tag_item');
+        const accordions = popup.querySelectorAll('.tag_accordion');
+        const tabs = popup.querySelectorAll('.popup_tab');
+        const tabContents = popup.querySelectorAll('.popup_tab_content');
+        const tabsContainer = popup.querySelector('.popup_tabs_container');
+        const tagCategoryContainers = popup.querySelectorAll('.tag_category_container');
 
         // 搜索结果容器class
         const SEARCH_RESULT_CLASS = 'tag_search_result_list';
-        let searchResultList = document.querySelector('.' + SEARCH_RESULT_CLASS);
+        let searchResultList = popup.querySelector('.' + SEARCH_RESULT_CLASS);
 
         if (!searchText) {
             // 恢复原有内容
@@ -4655,9 +4462,9 @@ class TagManager {
             });
 
             // 重置滚动条
-            const tabsScroll = document.querySelector('.popup_tabs_scroll');
+            const tabsScroll = popup.querySelector('.popup_tabs_scroll');
             if (tabsScroll) {
-                const activeTab = document.querySelector('.popup_tab.active');
+                const activeTab = popup.querySelector('.popup_tab.active');
                 if (activeTab) {
                     activeTab.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
                 } else {
@@ -4670,6 +4477,7 @@ class TagManager {
 
             // 重新更新标签状态，确保点击功能正常
             setTimeout(() => {
+                if (this.popupInstance !== popup) return;
                 this.compareInputWithCache(this.currentNodeId, this.currentInputId, true);
             }, 50);
 
@@ -4717,6 +4525,7 @@ class TagManager {
         this._searchFromData(searchText, searchResultList).then(() => {
             // 搜索完成后刷新标签状态
             setTimeout(() => {
+                if (!this.popupInstance?.contains(searchResultList)) return;
                 this.refreshSearchResultsState();
             }, 10);
         }).catch(error => {
@@ -4752,9 +4561,10 @@ class TagManager {
         try {
             // 获取原始标签数据
             const [tagData, userTagData] = await Promise.all([
-                ResourceManager.getTagData(),
+                this.tagData || ResourceManager.getTagData(),
                 ResourceManager.getUserTagData()
             ]);
+            if (!this.popupInstance?.contains(searchResultList)) return;
 
             let matchCount = 0;
 
@@ -4887,7 +4697,7 @@ class TagManager {
 
         // 添加鼠标事件监听
         const mouseEnterCleanup = EventManager.addDOMListener(tagItem, 'mouseenter', () => {
-            const tooltipContent = `${tagValue}\n<span class="tooltip_path">类别: ${categoryPath.join(' > ')}</span>`;
+            const tooltipContent = `${tagValue}\n类别: ${categoryPath.join(' > ')}`;
             this._showTooltip(tagItem, tooltipContent);
         });
 
@@ -4931,14 +4741,23 @@ class TagManager {
      * 清理所有事件监听
      */
     static _cleanupEvents() {
+        this.popupInstance = null;
+        this.onTagSelectCallback = null;
+        this._cleanupContent(0);
+    }
+
+    // CSV 切换、刷新时保留标题栏监听；关闭弹窗时释放全部资源。
+    static _cleanupContent(start) {
+        clearTimeout(this.searchTimeout);
+        this.searchTimeout = null;
+        this._hideTooltip();
+        this.usedTags.clear();
+        for (const sortable of this.sortables.splice(0)) {
+            try { sortable.destroy(); } catch (error) { logger.warn(`标签拖拽清理失败: ${error.message}`); }
+        }
         // 执行并清空所有事件清理函数
-        if (this.eventCleanups.length > 0) {
-            this.eventCleanups.forEach(cleanup => {
-                if (typeof cleanup === 'function') {
-                    cleanup();
-                }
-            });
-            this.eventCleanups = [];
+        for (const cleanup of this.eventCleanups.splice(start)) {
+            if (typeof cleanup === 'function') cleanup();
         }
     }
 
@@ -5088,9 +4907,10 @@ class TagManager {
         } else {
             // 加载标签数据，用于查找中文名称
             Promise.all([
-                ResourceManager.getTagData(),
+                this.tagData || ResourceManager.getTagData(),
                 ResourceManager.getUserTagData()
             ]).then(([tagData, userTagData]) => {
+                if (!this.popupInstance?.contains(container)) return;
                 // 创建标签名称映射表 (英文值 -> 中文名)
                 const tagNameMap = new Map();
 

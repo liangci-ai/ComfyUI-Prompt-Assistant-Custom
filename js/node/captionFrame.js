@@ -5,7 +5,7 @@
 
 import { app } from "../../../../scripts/app.js";
 import { api } from "../../../../scripts/api.js";
-import { createSettingsDialog, createInputGroup, createTooltip, createConfirmPopup } from "../modules/uiComponents.js";
+import { createSettingsDialog, createTooltip, createConfirmPopup } from "../modules/uiComponents.js";
 import { APIService } from "../services/api.js";
 
 // 引入专用样式文件（保留用于视频播放器特定的布局样式）
@@ -33,7 +33,8 @@ app.registerExtension({
             // --- 重写节点创建逻辑 ---
             nodeType.prototype.onNodeCreated = function () {
                 if (onNodeCreated) {
-                    onNodeCreated.apply(this, arguments);
+                    const result = onNodeCreated.apply(this, arguments);
+                    if (result === false) return false;
                 }
 
                 const node = this;
@@ -41,7 +42,10 @@ app.registerExtension({
                 // 添加"选取反推帧"按钮
                 // 初始状态下按钮可能隐藏，取决于"抽帧策略"
                 const btnWidget = this.addWidget("button", "🎬选取反推帧", null, () => {
-                    showFrameExtractionModal(node);
+                    showFrameExtractionModal(node).catch(error => {
+                        isDialogOpen = false;
+                        alert(error.message);
+                    });
                 });
 
                 // 保存原始 computeSize 函数，用于动态隐藏/显示时的尺寸计算
@@ -53,7 +57,7 @@ app.registerExtension({
                 btnWidget.hidden = false;
 
                 // 仅重绘画布，不改变节点大小
-                app.graph.setDirtyCanvas(true, false);
+                (node.graph || app.graph)?.setDirtyCanvas(true, false);
             };
         }
     }
@@ -69,6 +73,12 @@ async function showFrameExtractionModal(node) {
         return;
     }
     isDialogOpen = true;
+
+    const widgetNames = ['manual_indices', 'sampling_mode'];
+    if (widgetNames.some(name => !node.widgets?.some(w => w.name === name) ||
+        node.inputs?.some(input => input.name === name && input.link != null))) {
+        throw new Error('手动帧索引或抽帧策略已由上游控制，请先断开相应输入。');
+    }
 
     // 1. 获取连接的视频信息
     const videoInfo = await findConnectedVideo(node);
@@ -92,16 +102,24 @@ async function showFrameExtractionModal(node) {
     try {
         const response = await api.fetchApi(APIService.getDynamicApiBase() + '/video/info', {
             method: "POST",
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 filename: videoInfo.filename,
+                subfolder: videoInfo.subfolder,
                 type: videoInfo.type
             })
         });
         const data = await response.json();
+        if (!data.success) throw new Error(data.error || '无法读取视频');
         if (data.success) {
-            initialFps = data.fps || 30;
-            originalDuration = data.duration || 0;
-            originalTotalFrames = data.total_frames || 0;
+            if (data.filename) {
+                videoInfo.filename = data.filename;
+                videoInfo.subfolder = data.subfolder || '';
+                videoInfo.type = data.type || videoInfo.type;
+            }
+            initialFps = Number(data.fps);
+            originalDuration = Number(data.duration);
+            originalTotalFrames = Number(data.total_frames) || 0;
 
             // 如果 total_frames 为 0（某些视频格式无法直接读取帧数），使用 fps * duration 计算
             if (originalTotalFrames === 0 && originalDuration > 0 && initialFps > 0) {
@@ -109,66 +127,33 @@ async function showFrameExtractionModal(node) {
             }
         }
     } catch (e) {
-        console.warn("[PromptAssistant] 获取视频信息失败, 将使用默认值:", e);
+        throw new Error(`获取视频信息失败：${e.message}`);
     }
 
-    // 3. 计算实际使用的FPS（考虑force_rate参数）
-    // force_rate > 0 时使用强制FPS，否则使用原始FPS
-    const actualFps = (videoInfo.forceRate && videoInfo.forceRate > 0) ? videoInfo.forceRate : initialFps;
-
-    // 4. 计算抽帧后的实际总帧数和持续时间
-    // 如果使用了 force_rate，实际帧数 = 原始总帧数 * (force_rate / original_fps)
-    let actualTotalFrames = originalTotalFrames;
-    let actualDuration = originalDuration;
-
-    // 有效性检查：确保帧数是有效的正整数
-    if (!Number.isFinite(originalTotalFrames) || originalTotalFrames <= 0 || originalTotalFrames > 1e9) {
-        // 如果帧数无效，尝试使用 duration * fps 计算
-        if (originalDuration > 0 && initialFps > 0) {
-            originalTotalFrames = Math.floor(originalDuration * initialFps);
-            actualTotalFrames = originalTotalFrames;
-        } else {
-            // 最后的兜底值
-            originalTotalFrames = 100;
-            actualTotalFrames = 100;
-        }
-        console.warn('[PromptAssistant-CaptionFrame] 帧数无效，使用计算值:', originalTotalFrames);
+    if (!Number.isFinite(initialFps) || initialFps <= 0 || !Number.isSafeInteger(originalTotalFrames) || originalTotalFrames <= 0) {
+        throw new Error('无法确认视频帧率或总帧数。');
     }
 
-    if (videoInfo.forceRate && videoInfo.forceRate > 0 && initialFps > 0) {
-        actualTotalFrames = Math.floor(originalTotalFrames * (videoInfo.forceRate / initialFps));
-        actualDuration = actualTotalFrames / actualFps;
-    }
-
-    // 确保至少有1帧
-    if (actualTotalFrames <= 0) {
-        actualTotalFrames = 1;
-    }
-
-    /*
-    console.log('[PromptAssistant-CaptionFrame] 视频元数据:', {
-        originalFps: initialFps,
-        originalDuration,
-        originalTotalFrames,
-        forceRate: videoInfo.forceRate,
-        actualFps,
-        actualTotalFrames,
-        actualDuration
-    });
-    */
+    // VHS 先变帧率，再跳过开头、每 N 帧取一帧、限制输出数量。保存的始终是输出批次内索引。
+    const { forceRate, skip, stride, limit, startTime } = videoInfo;
+    const rate = forceRate || initialFps;
+    const actualFps = rate / stride;
+    const offset = skip + Math.round(startTime * rate);
+    const count = Math.floor((originalTotalFrames - 1) * (rate / initialFps)) + 1;
+    const actualTotalFrames = Math.min(limit || Infinity, Math.ceil((count - offset) / stride));
+    if (actualTotalFrames < 1) throw new Error('按上游视频设置没有可用帧。');
 
     // 状态容器，用于在 renderContent 和 onSave 之间共享数据
     const state = {
         fps: actualFps,
-        originalFps: initialFps,  // 保存原始FPS用于计算
-        forceRate: videoInfo.forceRate || 0,  // 保存 force_rate 用于帧提取
+        sourceIndex: index => offset + index * stride,
         totalFrames: actualTotalFrames,  // 实际总帧数
-        duration: actualDuration,  // 实际持续时间
+        duration: actualTotalFrames / actualFps,
         selectedFrames: new Set(),
         rangeStart: null,
         // 帧索引驱动相关状态
         currentFrameIndex: 0,  // 当前帧索引
-        isLoading: false,  // 帧加载中标志
+        events: new AbortController(),
         frameCache: new Map(),  // 帧缓存 (frameIndex -> base64)
         filename: videoInfo.filename,  // 视频文件名
         widgets: {
@@ -178,21 +163,25 @@ async function showFrameExtractionModal(node) {
         }
     };
 
-    // 初始化已选帧状态
+    // 将负索引映射到时间轴位置，但保留原始相对索引，以便工作流更换视频后仍生效。
+    const relativeIndices = state.relativeIndices = new Map();
+    const resolveIndex = n => Math.max(0, Math.min(actualTotalFrames - 1, n < 0 ? actualTotalFrames + n : n));
     if (state.widgets.manualIndex?.value) {
-        state.widgets.manualIndex.value.split(',').forEach(p => {
+        String(state.widgets.manualIndex.value).split(',').forEach(p => {
             p = p.trim();
-            if (!p) return;
-            if (p.includes('-')) state.selectedFrames.add(p);
-            else {
-                const n = parseInt(p);
-                if (!isNaN(n)) state.selectedFrames.add(n);
-            }
+            const match = /^([+-]?\d+)(?:\s*-\s*([+-]?\d+))?$/.exec(p);
+            if (!match) return;
+            const start = resolveIndex(Number(match[1]));
+            const end = match[2] ? resolveIndex(Number(match[2])) : start;
+            if (end < start) return;
+            const item = start === end ? start : `${start}-${end}`;
+            state.selectedFrames.add(item);
+            if (p !== String(item)) relativeIndices.set(item, p);
         });
     }
 
     // 3. 创建通用设置弹窗
-    createSettingsDialog({
+    const modal = createSettingsDialog({
         title: '🎬 视频手动抽帧工具',
         saveButtonText: '确认应用',
         cancelButtonText: '取消',
@@ -213,18 +202,20 @@ async function showFrameExtractionModal(node) {
 
         // 保存回调
         onSave: () => {
+            if (!state.selectedFrames.size) throw new Error('请至少标记一帧。');
+            const graph = node.graph || app.graph;
             const sorted = Array.from(state.selectedFrames).sort((a, b) => {
                 const getStart = v => typeof v === 'string' ? parseInt(v.split('-')[0]) : v;
                 return getStart(a) - getStart(b);
             });
 
             if (state.widgets.manualIndex) {
-                const newValue = sorted.join(",");
+                const newValue = sorted.map(v => relativeIndices.get(v) ?? v).join(",");
                 state.widgets.manualIndex.value = newValue;
 
                 // 触发 widget callback 确保值同步到节点
                 if (state.widgets.manualIndex.callback) {
-                    state.widgets.manualIndex.callback(newValue, app.graph, node, state.widgets.manualIndex);
+                    state.widgets.manualIndex.callback(newValue, app.canvas, node);
                 }
 
                 // [Debug] 输出保存的值
@@ -236,24 +227,27 @@ async function showFrameExtractionModal(node) {
 
                     // 同样触发策略 widget 的 callback
                     if (state.widgets.strategy.callback) {
-                        state.widgets.strategy.callback("Manual (Indices)", app.graph, node, state.widgets.strategy);
+                        state.widgets.strategy.callback("Manual (Indices)", app.canvas, node);
                     }
                 }
 
                 // 标记节点需要重新执行
                 node.setDirtyCanvas(true, true);
-                app.graph.setDirtyCanvas(true, true);
+                graph?.change?.();
             }
         },
 
         // 关闭回调：清理资源
         onClose: () => {
             isDialogOpen = false;
-            if (state.frameCache) {
-                state.frameCache.clear();
-            }
+            state.events.abort();
+            state.frameCache.clear();
         }
     });
+    if (!modal) {
+        state.events.abort();
+        isDialogOpen = false;
+    }
 }
 
 /**
@@ -287,19 +281,19 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
     videoElement.preload = "auto";  // 尽可能多地预加载视频
 
     // 设置视频源
-    if (videoInfo.fromLoadNode && state.fps !== state.originalFps) {
+    const file = { filename: videoInfo.filename, type: videoInfo.type, subfolder: videoInfo.subfolder };
+    if (videoInfo.fromLoadNode && (videoInfo.forceRate || videoInfo.skip || videoInfo.startTime || videoInfo.limit || videoInfo.stride !== 1)) {
         const params = {
-            filename: videoInfo.filename,
-            type: videoInfo.type || "input",
-            force_rate: state.fps,
-            skip_first_frames: 0,
-            select_every_nth: 1,
-            frame_load_cap: 0,
+            ...file,
+            force_rate: videoInfo.forceRate,
+            start_time: videoInfo.startTime + videoInfo.skip / (state.fps * videoInfo.stride),
+            select_every_nth: videoInfo.stride,
+            frame_load_cap: videoInfo.limit,
             timestamp: Date.now()
         };
         videoElement.src = api.apiURL('/vhs/viewvideo?' + new URLSearchParams(params));
     } else {
-        videoElement.src = videoInfo.url;
+        videoElement.src = api.apiURL('/view?' + new URLSearchParams(file));
     }
 
     // 创建加载指示器
@@ -327,13 +321,6 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
     frameImg.style.display = "none";
     videoElement.style.display = "block";
 
-    // 切换到图片模式
-    const switchToImageMode = async (frameIndex) => {
-        videoElement.style.display = "none";
-        frameImg.style.display = "block";
-        await loadFrame(frameIndex);
-    };
-
     // 切换到视频播放模式
     const switchToVideoMode = (startFromFrame) => {
         // 同步视频进度到当前帧位置
@@ -341,80 +328,51 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
         videoElement.currentTime = targetTime;
         frameImg.style.display = "none";
         videoElement.style.display = "block";
-        videoElement.play();
+        videoElement.play().catch(() => {
+            if (isPlaying) {
+                stopPlayback();
+                loadFrame(state.currentFrameIndex);
+            }
+        });
     };
 
     // --- 帧加载函数 ---
+    const { signal } = state.events;
+    let pendingFrame;
     const loadFrame = async (frameIndex) => {
-        if (state.isLoading) return;
-
-        // 边界检查
-        frameIndex = Math.max(0, Math.min(state.totalFrames - 1, frameIndex));
+        if (signal.aborted || isPlaying) return;
         state.currentFrameIndex = frameIndex;
-
-        // 检查缓存
-        if (state.frameCache.has(frameIndex)) {
-            frameImg.src = `data:image/jpeg;base64,${state.frameCache.get(frameIndex)}`;
-            updateDisplay();
-            return;
-        }
-
-        // 显示加载指示器
-        state.isLoading = true;
-        loadingIndicator.style.display = "flex";
-
+        updateDisplay();
+        videoElement.currentTime = frameIndex / state.fps;
+        videoElement.style.display = 'block';
+        frameImg.style.display = 'none';
+        if (pendingFrame != null) return; // 连续跳帧时仅补取最后一次选择
+        pendingFrame = frameIndex;
         try {
-            const response = await api.fetchApi(APIService.getDynamicApiBase() + '/video/frame', {
-                method: "POST",
-                body: JSON.stringify({
-                    filename: state.filename,
-                    frame_index: frameIndex,
-                    force_rate: state.forceRate
-                })
-            });
-            const data = await response.json();
-
-            if (data.success && data.data) {
-                // 缓存帧数据
+            if (!state.frameCache.has(frameIndex)) {
+                loadingIndicator.style.display = 'flex';
+                const response = await api.fetchApi(APIService.getDynamicApiBase() + '/video/frame', {
+                    method: 'POST', signal,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ ...file, frame_index: state.sourceIndex(frameIndex), force_rate: videoInfo.forceRate })
+                });
+                const data = await response.json();
+                if (signal.aborted) return;
+                if (!data.success || !data.data) throw new Error(data.error || '帧加载失败');
+                if (state.frameCache.size >= 12) state.frameCache.delete(state.frameCache.keys().next().value);
                 state.frameCache.set(frameIndex, data.data);
-                frameImg.src = `data:image/jpeg;base64,${data.data}`;
-
-                // 预加载相邻帧（提升体验）
-                preloadAdjacentFrames(frameIndex);
-            } else {
-                console.error("[PromptAssistant-CaptionFrame] 帧加载失败:", data.error);
+            }
+            if (frameIndex === state.currentFrameIndex && !isPlaying && !isDraggingSlider) {
+                frameImg.src = `data:image/jpeg;base64,${state.frameCache.get(frameIndex)}`;
+                videoElement.style.display = 'none';
+                frameImg.style.display = 'block';
             }
         } catch (e) {
-            console.error("[PromptAssistant-CaptionFrame] 帧加载异常:", e);
+            if (!signal.aborted) console.warn("[PromptAssistant-CaptionFrame] 帧加载异常:", e);
         } finally {
-            state.isLoading = false;
+            pendingFrame = null;
             loadingIndicator.style.display = "none";
-            updateDisplay();
-        }
-    };
-
-    // --- 预加载相邻帧（提升体验）---
-    const preloadAdjacentFrames = async (centerIndex) => {
-        const preloadRange = 2; // 预加载前后2帧
-        for (let offset = 1; offset <= preloadRange; offset++) {
-            const indices = [centerIndex - offset, centerIndex + offset];
-            for (const idx of indices) {
-                if (idx >= 0 && idx < state.totalFrames && !state.frameCache.has(idx)) {
-                    // 异步预加载，不阻塞
-                    api.fetchApi(APIService.getDynamicApiBase() + '/video/frame', {
-                        method: "POST",
-                        body: JSON.stringify({
-                            filename: state.filename,
-                            frame_index: idx,
-                            force_rate: state.forceRate
-                        })
-                    }).then(res => res.json()).then(data => {
-                        if (data.success && data.data) {
-                            state.frameCache.set(idx, data.data);
-                        }
-                    }).catch(() => { }); // 静默忽略预加载失败
-                }
-            }
+            if (state.currentFrameIndex !== frameIndex && !isDraggingSlider) loadFrame(state.currentFrameIndex);
         }
     };
 
@@ -489,6 +447,7 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
     // 滑块拖动事件
     sliderThumb.addEventListener("mousedown", (e) => {
         e.preventDefault();
+        stopPlayback();
         isDraggingSlider = true;
         sliderThumb.classList.add("dragging");
         // 切换到 video 预览模式
@@ -507,13 +466,14 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
 
         const onMouseUp = () => {
             isDraggingSlider = false;
+            loadFrame(state.currentFrameIndex);
             sliderThumb.classList.remove("dragging");
             document.removeEventListener("mousemove", onMouseMove);
             document.removeEventListener("mouseup", onMouseUp);
         };
 
-        document.addEventListener("mousemove", onMouseMove);
-        document.addEventListener("mouseup", onMouseUp);
+        document.addEventListener("mousemove", onMouseMove, { signal });
+        document.addEventListener("mouseup", onMouseUp, { signal });
     });
 
     // 时间轴点击跳转
@@ -522,11 +482,8 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
         if (e.target === sliderThumb || e.target.closest('.frame-marker, .frame-marker-range, .frame-marker-temp')) {
             return;
         }
-        const targetFrame = getFrameFromMousePosition(e.clientX);
-        state.currentFrameIndex = targetFrame;
-        videoElement.currentTime = targetFrame / state.fps;
-        updateSliderPosition(targetFrame);
-        updateDisplay();
+        stopPlayback();
+        loadFrame(getFrameFromMousePosition(e.clientX));
     });
 
     // --- 控制区域 ---
@@ -616,6 +573,7 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
         btn.addEventListener('mousedown', startPress);
         btn.addEventListener('mouseup', endPress);
         btn.addEventListener('mouseleave', endPress);
+        signal.addEventListener('abort', endPress, { once: true });
     };
 
     // 上一帧按钮（使用 video.currentTime 快速预览）
@@ -623,9 +581,7 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
     setupLongPressFrame(prevFrameBtn, () => {
         stopPlayback(); // 停止播放
         if (state.currentFrameIndex > 0) {
-            state.currentFrameIndex--;
-            videoElement.currentTime = state.currentFrameIndex / state.fps;
-            updateDisplay();
+            loadFrame(state.currentFrameIndex - 1);
         }
     });
     playbackControls.appendChild(prevFrameBtn);
@@ -637,6 +593,7 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
     const playBtnObj = createBtn("播放", "pi-play", () => {
         if (isPlaying) {
             stopPlayback();
+            loadFrame(state.currentFrameIndex);
         } else {
             startPlayback();
         }
@@ -737,9 +694,7 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
     setupLongPressFrame(nextFrameBtn, () => {
         stopPlayback(); // 停止播放
         if (state.currentFrameIndex < state.totalFrames - 1) {
-            state.currentFrameIndex++;
-            videoElement.currentTime = state.currentFrameIndex / state.fps;
-            updateDisplay();
+            loadFrame(state.currentFrameIndex + 1);
         }
     });
     playbackControls.appendChild(nextFrameBtn);
@@ -813,7 +768,7 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
             });
             return;
         }
-        state.selectedFrames.add(`${state.rangeStart}-${rangeEnd}`);
+        state.selectedFrames.add(state.rangeStart === rangeEnd ? rangeEnd : `${state.rangeStart}-${rangeEnd}`);
         state.rangeStart = null;
         // 移除临时标记并渲染范围标记
         removeRangeStartMarker();
@@ -840,6 +795,8 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
     const clearBtnObj = createBtn("", "pi-eraser", () => {
         if (confirm("确定清空所有已选帧吗？")) {
             state.selectedFrames.clear();
+            state.relativeIndices.clear();
+            state.rangeStart = null;
             renderTags();
         }
     }, "danger");
@@ -921,6 +878,26 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
         document.querySelectorAll('.pa-tooltip').forEach(t => t.remove());
     };
 
+    const dragPreview = frame => {
+        stopPlayback();
+        isDraggingSlider = true;
+        state.currentFrameIndex = frame;
+        videoElement.currentTime = frame / state.fps;
+        videoElement.style.display = 'block';
+        frameImg.style.display = 'none';
+        updateDisplay();
+    };
+    const moveMarker = (item, target) => {
+        isDraggingSlider = false;
+        if (item !== target) {
+            state.relativeIndices.delete(item);
+            state.selectedFrames.delete(item);
+            state.selectedFrames.add(target);
+        }
+        loadFrame(state.currentFrameIndex);
+        renderTags();
+    };
+
     // --- 渲染帧标记轨道 ---
     const renderMarkers = () => {
         // 清理可能残留的 tooltip（拖动时元素被删除但 tooltip 未销毁）
@@ -997,9 +974,7 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
                         }
 
                         // 同步 video 预览到新的起始帧
-                        state.currentFrameIndex = clampedStart;
-                        videoElement.currentTime = clampedStart / state.fps;
-                        updateDisplay();
+                        dragPreview(clampedStart);
                     };
 
                     const onMouseUp = () => {
@@ -1010,17 +985,14 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
                         }
 
                         if (isDragging) {
-                            const newRange = rangeEl.dataset.range;
-                            state.selectedFrames.delete(item);
-                            state.selectedFrames.add(newRange);
-                            renderTags();
+                            moveMarker(item, rangeEl.dataset.range);
                         }
                         document.removeEventListener('mousemove', onMouseMove);
                         document.removeEventListener('mouseup', onMouseUp);
                     };
 
-                    document.addEventListener('mousemove', onMouseMove);
-                    document.addEventListener('mouseup', onMouseUp);
+                    document.addEventListener('mousemove', onMouseMove, { signal });
+                    document.addEventListener('mouseup', onMouseUp, { signal });
                 });
 
                 // 右边缘拖动
@@ -1065,9 +1037,7 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
                         }
 
                         // 同步 video 预览到新的结束帧
-                        state.currentFrameIndex = clampedEnd;
-                        videoElement.currentTime = clampedEnd / state.fps;
-                        updateDisplay();
+                        dragPreview(clampedEnd);
                     };
 
                     const onMouseUp = () => {
@@ -1078,17 +1048,14 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
                         }
 
                         if (isDragging) {
-                            const newRange = rangeEl.dataset.range;
-                            state.selectedFrames.delete(item);
-                            state.selectedFrames.add(newRange);
-                            renderTags();
+                            moveMarker(item, rangeEl.dataset.range);
                         }
                         document.removeEventListener('mousemove', onMouseMove);
                         document.removeEventListener('mouseup', onMouseUp);
                     };
 
-                    document.addEventListener('mousemove', onMouseMove);
-                    document.addEventListener('mouseup', onMouseUp);
+                    document.addEventListener('mousemove', onMouseMove, { signal });
+                    document.addEventListener('mouseup', onMouseUp, { signal });
                 });
 
                 // 中间区域拖动（整体平移）
@@ -1149,9 +1116,7 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
                         }
 
                         // 同步 video 预览到新的起始帧
-                        state.currentFrameIndex = newStart;
-                        videoElement.currentTime = newStart / state.fps;
-                        updateDisplay();
+                        dragPreview(newStart);
                     };
 
                     const onMouseUp = () => {
@@ -1162,17 +1127,14 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
                         }
 
                         if (isDragging) {
-                            const newRange = rangeEl.dataset.range;
-                            state.selectedFrames.delete(item);
-                            state.selectedFrames.add(newRange);
-                            renderTags();
+                            moveMarker(item, rangeEl.dataset.range);
                         }
                         document.removeEventListener('mousemove', onMouseMove);
                         document.removeEventListener('mouseup', onMouseUp);
                     };
 
-                    document.addEventListener('mousemove', onMouseMove);
-                    document.addEventListener('mouseup', onMouseUp);
+                    document.addEventListener('mousemove', onMouseMove, { signal });
+                    document.addEventListener('mouseup', onMouseUp, { signal });
                 });
 
                 // 双击范围帧跳转到起始帧
@@ -1180,9 +1142,8 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
                     e.stopPropagation();
                     const range = rangeEl.dataset.range;
                     const startFrame = parseInt(range.split('-')[0]);
-                    state.currentFrameIndex = startFrame;
-                    videoElement.currentTime = startFrame / state.fps;
-                    updateDisplay();
+                    stopPlayback();
+                    loadFrame(startFrame);
                 });
 
                 markerTrack.appendChild(rangeEl);
@@ -1210,8 +1171,6 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
                     e.preventDefault();
                     clearTooltips(); // 拖动时立即清理 tooltip
 
-                    const originalFrame = parseInt(markerEl.dataset.frame);
-                    const originalItem = markerEl.dataset.originalItem;
                     let isDragging = false;
                     let dragLabel = null;
 
@@ -1243,9 +1202,7 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
                         }
 
                         // 同步 video 预览
-                        state.currentFrameIndex = clampedFrame;
-                        videoElement.currentTime = clampedFrame / state.fps;
-                        updateDisplay();
+                        dragPreview(clampedFrame);
                     };
 
                     const onMouseUp = () => {
@@ -1256,35 +1213,23 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
                         }
 
                         if (isDragging) {
-                            const newFrame = parseInt(markerEl.dataset.frame);
-
-                            // 更新 selectedFrames
-                            if (typeof originalItem === 'number') {
-                                state.selectedFrames.delete(originalItem);
-                            } else {
-                                state.selectedFrames.delete(parseInt(originalItem));
-                            }
-                            state.selectedFrames.add(newFrame);
-
-                            // 重新渲染
-                            renderTags();
+                            moveMarker(item, Number(markerEl.dataset.frame));
                         }
 
                         document.removeEventListener('mousemove', onMouseMove);
                         document.removeEventListener('mouseup', onMouseUp);
                     };
 
-                    document.addEventListener('mousemove', onMouseMove);
-                    document.addEventListener('mouseup', onMouseUp);
+                    document.addEventListener('mousemove', onMouseMove, { signal });
+                    document.addEventListener('mouseup', onMouseUp, { signal });
                 });
 
                 // 双击跳转到对应帧
                 markerEl.addEventListener('dblclick', (e) => {
                     e.stopPropagation();
                     const targetFrame = parseInt(markerEl.dataset.frame);
-                    state.currentFrameIndex = targetFrame;
-                    videoElement.currentTime = targetFrame / state.fps;
-                    updateDisplay();
+                    stopPlayback();
+                    loadFrame(targetFrame);
                 });
 
                 markerTrack.appendChild(markerEl);
@@ -1312,13 +1257,16 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
             // 根据类型添加对应的样式类
             const isRange = typeof item === 'string' && item.includes('-');
             tag.className = `frame-tag ${isRange ? 'frame-tag-range' : 'frame-tag-single'}`;
-            tag.innerHTML = `<span>${item}</span>`;
+            const label = document.createElement('span');
+            label.textContent = String(item);
+            tag.appendChild(label);
 
             const removeIcon = document.createElement("span");
             removeIcon.className = "remove-frame";
             removeIcon.innerHTML = "×";
             removeIcon.onclick = () => {
                 state.selectedFrames.delete(item);
+                state.relativeIndices.delete(item);
                 renderTags();
             };
 
@@ -1330,15 +1278,11 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
         renderMarkers();
     };
 
-    // --- 帧滑块点击支持（在标记轨道上点击跳转到指定帧）---
-    markerTrack.addEventListener('click', (e) => {
-        if (e.target === markerTrack) {
-            const rect = markerTrack.getBoundingClientRect();
-            const clickPercent = (e.clientX - rect.left) / rect.width;
-            const targetFrame = Math.round(clickPercent * state.totalFrames);
-            loadFrame(Math.max(0, Math.min(state.totalFrames - 1, targetFrame)));
-        }
-    });
+    signal.addEventListener('abort', () => {
+        stopPlayback();
+        videoElement.removeAttribute('src');
+        videoElement.load();
+    }, { once: true });
 
     // --- 初始化：加载第一帧 ---
     loadFrame(0);
@@ -1348,56 +1292,45 @@ function renderVideoInterface(container, state, videoInfo, headerElement) {
 /**
  * 递归查找连接的视频源
  * @param {Object} node 起始节点
- * @returns {Promise<Object|null>} 视频信息对象 {url, filename, type}
+ * @returns {Promise<Object|null>} 视频文件参数及上游采样参数
  */
 async function findConnectedVideo(node) {
     if (!node.inputs) return null;
 
     // 辅助函数：从节点提取视频文件信息
     const extractVideoFile = (node) => {
-        let filename = null;
-        let subfolder = "";
-        let type = "input";
-        let forceRate = 0;
-
-        // 检测是否为VideoHelperSuite的Load Video节点
-        const isLoadVideoNode = node.type?.includes("VHS_LoadVideo");
-
-        // 策略1: 从 serialize.widgets_values 获取
-        if (node.serialize) {
-            const serialized = node.serialize();
-            if (serialized?.widgets_values?.length > 0) {
-                filename = serialized.widgets_values[0];
-            }
+        const widget = name => node.widgets?.find(w => w.name === name)?.value;
+        const numeric = name => {
+            const n = Number(widget(name));
+            return Number.isFinite(n) && n > 0 ? n : 0;
+        };
+        const isVHS = node.type?.startsWith('VHS_LoadVideo') || false;
+        const isLoader = isVHS || /load.*video|video.*load/i.test(node.type || '');
+        // 不猜测任意上游第一个字符串，避免将提示词/模型名当成文件名发给后端。
+        let value = widget('video') || widget('file') || widget('filename') || widget('video_path') ||
+            node.properties?.video || node.properties?.filename || node.properties?.upload;
+        if (!value && isLoader) {
+            const saved = node.serialize?.()?.widgets_values;
+            value = saved?.video || saved?.file || saved?.[0];
         }
+        let filename = value?.filename || value;
+        if (typeof filename !== 'string' || !filename.trim()) return null;
+        const annotation = /\s*\[(input|output|temp)\]$/i.exec(filename);
+        if (annotation) filename = filename.slice(0, annotation.index);
+        if (!isLoader && !/\.(mp4|m4v|webm|mov|mkv|avi|gif|mpeg|mpg|ts|flv|wmv|ogv)$/i.test(filename)) return null;
+        return {
+            filename, type: annotation?.[1].toLowerCase() || value.type || 'input',
+            subfolder: value.subfolder || '', fromLoadNode: isVHS,
+            forceRate: numeric('force_rate'), skip: Math.floor(numeric('skip_first_frames')),
+            stride: Math.floor(numeric('select_every_nth')) || 1,
+            limit: Math.floor(numeric('frame_load_cap')), startTime: numeric('start_time')
+        };
+    };
 
-        // 策略2: 从 widgets 获取
-        if (!filename && node.widgets?.length > 0) {
-            for (const w of node.widgets) {
-                if (w.value && typeof w.value === 'string' && w.value.length > 0) {
-                    filename = w.value;
-                    break;
-                }
-            }
-        }
-
-        // 策略3: 从 properties 获取
-        if (!filename && node.properties) {
-            filename = node.properties.video || node.properties.filename || node.properties.upload;
-        }
-
-        // 提取force_rate参数（来自VideoHelperSuite的Load Video节点）
-        if (node.widgets) {
-            const forceRateWidget = node.widgets.find(w => w.name === "force_rate");
-            if (forceRateWidget && forceRateWidget.value != null) {
-                forceRate = parseFloat(forceRateWidget.value);
-            }
-        }
-
-        if (filename) {
-            return { filename, subfolder, type, forceRate, fromLoadNode: isLoadVideoNode };
-        }
-        return null;
+    const graph = node.graph || app.graph;
+    const getSource = input => {
+        const link = graph.links?.get?.(input.link) || graph.links?.[input.link];
+        return link && graph.getNodeById(link.origin_id);
     };
 
     // 辅助函数：递归遍历图
@@ -1412,64 +1345,23 @@ async function findConnectedVideo(node) {
         // 递归查找上游节点
         if (currentNode.inputs) {
             for (const input of currentNode.inputs) {
-                if (input.link) {
-                    const link = app.graph.links[input.link];
-                    if (link) {
-                        const sourceNode = app.graph.getNodeById(link.origin_id);
-                        const result = findVideoSource(sourceNode, visited);
-                        if (result) return result;
-                    }
+                if (input.link != null && ['VIDEO', 'IMAGE', '*', undefined].includes(input.type)) {
+                    const result = findVideoSource(getSource(input), visited);
+                    if (result) return result;
                 }
             }
         }
         return null;
     };
 
-    // 1. 优先查找 Video 类型输入
-    const videoInput = node.inputs.find(i => i.name === "视频" || i.type === "VIDEO");
-    if (videoInput?.link) {
-        const link = app.graph.links[videoInput.link];
-        if (link) {
-            const originNode = app.graph.getNodeById(link.origin_id);
-            const videoFile = findVideoSource(originNode);
-            if (videoFile) {
-                const params = new URLSearchParams(videoFile);
-                return {
-                    url: api.apiURL("/view?" + params.toString()),
-                    filename: videoFile.filename,
-                    type: videoFile.type,
-                    forceRate: videoFile.forceRate || 0,
-                    fromLoadNode: videoFile.fromLoadNode || false
-                };
-            }
-        }
+    // 与视频节点的 _resolve_input_tensor 优先级一致。
+    const imageInput = node.inputs.find(i => i.name === 'video_frames' || i.name === '图像序列' || i.type === 'IMAGE');
+    if (imageInput?.link != null) {
+        return findVideoSource(getSource(imageInput)) || {
+            type: 'image_sequence',
+            error: '检测到图像序列输入，但无法追溯到原始视频文件。请确保图像序列来自视频加载节点（如 VHS Load Video）。'
+        };
     }
-
-    // 2. 查找 Image 类型输入（图像序列）
-    const imageInput = node.inputs.find(i => i.name === "图像序列" || i.type === "IMAGE");
-    if (imageInput?.link) {
-        const link = app.graph.links[imageInput.link];
-        if (link) {
-            const originNode = app.graph.getNodeById(link.origin_id);
-            const videoFile = findVideoSource(originNode);
-
-            if (videoFile) {
-                const params = new URLSearchParams(videoFile);
-                return {
-                    url: api.apiURL("/view?" + params.toString()),
-                    filename: videoFile.filename,
-                    type: videoFile.type,
-                    forceRate: videoFile.forceRate || 0,
-                    fromLoadNode: videoFile.fromLoadNode || false
-                };
-            } else {
-                return {
-                    type: "image_sequence",
-                    error: "检测到图像序列输入，但无法追溯到原始视频文件。请确保图像序列来自视频加载节点（如 VHS Load Video）。"
-                };
-            }
-        }
-    }
-
-    return null;
+    const videoInput = node.inputs.find(i => i.name === 'video' || i.name === '视频' || i.type === 'VIDEO');
+    return videoInput?.link != null ? findVideoSource(getSource(videoInput)) : null;
 }

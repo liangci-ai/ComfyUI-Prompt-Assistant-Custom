@@ -120,9 +120,8 @@ function getInputValue(widget, options = {}) {
 
         // 从node.widgets找到对应的widget.value
         if (widget.node && widget.node.widgets) {
-            const matchingWidget = widget.node.widgets.find(w =>
-                w.name === widget.inputId || w.name === 'text'
-            );
+            const matchingWidget = widget.node.widgets.find(w => w.name === widget.inputId)
+                    ?? (widget.nodeInfo?.isNoteNode ? widget.node.widgets.find(w => w.name === 'text') : undefined);
             if (matchingWidget && matchingWidget.value !== undefined) {
                 return matchingWidget.value;
             }
@@ -180,9 +179,8 @@ function setInputValue(widget, content, options = {}) {
                 widget.value = content;
             }
             if (widget.node && widget.node.widgets) {
-                const matchingWidget = widget.node.widgets.find(w =>
-                    w.name === widget.inputId || w.name === 'text'
-                );
+                const matchingWidget = widget.node.widgets.find(w => w.name === widget.inputId)
+                    ?? (widget.nodeInfo?.isNoteNode ? widget.node.widgets.find(w => w.name === 'text') : undefined);
                 if (matchingWidget) {
                     matchingWidget.value = content;
                 }
@@ -209,16 +207,8 @@ function setInputValue(widget, content, options = {}) {
                 }
             }
 
-            // 设置textContent/innerHTML
-            if (targetEl.isContentEditable || targetEl.getAttribute('contenteditable') === 'true') {
-                if (useHtml) {
-                    targetEl.innerHTML = content;
-                } else {
-                    targetEl.textContent = content;
-                }
-            } else {
-                targetEl.innerHTML = content;
-            }
+            if (useHtml) targetEl.innerHTML = content;
+            else targetEl.textContent = content;
 
             // 触发输入事件（静默模式下跳过）
             if (!silent) {
@@ -233,9 +223,8 @@ function setInputValue(widget, content, options = {}) {
 
             // 同时更新node.widgets[].value（无论是否 silent 都需要同步）
             if (widget.node && widget.node.widgets) {
-                const matchingWidget = widget.node.widgets.find(w =>
-                    w.name === widget.inputId || w.name === 'text'
-                );
+                const matchingWidget = widget.node.widgets.find(w => w.name === widget.inputId)
+                    ?? (widget.nodeInfo?.isNoteNode ? widget.node.widgets.find(w => w.name === 'text') : undefined);
                 if (matchingWidget) {
                     matchingWidget.value = content;
                 }
@@ -257,9 +246,8 @@ function setInputValue(widget, content, options = {}) {
                 widget.value = content;
             }
             if (widget.node && widget.node.widgets) {
-                const matchingWidget = widget.node.widgets.find(w =>
-                    w.name === widget.inputId || w.name === 'text'
-                );
+                const matchingWidget = widget.node.widgets.find(w => w.name === widget.inputId)
+                    ?? (widget.nodeInfo?.isNoteNode ? widget.node.widgets.find(w => w.name === 'text') : undefined);
                 if (matchingWidget) {
                     matchingWidget.value = content;
                 }
@@ -282,6 +270,35 @@ function setInputValue(widget, content, options = {}) {
     } catch (error) {
         logger.error(`[setInputValue] 设置失败 | 错误: ${error.message}`);
         return false;
+    }
+}
+
+// Preview only in a plain textarea. Never commit partial text to a workflow or insert raw
+// model fragments into a rich editor. Preserve the user's own changes on cancel/error.
+async function previewStream(widget, original, request, field) {
+    const input = widget.inputEl;
+    const preview = input?.tagName === 'TEXTAREA';
+    let last = original;
+    let changed = false;
+    let started = false;
+    try {
+        const result = await request(chunk => {
+            if (!preview || changed) return;
+            if (widget.isDestroyed || input !== widget.inputEl || input.value !== last) {
+                changed = true;
+                return;
+            }
+            input.value = (started ? last : '') + chunk;
+            started = true;
+            last = input.value;
+        });
+        if (widget.isDestroyed || input !== widget.inputEl || changed || (preview && input.value !== last)) {
+            return { success: false, cancelled: true };
+        }
+        if (result?.success && !result.data?.[field]?.trim()) throw new Error('模型没有返回正文');
+        return result;
+    } finally {
+        if (preview && started && !changed && input.value === last) input.value = original;
     }
 }
 
@@ -483,8 +500,8 @@ class PromptAssistant {
      * 清理所有资源
      */
     cleanup(nodeId = null, silent = false) {
-        // 如果正在切换工作流，则只清理UI实例，不删除缓存
-        if (window.PROMPT_ASSISTANT_WORKFLOW_SWITCHING) {
+        // 切换工作流、渲染模式、子图或关闭助手时只卸载 UI，不清除持久缓存。
+        if (window.PROMPT_ASSISTANT_WORKFLOW_SWITCHING || (nodeId === null && silent)) {
             // 简化日志：工作流切换期间不逐条打印节点清理日志，避免高频刷屏
             // 如需排查问题，可将下行改回 debug 单条输出
             // if (nodeId !== null) { logger.debug(`[清理跳过] 正在切换工作流，仅清理提示词小助手UI，节点ID: ${nodeId}`); }
@@ -810,8 +827,8 @@ class PromptAssistant {
                 // 增加 _isMounting 标记检查，避免异步挂载期间被误判为丢失
                 if (!instanceUIEl || (!isUIPresent && !instance._isMounting)) {
                     logger.debug(() => `[checkAndSetupNode] UI 元素已丢失，清理实例以触发重建 | 节点ID: ${node.id} | 键: ${assistantKey}`);
-                    // 传入完整的 assistantKey 以确保精确清理
-                    this.cleanup(assistantKey);
+                    // 仅重建失效的输入框，不清除节点历史或同节点其他助手。
+                    this._cleanupInstance(instance, assistantKey);
                 } else if (!isUIPresent && instance._isMounting) {
                     // 正在挂载中，跳过
                     return;
@@ -820,7 +837,7 @@ class PromptAssistant {
                     // 如果当前元素已经从 DOM 中移除，才需要清理
                     if (!document.body.contains(instanceInputEl)) {
                         logger.debug(() => `[checkAndSetupNode] 输入元素已失效，清理实例 | 节点ID: ${node.id}`);
-                        this.cleanup(node.id);
+                        this._cleanupInstance(instance, assistantKey);
                     } else {
                         return;
                     }
@@ -909,13 +926,13 @@ class PromptAssistant {
             const nodeContainer = isVueMode ? document.querySelector(`[data-node-id="${node.id}"]`) : null;
             const isUIPresent = isVueMode ? nodeContainer?.contains(instance?.element) : document.body.contains(instance?.element);
 
-            if (instance?.element && isUIPresent) {
+            if (instance?.element && (isUIPresent || instance._isMounting)) {
                 return;
             }
 
             // 实例存在但 UI 丢失，清理旧实例以便重建
             logger.debug(() => `[_mountDomAssistant] 检测到孤立实例，清理重建 | 节点ID: ${node.id}`);
-            this.cleanup(node.id);
+            this._cleanupInstance(instance, assistantKey);
         }
 
         // 检查元素是否已被挂载 (基于 DOM 属性判断)
@@ -955,7 +972,7 @@ class PromptAssistant {
         const widgetStub = { name: inputId, node: node };
         nodeMountService.findMountContainerWithRetry(node, widgetStub, { timeout: 2000 })
             .then(result => {
-                if (result && result.textarea) {
+                if (FEATURES.enabled && result?.textarea?.isConnected && app.canvas?.graph?._nodes_by_id?.[node.id] === node) {
                     this._mountDomAssistant(node, result.textarea, inputId, 0);
                 }
             });
@@ -1144,7 +1161,10 @@ class PromptAssistant {
 
 
         // 创建UI并添加到实例集合
-        this.createAssistantUI(widget, inputWidget);
+        if (!this.createAssistantUI(widget, inputWidget) || widget.isDestroyed) {
+            this._cleanupInstance(widget, widgetKey);
+            return null;
+        }
 
         PromptAssistant.addInstance(widgetKey, widget);
 
@@ -1359,14 +1379,7 @@ class PromptAssistant {
 
                 if (!success) {
                     logger.debugSample(() => `[小助手] 创建暂缓 | 节点ID: ${nodeId} | 原因: 定位容器未就绪 (等待DOM渲染)`);
-                    container.destroy();
-                    const widgetKey = widget.widgetKey;
-                    if (widgetKey && PromptAssistant.instances.has(widgetKey)) {
-                        PromptAssistant.instances.delete(widgetKey);
-                    }
-                    if (window.PromptAssistantInputWidgetMap && widgetKey) {
-                        delete window.PromptAssistantInputWidgetMap[widgetKey];
-                    }
+                    this._cleanupInstance(widget, widget.widgetKey);
                     return;
                 }
 
@@ -1772,95 +1785,85 @@ class PromptAssistant {
                         'expand',
                         e.currentTarget,
                         async (notifyCancelReady) => {
-                            try {
-                                // 获取输入值 - 使用统一的getInputValue函数
-                                const inputValue = getInputValue(widget);
-                                logger.debug(`[提示词优化] 获取到的输入值长度: ${inputValue?.length || 0}`);
+                            // 获取输入值 - 使用统一的getInputValue函数
+                            const inputValue = getInputValue(widget);
+                            logger.debug(`[提示词优化] 获取到的输入值长度: ${inputValue?.length || 0}`);
 
-                                if (!inputValue || inputValue.trim() === '') {
-                                    throw new Error('请输入要优化的提示词');
-                                }
+                            if (!inputValue || inputValue.trim() === '') {
+                                throw new Error('请输入要优化的提示词');
+                            }
 
-                                // 生成唯一request_id
-                                const request_id = APIService.generateRequestId('exp', null, widget.nodeId);
+                            // 生成唯一request_id
+                            const request_id = APIService.generateRequestId('exp', null, widget.nodeId);
 
-                                // 通知UI可以准备取消操作了
-                                notifyCancelReady(request_id);
+                            // 通知UI可以准备取消操作了
+                            notifyCancelReady(request_id);
 
-                                // 根据开关选择流式或阻塞式 API
-                                let result;
-                                let streamContent = '';
+                            // 根据开关选择流式或阻塞式 API
+                            let result;
 
-                                if (FEATURES.enableStreaming !== false) {
-                                    // 显示流式优化中提示
-                                    const btnRect = e.currentTarget.getBoundingClientRect();
-                                    UIToolkit.showStatusTip(
-                                        e.currentTarget,
-                                        'loading',
-                                        '提示词优化中',
-                                        { x: btnRect.left + btnRect.width / 2, y: btnRect.top }
-                                    );
+                            if (FEATURES.enableStreaming !== false) {
+                                // 显示流式优化中提示
+                                const btnRect = e.currentTarget.getBoundingClientRect();
+                                UIToolkit.showStatusTip(
+                                    e.currentTarget,
+                                    'loading',
+                                    '提示词优化中',
+                                    { x: btnRect.left + btnRect.width / 2, y: btnRect.top }
+                                );
 
-                                    result = await APIService.llmExpandPromptStream(
-                                        inputValue,
-                                        request_id,
-                                        (chunk) => {
-                                            // 流式回调：实时更新输入框内容
-                                            streamContent += chunk;
-                                            // 使用 setInputValue 更新输入框（不触发事件，避免频繁抖动）
-                                            setInputValue(widget, streamContent, { silent: true });
-                                        }
-                                    );
-                                } else {
-                                    // 显示阻塞式优化中提示
-                                    const btnRect = e.currentTarget.getBoundingClientRect();
-                                    UIToolkit.showStatusTip(
-                                        e.currentTarget,
-                                        'loading',
-                                        '提示词优化中',
-                                        { x: btnRect.left + btnRect.width / 2, y: btnRect.top }
-                                    );
+                                result = await previewStream(widget, inputValue,
+                                    onChunk => APIService.llmExpandPromptStream(inputValue, request_id, onChunk), 'expanded');
+                            } else {
+                                // 显示阻塞式优化中提示
+                                const btnRect = e.currentTarget.getBoundingClientRect();
+                                UIToolkit.showStatusTip(
+                                    e.currentTarget,
+                                    'loading',
+                                    '提示词优化中',
+                                    { x: btnRect.left + btnRect.width / 2, y: btnRect.top }
+                                );
 
-                                    result = await APIService.llmExpandPrompt(inputValue, request_id);
-                                }
+                                result = await APIService.llmExpandPrompt(inputValue, request_id);
+                            }
 
-                                // 流式完成后，获取最终内容
-                                const finalContent = streamContent || result?.data?.expanded || '';
+                            // 流式完成后，获取最终内容
+                            if (result?.cancelled) return result;
+                            if (widget.isDestroyed || widget.activeRequestId !== request_id || getInputValue(widget) !== inputValue) {
+                                return { success: false, cancelled: true };
+                            }
+                            const finalContent = result?.data?.expanded || '';
 
-                                if (result && result.success && finalContent) {
-                                    // 最终更新（触发事件和高亮）
-                                    this.updateInputWithHighlight(widget, finalContent);
+                            if (result && result.success && finalContent.trim()) {
+                                // 最终更新（触发事件和高亮）
+                                this.updateInputWithHighlight(widget, finalContent);
 
-                                    // 添加扩写结果到历史记录（只记录最终结果）
-                                    HistoryCacheService.addHistory({
-                                        workflow_id: widget.nodeInfo?.workflow_id || '',
-                                        node_id: widget.nodeId,
-                                        input_id: widget.inputId,
-                                        content: finalContent,
-                                        operation_type: 'expand',
-                                        request_id: request_id,
-                                        timestamp: Date.now()
-                                    });
+                                // 添加扩写结果到历史记录（只记录最终结果）
+                                HistoryCacheService.addHistory({
+                                    workflow_id: widget.nodeInfo?.workflow_id || '',
+                                    node_id: widget.nodeId,
+                                    input_id: widget.inputId,
+                                    content: finalContent,
+                                    operation_type: 'expand',
+                                    request_id: request_id,
+                                    timestamp: Date.now()
+                                });
 
-                                    // 重置撤销状态
-                                    HistoryCacheService.initUndoState(widget.nodeId, widget.inputId, finalContent);
+                                // 重置撤销状态
+                                HistoryCacheService.initUndoState(widget.nodeId, widget.inputId, finalContent);
 
-                                    // 更新按钮状态
-                                    UIToolkit.updateUndoRedoButtonState(widget, HistoryCacheService);
+                                // 更新按钮状态
+                                UIToolkit.updateUndoRedoButtonState(widget, HistoryCacheService);
 
-                                    return {
-                                        success: true,
-                                        useCache: false,
-                                        tipType: 'success',
-                                        tipMessage: '提示词优化完成'
-                                    };
-                                } else {
-                                    // 不在这里显示错误提示，直接抛出错误让 handleAsyncButtonOperation 处理
-                                    throw new Error(result?.error || '扩写失败');
-                                }
-                            } catch (error) {
+                                return {
+                                    success: true,
+                                    useCache: false,
+                                    tipType: 'success',
+                                    tipMessage: '提示词优化完成'
+                                };
+                            } else {
                                 // 不在这里显示错误提示，直接抛出错误让 handleAsyncButtonOperation 处理
-                                throw error;
+                                throw new Error(result?.error || '扩写失败');
                             }
                         }
                     );
@@ -2074,237 +2077,224 @@ class PromptAssistant {
                         'translate',
                         e.currentTarget,
                         async (notifyCancelReady) => {
-                            try {
-                                // --- Markdown LiteGraph 模式处理 ---
-                                // 增强判断逻辑：除了检查nodeType，也检查DOM类名
-                                const hasMarkdownClass = widget.inputEl?.classList?.contains('comfy-markdown');
-                                const isMarkdownLiteGraph = (widget.nodeInfo?.nodeType === 'MarkdownNote' || hasMarkdownClass) &&
-                                    widget.nodeInfo?.isVueMode !== true;
+                            // --- Markdown LiteGraph 模式处理 ---
+                            // 增强判断逻辑：除了检查nodeType，也检查DOM类名
+                            const hasMarkdownClass = widget.inputEl?.classList?.contains('comfy-markdown');
+                            const isMarkdownLiteGraph = (widget.nodeInfo?.nodeType === 'MarkdownNote' || hasMarkdownClass) &&
+                                widget.inputEl?.tagName !== 'TEXTAREA';
 
-                                logger.debug(`[翻译调试] Markdown检测: ${isMarkdownLiteGraph} (Type: ${widget.nodeInfo?.nodeType}, HasClass: ${hasMarkdownClass})`);
+                            logger.debug(`[翻译调试] Markdown检测: ${isMarkdownLiteGraph} (Type: ${widget.nodeInfo?.nodeType}, HasClass: ${hasMarkdownClass})`);
 
-                                // 获取输入值 - 根据模式决定是否获取HTML
-                                const inputValue = getInputValue(widget, { html: isMarkdownLiteGraph });
+                            // 获取输入值 - 根据模式决定是否获取HTML
+                            const inputValue = getInputValue(widget, { html: isMarkdownLiteGraph });
 
-                                if (!inputValue || inputValue.trim() === '') {
-                                    throw new Error('请输入要翻译的内容');
-                                }
+                            if (!inputValue || inputValue.trim() === '') {
+                                throw new Error('请输入要翻译的内容');
+                            }
 
-                                let contentToTranslate = inputValue;
-                                let mdData = null;
+                            let contentToTranslate = inputValue;
+                            let mdData = null;
 
-                                if (isMarkdownLiteGraph) {
-                                    mdData = MarkdownNoteTranslate.protectAndExtract(inputValue);
-                                    if (mdData.texts && mdData.texts.length > 0) {
-                                        contentToTranslate = mdData.texts.join('\n');
-                                    } else {
-                                        // 如果提取后没有文本（只有标签/代码），则认为空或者无需翻译
-                                        if (!contentToTranslate || contentToTranslate.trim() === '') {
-                                            // 保持原样或抛出错误，这里选择抛出提示
-                                            throw new Error('没有检测到可翻译的内容');
-                                        }
-                                        // 如果原内容有东西但提取为空，可能全是代码块，保留原内容作为待翻译（实际上API可能跳过）
-                                        // 或者这里 contentToTranslate 为 inputValue ?
-                                        // 不，protectAndExtract 没提取到，说明不该翻译。
-                                        // 但为了流程继续，如果不抛错，我们假设 contentToTranslate 为空导致后续报错
-                                    }
-                                }
-
-                                if (!contentToTranslate || contentToTranslate.trim() === '') {
-                                    throw new Error('请输入要翻译的内容');
-                                }
-
-                                // 显示翻译中提示
-                                const btnRect = e.currentTarget.getBoundingClientRect();
-                                UIToolkit.showStatusTip(
-                                    e.currentTarget,
-                                    'loading',
-                                    '翻译中',
-                                    { x: btnRect.left + btnRect.width / 2, y: btnRect.top }
-                                );
-
-                                // 1. 查询缓存
-                                let cacheResult = null;
-                                if (FEATURES.useTranslateCache) {
-                                    cacheResult = TranslateCacheService.queryTranslateCache(contentToTranslate);
-                                }
-
-                                if (cacheResult) {
-                                    let rawResultText = '';
-                                    let tipMessage = '';
-                                    let useCache = true;
-
-                                    // 根据缓存匹配类型处理
-                                    if (cacheResult.type === 'source') {
-                                        // 命中原文，返回译文
-                                        rawResultText = cacheResult.translatedText;
-                                        tipMessage = '译文';
-                                    } else if (cacheResult.type === 'translated') {
-                                        // 命中译文，返回原文
-                                        rawResultText = cacheResult.sourceText;
-                                        tipMessage = '原文';
-                                    }
-
-                                    // 处理 Markdown 格式还原
-                                    let finalResultText = rawResultText;
-                                    if (isMarkdownLiteGraph && mdData) {
-                                        const translatedSegments = rawResultText.split('\n');
-                                        finalResultText = MarkdownNoteTranslate.restoreWithTranslations(mdData.placeholderHTML, mdData.placeholders, translatedSegments);
-                                    }
-
-                                    // 更新输入框内容并添加高亮效果
-                                    this.updateInputWithHighlight(widget, finalResultText, { html: isMarkdownLiteGraph });
-
-                                    // 添加翻译结果到历史记录
-                                    HistoryCacheService.addHistory({
-                                        workflow_id: widget.nodeInfo?.workflow_id || '',
-                                        node_id: widget.nodeId,
-                                        input_id: widget.inputId,
-                                        content: finalResultText,
-                                        operation_type: 'translate',
-                                        timestamp: Date.now()
-                                    });
-
-                                    // 重置撤销状态
-                                    HistoryCacheService.initUndoState(widget.nodeId, widget.inputId, finalResultText);
-
-                                    // 更新按钮状态
-                                    UIToolkit.updateUndoRedoButtonState(widget, HistoryCacheService);
-
-                                    return {
-                                        success: true,
-                                        useCache: useCache,
-                                        tipType: 'info',
-                                        tipMessage: tipMessage,
-                                        buttonElement: e.currentTarget // 传递按钮元素
-                                    };
-                                }
-
-                                // 缓存未命中，使用API翻译
-
-                                // 生成唯一request_id
-                                const request_id = APIService.generateRequestId('trans', null, widget.nodeId);
-
-                                // 通知UI可以准备取消操作了
-                                notifyCancelReady(request_id);
-
-                                // 检测语言 (使用提取后的文本)
-                                const langResult = PromptFormatter.detectLanguage(contentToTranslate);
-
-                                // 获取翻译服务配置
-                                let result;
-                                let streamContent = '';  // 用于流式收集内容
-                                try {
-                                    // 获取翻译配置
-                                    const configResp = await fetch(APIService.getApiUrl('/config/translate'));
-                                    let isBaidu = false;
-
-                                    if (configResp.ok) {
-                                        const config = await configResp.json();
-                                        // 检查provider是否为'baidu'
-                                        if (config.provider === 'baidu') {
-                                            isBaidu = true;
-                                        }
-                                    }
-
-                                    if (isBaidu) {
-                                        // 百度翻译不支持流式，使用原有接口（自动降级）
-                                        result = await APIService.baiduTranslate(
-                                            contentToTranslate,
-                                            langResult.from,
-                                            langResult.to,
-                                            request_id
-                                        );
-                                    } else if (FEATURES.enableStreaming !== false) {
-                                        // ---流式输出：LLM翻译使用流式 API---
-                                        result = await APIService.llmTranslateStream(
-                                            contentToTranslate,
-                                            langResult.from,
-                                            langResult.to,
-                                            request_id,
-                                            (chunk) => {
-                                                // 流式回调：实时更新输入框内容
-                                                streamContent += chunk;
-                                                // 使用 silent 模式更新，避免频繁触发事件
-                                                setInputValue(widget, streamContent, { silent: true, html: isMarkdownLiteGraph });
-                                            }
-                                        );
-                                    } else {
-                                        // ---阻塞输出：LLM翻译使用普通 API---
-                                        result = await APIService.llmTranslate(
-                                            contentToTranslate,
-                                            langResult.from,
-                                            langResult.to,
-                                            request_id
-                                        );
-                                    }
-
-                                    if (!result) {
-                                        throw new Error('翻译服务返回空结果');
-                                    }
-                                } catch (error) {
-                                    logger.error(`翻译失败 | 错误:${error.message}`);
-                                    throw new Error(`翻译失败: ${error.message}`);
-                                }
-
-                                if (result.success) {
-                                    // 格式化翻译结果（优先使用流式收集的内容，否则使用API返回的内容）
-                                    const rawTranslated = streamContent || result.data?.translated || '';
-                                    const formattedText = PromptFormatter.formatTranslatedText(rawTranslated);
-
-                                    // 处理 Markdown 格式还原
-                                    let finalResultText = formattedText;
-                                    if (isMarkdownLiteGraph && mdData) {
-                                        const translatedSegments = formattedText.split('\n');
-                                        finalResultText = MarkdownNoteTranslate.restoreWithTranslations(mdData.placeholderHTML, mdData.placeholders, translatedSegments);
-                                    }
-
-                                    // 添加翻译结果到历史记录
-                                    HistoryCacheService.addHistory({
-                                        workflow_id: widget.nodeInfo?.workflow_id || '',
-                                        node_id: widget.nodeId,
-                                        input_id: widget.inputId,
-                                        content: finalResultText,
-                                        operation_type: 'translate',
-                                        request_id: request_id,
-                                        timestamp: Date.now()
-                                    });
-
-                                    // 更新输入框内容并添加高亮效果
-                                    this.updateInputWithHighlight(widget, finalResultText, { html: isMarkdownLiteGraph });
-
-                                    // 重置撤销状态
-                                    HistoryCacheService.initUndoState(widget.nodeId, widget.inputId, finalResultText);
-
-                                    // 更新按钮状态
-                                    UIToolkit.updateUndoRedoButtonState(widget, HistoryCacheService);
-
-                                    // 只有开启缓存时才写入缓存 (使用提取文本和翻译后的片段文本，以便下次能复用)
-                                    if (FEATURES.useTranslateCache) {
-                                        // 检查是否是混合语言
-                                        const isMixedLang = PromptFormatter.isMixedChineseEnglish(contentToTranslate);
-
-                                        // 只有当不是混合语言，或者用户允许缓存混合语言时才写入缓存
-                                        if (!isMixedLang || FEATURES.cacheMixedLangTranslation) {
-                                            TranslateCacheService.addTranslateCache(contentToTranslate, formattedText);
-                                        } else {
-                                            logger.debug(`翻译缓存 | 跳过:混合语言内容`);
-                                        }
-                                    }
-
-                                    return {
-                                        success: true,
-                                        useCache: false,
-                                        tipType: 'success',
-                                        tipMessage: '翻译完成'
-                                    };
+                            if (isMarkdownLiteGraph) {
+                                mdData = MarkdownNoteTranslate.protectAndExtract(inputValue);
+                                if (mdData.texts && mdData.texts.length > 0) {
+                                    // Line breaks separate protected fragments, even if prompt formatting normally folds them.
+                                    contentToTranslate = mdData.texts.map(t => t.replace(/[\r\n]+/g, ' ')).join('\n');
                                 } else {
-                                    // 不在这里显示错误提示，直接抛出错误让 handleAsyncButtonOperation 处理
-                                    throw new Error(result.error);
+                                    throw new Error('没有检测到可翻译的内容');
+                                }
+                            }
+
+                            if (!contentToTranslate || contentToTranslate.trim() === '') {
+                                throw new Error('请输入要翻译的内容');
+                            }
+
+                            // 显示翻译中提示
+                            const btnRect = e.currentTarget.getBoundingClientRect();
+                            UIToolkit.showStatusTip(
+                                e.currentTarget,
+                                'loading',
+                                '翻译中',
+                                { x: btnRect.left + btnRect.width / 2, y: btnRect.top }
+                            );
+
+                            // 1. 查询缓存
+                            let cacheResult = null;
+                            if (FEATURES.useTranslateCache) {
+                                cacheResult = TranslateCacheService.queryTranslateCache(contentToTranslate);
+                            }
+
+                            if (cacheResult && mdData?.placeholders.length > 1) {
+                                const cached = cacheResult.type === 'source' ? cacheResult.translatedText : cacheResult.sourceText;
+                                if (cached?.split('\n').length !== mdData.placeholders.length) cacheResult = null;
+                            }
+                            if (cacheResult) {
+                                let rawResultText = '';
+                                let tipMessage = '';
+                                let useCache = true;
+
+                                // 根据缓存匹配类型处理
+                                if (cacheResult.type === 'source') {
+                                    // 命中原文，返回译文
+                                    rawResultText = cacheResult.translatedText;
+                                    tipMessage = '译文';
+                                } else if (cacheResult.type === 'translated') {
+                                    // 命中译文，返回原文
+                                    rawResultText = cacheResult.sourceText;
+                                    tipMessage = '原文';
+                                }
+
+                                // 处理 Markdown 格式还原
+                                let finalResultText = rawResultText;
+                                if (isMarkdownLiteGraph && mdData) {
+                                    const translatedSegments = rawResultText.split('\n');
+                                    finalResultText = MarkdownNoteTranslate.restoreWithTranslations(mdData.placeholderHTML, mdData.placeholders, translatedSegments);
+                                }
+
+                                // 更新输入框内容并添加高亮效果
+                                this.updateInputWithHighlight(widget, finalResultText, { html: isMarkdownLiteGraph });
+
+                                // 添加翻译结果到历史记录
+                                HistoryCacheService.addHistory({
+                                    workflow_id: widget.nodeInfo?.workflow_id || '',
+                                    node_id: widget.nodeId,
+                                    input_id: widget.inputId,
+                                    content: finalResultText,
+                                    operation_type: 'translate',
+                                    timestamp: Date.now()
+                                });
+
+                                // 重置撤销状态
+                                HistoryCacheService.initUndoState(widget.nodeId, widget.inputId, finalResultText);
+
+                                // 更新按钮状态
+                                UIToolkit.updateUndoRedoButtonState(widget, HistoryCacheService);
+
+                                return {
+                                    success: true,
+                                    useCache: useCache,
+                                    tipType: 'info',
+                                    tipMessage: tipMessage,
+                                    buttonElement: e.currentTarget // 传递按钮元素
+                                };
+                            }
+
+                            // 缓存未命中，使用API翻译
+
+                            // 生成唯一request_id
+                            const request_id = APIService.generateRequestId('trans', null, widget.nodeId);
+
+                            // 通知UI可以准备取消操作了
+                            notifyCancelReady(request_id);
+
+                            // 检测语言 (使用提取后的文本)
+                            const langResult = PromptFormatter.detectLanguage(contentToTranslate);
+
+                            // 获取翻译服务配置
+                            let result;
+                            try {
+                                // 获取翻译配置
+                                const configResp = await fetch(APIService.getApiUrl('/config/translate'));
+                                if (!configResp.ok) throw new Error('无法读取翻译服务配置');
+                                const config = await configResp.json();
+                                const isBaidu = config.provider === 'baidu';
+                                if (widget.isDestroyed || widget.activeRequestId !== request_id ||
+                                    getInputValue(widget, { html: isMarkdownLiteGraph }) !== inputValue) {
+                                    return { success: false, cancelled: true };
+                                }
+
+                                if (isBaidu) {
+                                    // 百度翻译不支持流式，使用原有接口（自动降级）
+                                    result = await APIService.baiduTranslate(
+                                        contentToTranslate,
+                                        langResult.from,
+                                        langResult.to,
+                                        request_id
+                                    );
+                                } else if (FEATURES.enableStreaming !== false) {
+                                    // ---流式输出：LLM翻译使用流式 API---
+                                    result = await previewStream(widget, inputValue,
+                                        onChunk => APIService.llmTranslateStream(contentToTranslate,
+                                            langResult.from, langResult.to, request_id, onChunk), 'translated');
+                                } else {
+                                    // ---阻塞输出：LLM翻译使用普通 API---
+                                    result = await APIService.llmTranslate(
+                                        contentToTranslate,
+                                        langResult.from,
+                                        langResult.to,
+                                        request_id
+                                    );
+                                }
+
+                                if (result?.cancelled || widget.isDestroyed || widget.activeRequestId !== request_id ||
+                                    getInputValue(widget, { html: isMarkdownLiteGraph }) !== inputValue) {
+                                    return { success: false, cancelled: true };
+                                }
+                                if (!result) {
+                                    throw new Error('翻译服务返回空结果');
                                 }
                             } catch (error) {
+                                logger.error(`翻译失败 | 错误:${error.message}`);
+                                throw new Error(`翻译失败: ${error.message}`);
+                            }
+
+                            if (result.success) {
+                                // 流式预览可能含有后端已过滤的思考内容，只保存最终正文。
+                                const rawTranslated = result.data?.translated || '';
+                                if (!rawTranslated.trim()) throw new Error('未收到有效译文');
+                                const formattedText = mdData ? rawTranslated.trim().split(/\r?\n/)
+                                    .map(line => PromptFormatter.formatTranslatedText(line)).join('\n')
+                                    : PromptFormatter.formatTranslatedText(rawTranslated);
+
+                                // 处理 Markdown 格式还原
+                                let finalResultText = formattedText;
+                                if (isMarkdownLiteGraph && mdData) {
+                                    const translatedSegments = formattedText.split('\n');
+                                    finalResultText = MarkdownNoteTranslate.restoreWithTranslations(mdData.placeholderHTML, mdData.placeholders, translatedSegments);
+                                }
+
+                                // 添加翻译结果到历史记录
+                                HistoryCacheService.addHistory({
+                                    workflow_id: widget.nodeInfo?.workflow_id || '',
+                                    node_id: widget.nodeId,
+                                    input_id: widget.inputId,
+                                    content: finalResultText,
+                                    operation_type: 'translate',
+                                    request_id: request_id,
+                                    timestamp: Date.now()
+                                });
+
+                                // 更新输入框内容并添加高亮效果
+                                this.updateInputWithHighlight(widget, finalResultText, { html: isMarkdownLiteGraph });
+
+                                // 重置撤销状态
+                                HistoryCacheService.initUndoState(widget.nodeId, widget.inputId, finalResultText);
+
+                                // 更新按钮状态
+                                UIToolkit.updateUndoRedoButtonState(widget, HistoryCacheService);
+
+                                // 只有开启缓存时才写入缓存 (使用提取文本和翻译后的片段文本，以便下次能复用)
+                                if (FEATURES.useTranslateCache) {
+                                    // 检查是否是混合语言
+                                    const isMixedLang = PromptFormatter.isMixedChineseEnglish(contentToTranslate);
+
+                                    // 只有当不是混合语言，或者用户允许缓存混合语言时才写入缓存
+                                    if (!isMixedLang || FEATURES.cacheMixedLangTranslation) {
+                                        TranslateCacheService.addTranslateCache(contentToTranslate, formattedText);
+                                    } else {
+                                        logger.debug(`翻译缓存 | 跳过:混合语言内容`);
+                                    }
+                                }
+
+                                return {
+                                    success: true,
+                                    useCache: false,
+                                    tipType: 'success',
+                                    tipMessage: '翻译完成'
+                                };
+                            } else {
                                 // 不在这里显示错误提示，直接抛出错误让 handleAsyncButtonOperation 处理
-                                throw error;
+                                throw new Error(result.error);
                             }
                         }
                     );
@@ -2635,6 +2625,7 @@ class PromptAssistant {
             maxRetries: isVueMode ? 5 : 3,
             retryInterval: isVueMode ? 800 : 500
         }).then(containerInfo => {
+            if (widget.isDestroyed || widget.container?.isDestroyed) return;
             if (!containerInfo) {
                 // logger.debug(`[定位] 容器查找失败 | 节点ID: ${widget.nodeId}`);
                 if (onComplete) onComplete(false);
@@ -2915,13 +2906,20 @@ class PromptAssistant {
     _cleanupInstance(instance, instanceKey, skipRemove = false) {
         try {
             // 检查实例是否有效
-            if (!instance) {
+            if (!instance || instance.isDestroyed) {
                 logger.debug(`实例清理 | 结果:跳过 | 实例:${instanceKey || 'unknown'} | 原因:实例不存在`);
                 return;
             }
 
             // 标记实例为已销毁
             instance.isDestroyed = true;
+            if (instance.activeRequestId) {
+                void APIService.cancelRequest(instance.activeRequestId);
+                instance.activeRequestId = null;
+            }
+            if (PopupManager.activePopupInfo?.buttonInfo?.widget === instance) {
+                PopupManager.hidePopup(PopupManager.activePopup);
+            }
 
             // 1. 重置所有按钮状态
             if (instance.buttons) {
@@ -2990,6 +2988,13 @@ class PromptAssistant {
             instance._inputEventsBound = false; // 重置输入事件绑定标记
 
 
+            // 同时释放容器管理的定时器、悬停事件和 Sortable 实例。
+            try {
+                instance.container?.destroy();
+            } catch (err) {
+                logger.debug(`容器清理 | 错误:${err.message}`);
+            }
+
             // 4. 从DOM中移除元素
             if (instance.element) {
                 try {
@@ -3013,7 +3018,7 @@ class PromptAssistant {
             }
 
             // 5. 清理输入框映射
-            if (window.PromptAssistantInputWidgetMap && instanceKey) {
+            if (instanceKey && window.PromptAssistantInputWidgetMap?.[instanceKey]?.widget === instance) {
                 try {
                     delete window.PromptAssistantInputWidgetMap[instanceKey];
                 } catch (err) {
@@ -3031,7 +3036,7 @@ class PromptAssistant {
             }
 
             // 7. 从实例集合中移除（除非明确指定跳过）
-            if (!skipRemove && instanceKey) {
+            if (!skipRemove && instanceKey && PromptAssistant.instances.get(instanceKey) === instance) {
                 try {
                     PromptAssistant.instances.delete(instanceKey);
                 } catch (err) {
@@ -3042,6 +3047,8 @@ class PromptAssistant {
             // 8. 清理实例属性
             try {
                 Object.keys(instance).forEach(key => {
+                    // 异步挂载/回调仍需检查已销毁标记。
+                    if (key === 'isDestroyed') return;
                     try {
                         delete instance[key];
                     } catch (err) {

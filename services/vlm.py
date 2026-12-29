@@ -16,8 +16,8 @@ from ..utils.common import (
     TASK_IMAGE_CAPTION, TASK_VIDEO_CAPTION
 )
 from .thinking_control import (
-    build_thinking_suppression,
-    resolve_thinking_params,
+    THINKING_LEVEL_OFF,
+    service_thinking,
     should_append_no_thinking_instruction,
 )
 
@@ -68,7 +68,8 @@ class VisionService(OpenAICompatibleService):
         filter_thinking_output: bool = True,
         cancel_event: Optional[Any] = None,
         task_type: str = None,
-        source: str = None
+        source: str = None,
+        caption_policy=None,
     ) -> Dict[str, Any]:
         """
         调用Ollama原生视觉API (/api/chat)
@@ -84,7 +85,6 @@ class VisionService(OpenAICompatibleService):
             start_time = time.perf_counter()
             
             _thinking_extra = thinking_extra  # 使用传入的参数
-            _thinking_tag = "💭" if _thinking_extra else ""
             
             # 计算基准 URL (确保移除 /v1 和末尾斜杠)
             native_base = base_url.rstrip('/') if base_url else 'http://localhost:11434'
@@ -110,7 +110,7 @@ class VisionService(OpenAICompatibleService):
                 if "instruct" in m or "chat" in m:
                     is_safe_standard_model = True
 
-            if _thinking_extra or is_safe_standard_model:
+            if (_thinking_extra or {}).get('think') is False or (not _thinking_extra and is_safe_standard_model):
                 # 已关闭思维链 OR 标准指令模型 -> 极致节省模式
                 min_output = 512
                 # 单图允许进一步下探至 2048，多图保持 3072 起步以确保稳定
@@ -159,6 +159,8 @@ class VisionService(OpenAICompatibleService):
                 options["temperature"] = temperature
                 options["top_p"] = top_p
                 options["num_predict"] = max_tokens
+            if caption_policy and caption_policy.limit:
+                options['num_predict'] = caption_policy.limit
             
             payload["options"] = options
             
@@ -202,6 +204,7 @@ class VisionService(OpenAICompatibleService):
                     cancel_event=cancel_event,
                     provider_label="Ollama(Vision)",
                     include_reasoning=not filter_thinking_output,
+                    caption_policy=caption_policy,
                 )
             finally:
                 try:
@@ -222,6 +225,49 @@ class VisionService(OpenAICompatibleService):
                 pbar.error(format_api_error(e, "Ollama"))
             return {"success": False, "error": format_api_error(e, "Ollama")}
     
+    @staticmethod
+    async def caption_frames(*, frames, prompt, config, service, request_id, source,
+                             compression, sizes, policy, cancel_event):
+        """图像反推节点的统一入口；视频/面板仍可直接使用原来的 data URL 接口。"""
+        started = time.perf_counter()
+        actual_sizes = []
+        images, _ = prepare_images_for_api(frames, *compression, request_id=request_id,
+                                           silent=False, sizes_out=actual_sizes)
+        policy.image_time = time.perf_counter() - started
+        sizes.extend(actual_sizes)
+        if cancel_event.is_set():
+            raise asyncio.CancelledError()
+
+        model = config['model']
+        kind = service.get('type')
+        base = config.get('base_url') or VisionService.get_provider_base_url(config['provider'], config) or ''
+        if should_append_no_thinking_instruction(kind, model, policy.level == THINKING_LEVEL_OFF):
+            prompt += ' 请直接输出结果，不要包含任何思考过程、推理过程或 <think> 标签。'
+        options = dict(model=model, base_url=base, temperature=config['temperature'], top_p=config['top_p'],
+                       max_tokens=policy.limit, thinking_extra=policy.params, enable_advanced_params=policy.advanced,
+                       filter_thinking_output=policy.filter_output, request_id=request_id, source=source,
+                       task_type=TASK_IMAGE_CAPTION, cancel_event=cancel_event, caption_policy=policy)
+        if kind == 'ollama' and '/v1/' not in base.rstrip('/') + '/':
+            result = await VisionService._call_ollama_native_vision(
+                system_prompt=prompt, images_b64=[img.split(',', 1)[-1] for img in images],
+                is_multi=len(images) > 1, auto_unload=policy.unload, **options)
+        else:
+            # 模式只改变请求参数和传输方式，不改变用户的任务、规则、图像顺序或输出格式。
+            instruction = 'Please analyze these images.' if len(images) > 1 else 'Please analyze this image.'
+            content = [{'type': 'text', 'text': instruction}]
+            content.extend({'type': 'image_url', 'image_url': {'url': img}} for img in images)
+            messages = [{'role': 'system', 'content': prompt}, {'role': 'user', 'content': content}]
+            result = await VisionService._http_request_chat_completions(
+                api_key=config['api_key'], messages=messages, provider_display_name=service.get('name') or config['provider'],
+                protocol=kind if kind in ('anthropic', 'gemini') else 'openai',
+                ollama_compatible=kind == 'ollama', **options)
+        if not result.get('success'):
+            return result
+        success, text = postprocess_model_output(result['content'], filter_thinking_output=policy.filter_output)
+        if not success or not text.strip():
+            return {'success': False, 'error': '未收到有效正文，请检查思考档位和输出上限'}
+        return {'success': True, 'content': text}
+
     @staticmethod
     async def analyze_image(
         image_data: str,
@@ -279,16 +325,12 @@ class VisionService(OpenAICompatibleService):
 
             provider_display_name = VisionService.get_provider_display_name(provider)
 
-            from ..utils.common import REQUEST_PREFIX, PREFIX, format_model_with_thinking
+            from ..utils.common import PREFIX
             
             # 检查服务配置以确定是否显示思维链标识
             from ..config_manager import config_manager
             service = config_manager.get_service(provider)
-            disable_thinking_enabled = service.get('disable_thinking', True) if service else True
-            # 只有当开关开启且模型支持时才显示标识
-            _thinking_check = resolve_thinking_params(provider, model, disable_thinking=disable_thinking_enabled, level=thinking_level)
-            thinking_disabled = _thinking_check is not None
-            model_display = format_model_with_thinking(model, thinking_disabled)
+            disable_thinking_enabled, thinking_extra = service_thinking(service, model, 'vlm', thinking_level)
 
             # 预处理图像（按节点传来的压缩模式；关闭时原样透传）
             _sizes_local: list = []
@@ -323,7 +365,6 @@ class VisionService(OpenAICompatibleService):
                 enable_advanced_params = service.get('enable_advanced_params', False)
                 filter_thinking_output = service.get('filter_thinking_output', True)
                 effective_filter_thinking_output = filter_thinking_output or disable_thinking_enabled
-                _ollama_thinking_extra = resolve_thinking_params(service.get('type', provider), model, disable_thinking=disable_thinking_enabled, level=thinking_level)
                 
                 # 提取纯base64
                 b64 = processed_image.split(',')[1] if ',' in processed_image else processed_image
@@ -350,7 +391,7 @@ class VisionService(OpenAICompatibleService):
                     is_multi=False,
                     auto_unload=auto_unload,
                     enable_advanced_params=enable_advanced_params,
-                    thinking_extra=_ollama_thinking_extra,
+                    thinking_extra=thinking_extra,
                     filter_thinking_output=effective_filter_thinking_output,
                     cancel_event=cancel_event,
                     task_type=task_type or TASK_IMAGE_CAPTION,
@@ -391,14 +432,9 @@ class VisionService(OpenAICompatibleService):
                 ]
             })
             
-            # 检查disable_thinking、enable_advanced_params和filter_thinking_output配置
-            from ..config_manager import config_manager
-            service = config_manager.get_service(provider)
-            disable_thinking_enabled = service.get('disable_thinking', True) if service else True
             enable_advanced_params = service.get('enable_advanced_params', False) if service else False
             filter_thinking_output = service.get('filter_thinking_output', True) if service else True
             effective_filter_thinking_output = filter_thinking_output or disable_thinking_enabled
-            thinking_extra = resolve_thinking_params(provider, model, disable_thinking=disable_thinking_enabled, level=thinking_level)
             
             result = await VisionService._http_request_chat_completions(
                 base_url=base_url,
@@ -417,6 +453,8 @@ class VisionService(OpenAICompatibleService):
                 task_type=task_type or TASK_IMAGE_CAPTION,
                 source=source,
                 filter_thinking_output=effective_filter_thinking_output,
+                ollama_compatible=(service or {}).get('type') == 'ollama',
+                ollama_unload=(custom_provider_config or service or {}).get('auto_unload', True),
                 protocol=({'anthropic': 'anthropic', 'gemini': 'gemini'}.get((service or {}).get('type'), 'openai'))
             )
 
@@ -494,16 +532,12 @@ class VisionService(OpenAICompatibleService):
 
             provider_display_name = VisionService.get_provider_display_name(provider)
 
-            from ..utils.common import REQUEST_PREFIX, PREFIX, format_model_with_thinking
+            from ..utils.common import PREFIX
             
             # 检查服务配置以确定是否显示思维链标识
             from ..config_manager import config_manager
             service = config_manager.get_service(provider)
-            disable_thinking_enabled = service.get('disable_thinking', True) if service else True
-            # 只有当开关开启且模型支持时才显示标识
-            _thinking_check = resolve_thinking_params(provider, model, disable_thinking=disable_thinking_enabled, level=thinking_level)
-            thinking_disabled = _thinking_check is not None
-            model_display = format_model_with_thinking(model, thinking_disabled)
+            disable_thinking_enabled, thinking_extra = service_thinking(service, model, 'vlm', thinking_level)
 
             # 智能推断上限（节点层已做截断，此处作为服务层最后防线，静默处理）
             from ..utils.common import get_model_max_images
@@ -550,11 +584,9 @@ class VisionService(OpenAICompatibleService):
                 # 读取 Ollama 服务的配置
                 from ..config_manager import config_manager
                 # 此处保持类型判断，不再硬编码 ID 'ollama'
-                disable_thinking_enabled = service.get('disable_thinking', True)
                 enable_advanced_params = service.get('enable_advanced_params', False)
                 filter_thinking_output = service.get('filter_thinking_output', True)
                 effective_filter_thinking_output = filter_thinking_output or disable_thinking_enabled
-                _ollama_thinking_extra = resolve_thinking_params(service.get('type', provider), model, disable_thinking=disable_thinking_enabled, level=thinking_level)
                 
                 # 提前计算auto_unload配置
                 native_base = base_url[:-3] if base_url.endswith('/v1') else (base_url or 'http://localhost:11434')
@@ -581,7 +613,7 @@ class VisionService(OpenAICompatibleService):
                     is_multi=True,
                     auto_unload=auto_unload,
                     enable_advanced_params=enable_advanced_params,
-                    thinking_extra=_ollama_thinking_extra,
+                    thinking_extra=thinking_extra,
                     filter_thinking_output=effective_filter_thinking_output,
                     cancel_event=cancel_event,
                     task_type=task_type or TASK_VIDEO_CAPTION,
@@ -619,14 +651,9 @@ class VisionService(OpenAICompatibleService):
                 multi_content.append({"type": "image_url", "image_url": {"url": img}})
             messages.append({"role": "user", "content": multi_content})
             
-            # 检查disable_thinking、enable_advanced_params和filter_thinking_output配置
-            from ..config_manager import config_manager
-            service = config_manager.get_service(provider)
-            disable_thinking_enabled = service.get('disable_thinking', True) if service else True
             enable_advanced_params = service.get('enable_advanced_params', False) if service else False
             filter_thinking_output = service.get('filter_thinking_output', True) if service else True
             effective_filter_thinking_output = filter_thinking_output or disable_thinking_enabled
-            thinking_extra = resolve_thinking_params(provider, model, disable_thinking=disable_thinking_enabled, level=thinking_level)
             
             result = await VisionService._http_request_chat_completions(
                 base_url=base_url,
@@ -645,6 +672,8 @@ class VisionService(OpenAICompatibleService):
                 task_type=task_type or TASK_VIDEO_CAPTION,
                 source=source,
                 filter_thinking_output=effective_filter_thinking_output,
+                ollama_compatible=(service or {}).get('type') == 'ollama',
+                ollama_unload=(custom_provider_config or service or {}).get('auto_unload', True),
                 protocol=({'anthropic': 'anthropic', 'gemini': 'gemini'}.get((service or {}).get('type'), 'openai'))
             )
 

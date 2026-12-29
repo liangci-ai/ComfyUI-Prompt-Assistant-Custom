@@ -2,7 +2,7 @@ import os
 import json
 import csv
 import tempfile
-import shutil
+from copy import deepcopy
 import folder_paths
 
 class ConfigManager:
@@ -226,12 +226,12 @@ class ConfigManager:
             
             # 完整写入新配置到临时文件
             with os.fdopen(temp_fd, 'w', encoding='utf-8') as f:
-                json.dump(data, f, ensure_ascii=False, indent=2)
-                temp_fd = None  # 文件已关闭，避免重复关闭
+                temp_fd = None  # fdopen 已接管文件描述符
+                json.dump(data, f, ensure_ascii=False, indent=2, allow_nan=False)
             
             # ---步骤2：原子性替换---
             # rename 操作是原子的，要么成功替换，要么失败不变
-            shutil.move(temp_path, file_path)
+            os.replace(temp_path, file_path)
             temp_path = None  # 已移动，避免清理时删除
             
             return True
@@ -261,7 +261,7 @@ class ConfigManager:
                 return json.load(f)
         except Exception as e:
             self._log(f"加载配置文件失败: {str(e)}")
-            return self.default_config
+            return deepcopy(self.default_config)
 
     def save_config(self, config):
         """保存配置文件"""
@@ -274,7 +274,7 @@ class ConfigManager:
                 return json.load(f)
         except Exception as e:
             self._log(f"加载系统提示词配置失败: {str(e)}")
-            return self.default_system_prompts
+            return deepcopy(self.default_system_prompts)
 
     def save_system_prompts(self, system_prompts):
         """保存系统提示词配置"""
@@ -287,7 +287,7 @@ class ConfigManager:
                 return json.load(f)
         except Exception as e:
             self._log(f"加载激活的提示词配置失败: {str(e)}")
-            return self.default_active_prompts
+            return deepcopy(self.default_active_prompts)
 
     def save_active_prompts(self, active_prompts):
         """保存激活的提示词配置"""
@@ -300,7 +300,7 @@ class ConfigManager:
                 return json.load(f)
         except Exception as e:
             self._log(f"加载用户标签配置失败: {str(e)}")
-            return self.default_user_tags
+            return deepcopy(self.default_user_tags)
 
     def save_user_tags(self, user_tags):
         """保存用户标签配置"""
@@ -468,10 +468,10 @@ class ConfigManager:
             if os.path.exists(self.tags_selection_path):
                 with open(self.tags_selection_path, "r", encoding="utf-8") as f:
                     return json.load(f)
-            return self.default_tags_selection
+            return deepcopy(self.default_tags_selection)
         except Exception as e:
             self._log(f"读取标签选择失败: {str(e)}")
-            return self.default_tags_selection
+            return deepcopy(self.default_tags_selection)
 
     def save_tags_selection(self, selection: dict) -> bool:
         """保存用户选择的标签文件"""
@@ -961,57 +961,23 @@ class ConfigManager:
             # 标记是否需要更新激活提示词
             modified = False
 
-            # 检查并修复扩写提示词
-            if "expand" in active_prompts:
-                expand_id = active_prompts["expand"]
-                expand_prompts = system_prompts.get("expand_prompts", {})
-                
-                if expand_id not in expand_prompts:
-                    # 激活的提示词不存在，切换到第一个可用的
-                    if expand_prompts:
-                        first_expand_id = next(iter(expand_prompts))
-                        active_prompts["expand"] = first_expand_id
-                        self._log(f"激活的扩写提示词 '{expand_id}' 不存在，已切换到 '{first_expand_id}'")
-                        modified = True
-                    else:
-                        # 没有可用的扩写提示词，清空激活
-                        active_prompts["expand"] = ""
-                        self._log(f"警告：没有可用的扩写提示词")
-                        modified = True
-
-            # 检查并修复中文反推提示词
-            if "vision_zh" in active_prompts:
-                vision_zh_id = active_prompts["vision_zh"]
-                vision_prompts = system_prompts.get("vision_prompts", {})
-                zh_prompts = {k: v for k, v in vision_prompts.items() if k.startswith("vision_zh_")}
-                
-                if vision_zh_id not in vision_prompts:
-                    if zh_prompts:
-                        first_id = next(iter(zh_prompts))
-                        active_prompts["vision_zh"] = first_id
-                        self._log(f"激活的中文反推提示词 '{vision_zh_id}' 不存在，已切换到 '{first_id}'")
-                        modified = True
-                    else:
-                        active_prompts["vision_zh"] = ""
-                        self._log(f"警告：没有可用的中文反推提示词")
-                        modified = True
-
-            # 检查并修复英文反推提示词
-            if "vision_en" in active_prompts:
-                vision_en_id = active_prompts["vision_en"]
-                vision_prompts = system_prompts.get("vision_prompts", {})
-                en_prompts = {k: v for k, v in vision_prompts.items() if k.startswith("vision_en_")}
-                
-                if vision_en_id not in vision_prompts:
-                    if en_prompts:
-                        first_id = next(iter(en_prompts))
-                        active_prompts["vision_en"] = first_id
-                        self._log(f"激活的英文反推提示词 '{vision_en_id}' 不存在，已切换到 '{first_id}'")
-                        modified = True
-                    else:
-                        active_prompts["vision_en"] = ""
-                        self._log(f"警告：没有可用的英文反推提示词")
-                        modified = True
+            # null 是规则管理器明确取消激活，不能在保存或启动时又激活第一条。
+            # 旧版自定义规则没有语言前缀，与前端采用相同的内容判定。
+            vision = system_prompts.get('vision_prompts', {})
+            zh, en = {}, {}
+            for key, rule in vision.items():
+                is_zh = key.startswith('vision_zh_') or (not key.startswith('vision_en_') and
+                    any('一' <= char <= '龥' for char in str(rule.get('content', ''))))
+                (zh if is_zh else en)[key] = rule
+            groups = {'expand': system_prompts.get('expand_prompts', {}), 'vision_zh': zh,
+                      'vision_en': en, 'video': system_prompts.get('video_prompts', {})}
+            for key, choices in groups.items():
+                selected = active_prompts.get(key)
+                if selected is None or selected in choices:
+                    continue
+                active_prompts[key] = next(iter(choices), None)
+                self._log(f"已修复无效的 {key} 规则选择: {selected} → {active_prompts[key]}")
+                modified = True
 
             # 如果需要更新，保存修复后的激活提示词
             if modified:
@@ -1049,27 +1015,14 @@ class ConfigManager:
     @staticmethod
     def mask_api_key(api_key: str) -> str:
         """
-        掩码API Key，只显示首尾部分
-        用于前端安全显示，防止API Key在Network中明文可见
-        
-        参数:
-            api_key: 明文API Key
-            
-        返回:
-            str: 掩码后的API Key
-            
-        示例:
-            - sk-abc123xyz789 -> sk-abc***xyz789
-            - 短Key (< 8字符) -> ***
-            - 空字符串 -> ""
+        短密钥不展示任何片段，长密钥至少隐藏八位。
         """
         if not api_key:
             return ""
-        if len(api_key) < 8:
+        if not isinstance(api_key, str) or len(api_key) < 18:
             return "***"
-        # 显示前6个字符和后4个字符
         return f"{api_key[:6]}***{api_key[-4:]}"
-    
+
     def get_llm_config_masked(self):
         """
         获取LLM配置（API Key掩码版本）
@@ -1327,13 +1280,11 @@ class ConfigManager:
             
             # 如果删除的是当前服务，清除current_services引用
             current_services = config.get('current_services', {})
-            if current_services.get('llm') == service_id:
-                current_services['llm'] = None
-            if current_services.get('vlm') == service_id:
-                current_services['vlm'] = None
-            if current_services.get('translate') == service_id:
-                current_services['translate'] = None
-            
+            for key in ('llm', 'vlm', 'translate'):
+                current = current_services.get(key)
+                if (current.get('service') if isinstance(current, dict) else current) == service_id:
+                    current_services[key] = None
+
             # 保存配置
             if self.save_config(config):
                 self._log(f"成功删除服务商: {service_id}")
@@ -1370,6 +1321,8 @@ class ConfigManager:
             # 创建ID到服务的映射
             service_map = {s.get('id'): s for s in services}
 
+            if len(set(service_ids)) != len(service_ids) or len(service_map) != len(services):
+                return False
             # 验证所有service_id都存在
             for service_id in service_ids:
                 if service_id not in service_map:
@@ -1439,7 +1392,10 @@ class ConfigManager:
             
             # 更新字段
             if 'name' in kwargs:
-                service['name'] = kwargs['name']
+                name = (kwargs['name'] or '').strip()
+                if not name or any(s is not service and s.get('name') == name for s in services):
+                    return False
+                service['name'] = name
             
             if 'description' in kwargs:
                 service['description'] = kwargs['description']
@@ -1616,6 +1572,8 @@ class ConfigManager:
     def add_model_to_service(self, service_id: str, model_type: str, model_name: str, 
                             temperature: float = 0.7, top_p: float = 0.9, max_tokens: int = 4096):
         """添加模型到服务商"""
+        if model_type not in ('llm', 'vlm'):
+            return False
         try:
             config = self.load_config()
             services = config.get('model_services', [])
@@ -1656,6 +1614,8 @@ class ConfigManager:
     
     def delete_model_from_service(self, service_id: str, model_type: str, model_name: str):
         """从服务商删除模型"""
+        if model_type not in ('llm', 'vlm'):
+            return False
         try:
             config = self.load_config()
             services = config.get('model_services', [])
@@ -1678,7 +1638,14 @@ class ConfigManager:
                     if len(service[model_list_key]) > 0:
                         if not any(m.get('is_default') for m in service[model_list_key]):
                             service[model_list_key][0]['is_default'] = True
-                    
+
+                    # 翻译共用文本模型，视觉列表可能有同名模型，互不影响。
+                    replacement = next((m['name'] for m in service[model_list_key] if m.get('is_default')), '')
+                    for key in (('llm', 'translate') if model_type == 'llm' else ('vlm',)):
+                        current = config.get('current_services', {}).get(key)
+                        if (isinstance(current, dict) and current.get('service') == service_id
+                                and current.get('model') == model_name):
+                            current['model'] = replacement
                     config['model_services'][i] = service
                     
                     if self.save_config(config):
@@ -1694,6 +1661,8 @@ class ConfigManager:
     
     def set_default_model(self, service_id: str, model_type: str, model_name: str):
         """设置默认模型"""
+        if model_type not in ('llm', 'vlm'):
+            return False
         try:
             config = self.load_config()
             services = config.get('model_services', [])
@@ -1732,6 +1701,8 @@ class ConfigManager:
     
     def update_model_order(self, service_id: str, model_type: str, model_names: list):
         """更新模型顺序"""
+        if model_type not in ('llm', 'vlm'):
+            return False
         try:
             config = self.load_config()
             services = config.get('model_services', [])
@@ -1746,13 +1717,11 @@ class ConfigManager:
                     # 创建模型字典
                     model_dict = {m.get('name'): m for m in service[model_list_key]}
                     
-                    # 按新顺序重新排列
-                    new_model_list = []
-                    for name in model_names:
-                        if name in model_dict:
-                            new_model_list.append(model_dict[name])
-                    
-                    service[model_list_key] = new_model_list
+                    # 排序不能隐式增删模型。拒绝过期、重复或不完整的列表。
+                    if (not isinstance(model_names, list) or len(model_names) != len(service[model_list_key])
+                            or len(model_names) != len(model_dict) or set(model_names) != set(model_dict)):
+                        return False
+                    service[model_list_key] = [model_dict[name] for name in model_names]
                     config['model_services'][i] = service
                     
                     if self.save_config(config):
@@ -1768,7 +1737,13 @@ class ConfigManager:
     
     def update_model_parameter(self, service_id: str, model_type: str, model_name: str, 
                                parameter_name: str, parameter_value):
-        """更新模型参数"""
+        """兼容原来的单参数接口。"""
+        return self.update_model_parameters(service_id, model_type, model_name, {parameter_name: parameter_value})
+
+    def update_model_parameters(self, service_id, model_type, model_name, parameters):
+        """一轮表单编辑只读写一次，避免部分参数成功而其余失败。"""
+        if model_type not in ('llm', 'vlm'):
+            return False
         try:
             config = self.load_config()
             services = config.get('model_services', [])
@@ -1783,11 +1758,11 @@ class ConfigManager:
                     # 查找模型并更新参数
                     for model in service[model_list_key]:
                         if model.get('name') == model_name:
-                            model[parameter_name] = parameter_value
+                            model.update(parameters)
                             config['model_services'][i] = service
                             
                             if self.save_config(config):
-                                self._log(f"成功更新模型参数: {model_name}.{parameter_name} = {parameter_value}")
+                                self._log(f"成功更新模型参数: {model_name} ({len(parameters)})")
                                 return True
                             return False
                     

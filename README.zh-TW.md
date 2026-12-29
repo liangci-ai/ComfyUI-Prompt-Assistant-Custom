@@ -1,7 +1,7 @@
 > # ⚠️ 社群改版倉庫（Fork）· 非官方
 >
 > - **原作者**：[yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant)
-> - **本倉庫**：[liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) —— 版本 `2.1.0`，基於上游 `2.0.6`（commit `9e1c6f2`）
+> - **本倉庫**：[liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) —— 版本 `2.3.0`，基於上游 `2.0.6`（commit `9e1c6f2`）
 > - **改了什麼**：[CHANGELOG.md](CHANGELOG.md)（圖片壓縮開關、max_tokens 控制、設定視窗 UI 修復、懸停說明重寫、12 語言在地化同步……）
 > - **授權**：[GPL-3.0](LICENSE)，與上游一致，未附加任何額外限制。
 > - **問題回報**：本改版的問題請提到 [本倉庫 Issues](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues)，**請不要打擾原作者**。

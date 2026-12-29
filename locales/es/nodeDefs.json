@@ -25,14 +25,16 @@
       },
       "thinking_level": {
         "name": "Nivel de razonamiento",
-        "tooltip": "Controla si el modelo razona en esta ejecución y con qué intensidad. « Predeterminado » no envía ningún parámetro de razonamiento y deja la decisión al proveedor/modelo; « Desactivado » aplica la lógica de apagado (parámetros de supresión y, si hace falta, una instrucción «no pienses» en el prompt); Bajo / Medio / Alto / Muy alto se traducen a reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., según el «estilo de parámetros de razonamiento» configurado para este modelo en el gestor de API. Los niveles disponibles dependen de las casillas marcadas en «Gestor de API → clic derecho en el modelo → parámetros del modelo».",
+        "tooltip": "«Predeterminado» no envía parámetros de razonamiento y deja la decisión al proveedor y al modelo. «Desactivado» solo intenta suprimir el razonamiento. El estilo de parámetros de razonamiento del modelo convierte Bajo / Medio / Alto / Muy alto / max / ultra en parámetros de solicitud. Distintos niveles pueden enviar los mismos parámetros. Para limitar los niveles disponibles, haz clic derecho en el modelo en el gestor de API y elige «Editar parámetros».",
         "options": {
           "默认（不干预）": "Predeterminado (sin intervención)",
           "关闭": "Desactivado",
           "低": "Bajo",
           "中": "Medio",
           "高": "Alto",
-          "超高": "Muy alto"
+          "超高": "Muy alto",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -45,7 +47,7 @@
       },
       "seed": {
         "name": "Semilla",
-        "tooltip": "La salida es determinista: con una semilla fija el resultado no cambia. Usa aleatoria/incremento para forzar una nueva ejecución (ComfyUI lo usa para decidir si reutiliza la caché)."
+        "tooltip": "Solo para la caché. Cambiarla fuerza otra ejecución; no se envía al modelo ni garantiza resultados idénticos."
       }
     },
     "outputs": {
@@ -73,7 +75,7 @@
       },
       "rule": {
         "name": "Regla",
-        "tooltip": "Regla predefinida para esta descripción; la regla personalizada de abajo solo se usa en modo Personalizado"
+        "tooltip": "Se ignora si la regla personalizada está activa."
       },
       "custom_rule": {
         "name": "Regla personalizada",
@@ -89,7 +91,7 @@
       },
       "compress_mode": {
         "name": "Modo de compresión",
-        "tooltip": "Cómo comprimir las imágenes antes de enviarlas a la IA. Auto: tamaño/calidad según la cantidad (1 -> 1024px, calidad 75; más -> más pequeño). Desactivado: enviar el original (más nítido pero más lento y caro; se fuerza compresión si un lado supera 4096 o el volumen es excesivo). Personalizado: los dos ajustes de abajo.",
+        "tooltip": "Auto: una imagen hasta 1024 px, JPEG 75. Desactivado: dimensiones originales, JPEG 95. Se comprime si supera 4096 px o el límite de datos.",
         "options": {
           "自动（推荐）": "Automático (recomendado)",
           "关闭（原图）": "Desactivado (original)",
@@ -110,14 +112,16 @@
       },
       "thinking_level": {
         "name": "Nivel de razonamiento",
-        "tooltip": "Controla si el modelo razona en esta ejecución y con qué intensidad. « Predeterminado » no envía ningún parámetro de razonamiento y deja la decisión al proveedor/modelo; « Desactivado » aplica la lógica de apagado (parámetros de supresión y, si hace falta, una instrucción «no pienses» en el prompt); Bajo / Medio / Alto / Muy alto se traducen a reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., según el «estilo de parámetros de razonamiento» configurado para este modelo en el gestor de API. Los niveles disponibles dependen de las casillas marcadas en «Gestor de API → clic derecho en el modelo → parámetros del modelo».",
+        "tooltip": "«Predeterminado» no envía parámetros de razonamiento y deja la decisión al proveedor y al modelo. «Desactivado» solo intenta suprimir el razonamiento. El estilo de parámetros de razonamiento del modelo convierte Bajo / Medio / Alto / Muy alto / max / ultra en parámetros de solicitud. Distintos niveles pueden enviar los mismos parámetros. Para limitar los niveles disponibles, haz clic derecho en el modelo en el gestor de API y elige «Editar parámetros». El modo mínimo no envía parámetros de razonamiento.",
         "options": {
           "默认（不干预）": "Predeterminado (sin intervención)",
           "关闭": "Desactivado",
           "低": "Bajo",
           "中": "Medio",
           "高": "Alto",
-          "超高": "Muy alto"
+          "超高": "Muy alto",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -126,7 +130,7 @@
       },
       "seed": {
         "name": "Semilla",
-        "tooltip": "La salida es determinista: con una semilla fija el resultado no cambia. Usa aleatoria/incremento para forzar una nueva ejecución (ComfyUI lo usa para decidir si reutiliza la caché)."
+        "tooltip": "Solo para la caché. Cambiarla fuerza otra ejecución; no se envía al modelo ni garantiza resultados idénticos."
       },
       "image_1": {
         "name": "Imagen 2",
@@ -187,6 +191,16 @@
       "image_15": {
         "name": "Imagen 16",
         "tooltip": "Imagen n.º 16. Al conectarla aparece el siguiente puerto vacío debajo."
+      },
+      "request_mode": {
+        "name": "Modo de solicitud",
+        "tooltip": "Nodo > modelo > global. JSON solo para API compatibles con OpenAI. El modo mínimo envía solo modelo y mensajes; no desactiva el razonamiento.",
+        "options": {
+          "跟随设置": "Heredar",
+          "标准（流式）": "Estándar (flujo)",
+          "标准（非流式）": "Estándar (JSON)",
+          "精简（非流式）": "Mínimo (JSON)"
+        }
       }
     },
     "outputs": {
@@ -196,11 +210,11 @@
       },
       "1": {
         "name": "Lista de mensajes",
-        "tooltip": "Lista de títulos para cada imagen en lote"
+        "tooltip": "Un resultado por llamada. Los lotes en una entrada se procesan imagen por imagen."
       },
       "2": {
         "name": "Tamaño enviado",
-        "tooltip": "Tamaño/peso real enviado a la IA en esta ejecución, p. ej. 1536x2304 -> 683x1024 (escala 0.445x) 4KB; «sin comprimir» si está desactivado. Las coordenadas del caption se refieren a este tamaño."
+        "tooltip": "Dimensiones originales y enviadas, tamaño JPEG. Convertir solo coordenadas en píxeles de la imagen enviada."
       }
     }
   },
@@ -226,14 +240,16 @@
       },
       "thinking_level": {
         "name": "Nivel de razonamiento",
-        "tooltip": "Controla si el modelo razona en esta ejecución y con qué intensidad. « Predeterminado » no envía ningún parámetro de razonamiento y deja la decisión al proveedor/modelo; « Desactivado » aplica la lógica de apagado (parámetros de supresión y, si hace falta, una instrucción «no pienses» en el prompt); Bajo / Medio / Alto / Muy alto se traducen a reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., según el «estilo de parámetros de razonamiento» configurado para este modelo en el gestor de API. Los niveles disponibles dependen de las casillas marcadas en «Gestor de API → clic derecho en el modelo → parámetros del modelo».",
+        "tooltip": "«Predeterminado» no envía parámetros de razonamiento y deja la decisión al proveedor y al modelo. «Desactivado» solo intenta suprimir el razonamiento. El estilo de parámetros de razonamiento del modelo convierte Bajo / Medio / Alto / Muy alto / max / ultra en parámetros de solicitud. Distintos niveles pueden enviar los mismos parámetros. Para limitar los niveles disponibles, haz clic derecho en el modelo en el gestor de API y elige «Editar parámetros». Baidu Translate no usa parámetros de razonamiento.",
         "options": {
           "默认（不干预）": "Predeterminado (sin intervención)",
           "关闭": "Desactivado",
           "低": "Bajo",
           "中": "Medio",
           "高": "Alto",
-          "超高": "Muy alto"
+          "超高": "Muy alto",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -242,7 +258,7 @@
       },
       "seed": {
         "name": "Semilla",
-        "tooltip": "La salida es determinista: con una semilla fija el resultado no cambia. Usa aleatoria/incremento para forzar una nueva ejecución (ComfyUI lo usa para decidir si reutiliza la caché)."
+        "tooltip": "Solo para la caché. Cambiarla fuerza otra ejecución; no se envía al modelo ni garantiza resultados idénticos."
       }
     },
     "outputs": {
@@ -294,14 +310,16 @@
       },
       "thinking_level": {
         "name": "Nivel de razonamiento",
-        "tooltip": "Controla si el modelo razona en esta ejecución y con qué intensidad. « Predeterminado » no envía ningún parámetro de razonamiento y deja la decisión al proveedor/modelo; « Desactivado » aplica la lógica de apagado (parámetros de supresión y, si hace falta, una instrucción «no pienses» en el prompt); Bajo / Medio / Alto / Muy alto se traducen a reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., según el «estilo de parámetros de razonamiento» configurado para este modelo en el gestor de API. Los niveles disponibles dependen de las casillas marcadas en «Gestor de API → clic derecho en el modelo → parámetros del modelo».",
+        "tooltip": "«Predeterminado» no envía parámetros de razonamiento y deja la decisión al proveedor y al modelo. «Desactivado» solo intenta suprimir el razonamiento. El estilo de parámetros de razonamiento del modelo convierte Bajo / Medio / Alto / Muy alto / max / ultra en parámetros de solicitud. Distintos niveles pueden enviar los mismos parámetros. Para limitar los niveles disponibles, haz clic derecho en el modelo en el gestor de API y elige «Editar parámetros».",
         "options": {
           "默认（不干预）": "Predeterminado (sin intervención)",
           "关闭": "Desactivado",
           "低": "Bajo",
           "中": "Medio",
           "高": "Alto",
-          "超高": "Muy alto"
+          "超高": "Muy alto",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -314,17 +332,17 @@
       },
       "seed": {
         "name": "Semilla",
-        "tooltip": "La salida es determinista: con una semilla fija el resultado no cambia. Usa aleatoria/incremento para forzar una nueva ejecución (ComfyUI lo usa para decidir si reutiliza la caché)."
+        "tooltip": "Solo para la caché. Cambiarla fuerza otra ejecución; no se envía al modelo ni garantiza resultados idénticos."
       },
       "video_frames": {
         "name": "Imágenes",
-        "tooltip": "Lote IMAGE de fotogramas. Doble compresión: local según el número de fotogramas (<=4 -> 1024/85, <=8 -> 896/80, más -> 768/75) y luego en el servicio según las imágenes (p. ej. 4-6 -> 768/70). Este nodo aún no tiene interruptor de compresión."
+        "tooltip": "Secuencia de fotogramas de vídeo (lote IMAGE, [fotogramas,H,W,C]). Admite nodos de secuencias de imágenes. Los fotogramas se comprimen automáticamente una sola vez antes del envío según su cantidad (p. ej., de 4 a 6: lado más largo de 768 px, calidad 70). La resolución de la vista previa no cambia."
       }
     },
     "outputs": {
       "0": {
         "name": "Salida rápida",
-        "tooltip": "Subtítulo de vídeo generado"
+        "tooltip": "Descripción que genera el modelo a partir de todos los fotogramas muestreados en esta ejecución."
       },
       "1": {
         "name": "Vista previa de marcos",
@@ -338,13 +356,13 @@
     "inputs": {
       "kontext": {
         "name": "Preeset Kontext",
-        "tooltip": "Elige un preajuste Kontext; el nodo devuelve su prompt de sistema tal cual y no llama a ningún modelo."
+        "tooltip": "Elige un preajuste KonText para obtener su contenido con el prefijo y el sufijo comunes. Los preajustes antiguos se devuelven sin cambios."
       }
     },
     "outputs": {
       "0": {
         "name": "Prompt de sistema",
-        "tooltip": "El prompt de sistema guardado en el preajuste elegido."
+        "tooltip": "Prompt de sistema del preajuste KonText elegido para usarlo en los nodos siguientes."
       }
     }
   }

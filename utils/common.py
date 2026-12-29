@@ -625,7 +625,12 @@ def _is_auth_error(error_text: str) -> bool:
         'invalid credentials',
         '身份验证',
         '认证失败',
-        'token'
+        'access token',
+        'expired token',
+        'token expired',
+        'token is invalid',
+        'missing token',
+        'bearer token'
     ]
     return any(keyword in error_text for keyword in auth_keywords)
 
@@ -826,6 +831,33 @@ def prepare_images_for_api(
 
     max_size, q, level, enabled = resolve_compression_params(mode, max_edge, quality, image_count)
 
+    # 节点直接传入帧；已有 data URL 的面板和视频调用仍走原路径。
+    if not isinstance(images[0], str):
+        from .image import encode_caption_frame
+        if not enabled and any(max(frame.shape[-3:-1]) > HARD_MAX_EDGE for frame in images):
+            max_size, q, level, enabled = resolve_compression_params(COMPRESS_MODE_AUTO, image_count=image_count)
+            print(f'{WARN_PREFIX} 图像长边超过 {HARD_MAX_EDGE}px，改用自动压缩')
+        for attempt in range(2):
+            processed, sizes, total = [], [], 0
+            for frame in images:
+                encoded, size = encode_caption_frame(frame, max_size, q, enabled)
+                total += len(encoded)
+                if total > MAX_TOTAL_B64_CHARS:
+                    break
+                processed.append(encoded)
+                sizes.append(size)
+            else:
+                if sizes_out is not None:
+                    sizes_out.extend(sizes)
+                if not silent:
+                    print(f'{REQUEST_PREFIX} 图像预处理 | {level} | {format_image_sizes(sizes)}')
+                return processed, level
+            if attempt:
+                raise ValueError('图像数据压缩后仍然过大，请减少合并张数或使用分别模式')
+            max_size, q, level, enabled = resolve_compression_params(
+                COMPRESS_MODE_AUTO, image_count=image_count * (2 if enabled else 1))
+            print(f'{WARN_PREFIX} 图像总量超限，改用自动压缩：{level}')
+
     processed = [
         preprocess_image(
             img,
@@ -926,7 +958,7 @@ def format_image_sizes(sizes) -> str:
         original_text = "x".join(str(v) for v in original_size)
         sent_text = "x".join(str(v) for v in sent_size)
         if original_text == sent_text:
-            text = f"{sent_text}（未压缩）"
+            text = f"{sent_text}（未缩放）"
         else:
             ratio = (sent_size[0] / original_size[0]) if original_size[0] else 1.0
             text = f"{original_text}→{sent_text}（缩放 {ratio:.3f}x）"

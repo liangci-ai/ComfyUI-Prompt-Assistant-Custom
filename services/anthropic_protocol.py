@@ -22,6 +22,7 @@ Anthropic /v1/messages 协议的请求，并把 Anthropic 的 SSE 事件流翻�
 """
 
 import json
+import re
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -291,10 +292,9 @@ def build_payload(
             temp = 0.7
         # Anthropic 的 temperature 上限是 1.0
         payload["temperature"] = max(0.0, min(temp, _TEMPERATURE_MAX))
-        try:
-            payload["top_p"] = float(top_p)
-        except (TypeError, ValueError):
-            pass
+        # Claude models can reject simultaneous top_p and temperature.
+        if re.search(r'claude[-_. ]opus[-_. ]4[-_. ][789]', model.lower()):
+            payload.pop('temperature', None)
 
     return {k: v for k, v in payload.items() if k in _ALLOWED_PAYLOAD_KEYS}
 
@@ -314,7 +314,7 @@ def filter_payload(payload: Dict[str, Any], level: int) -> Dict[str, Any]:
 
     filtered = payload.copy()
 
-    for key in ("top_p", "top_k", "thinking", "metadata", "stop_sequences"):
+    for key in ("top_p", "top_k", "thinking", "output_config", "metadata", "stop_sequences"):
         filtered.pop(key, None)
 
     if level >= 2:
@@ -324,7 +324,7 @@ def filter_payload(payload: Dict[str, Any], level: int) -> Dict[str, Any]:
     return filtered
 
 
-def parse_stream_line(line: str) -> Optional[Dict[str, Any]]:
+def parse_stream_line(line: str, *, strict=False) -> Optional[Dict[str, Any]]:
     """
     解析一行 SSE，返回统一的增量结构；无内容的行返回 None。
 
@@ -357,12 +357,21 @@ def parse_stream_line(line: str) -> Optional[Dict[str, Any]]:
     try:
         data = json.loads(text)
     except (json.JSONDecodeError, ValueError):
+        if strict:
+            raise
         return None
 
     if not isinstance(data, dict):
         return None
 
     event_type = data.get('type')
+
+    if event_type == 'message_delta':
+        reason = (data.get('delta') or {}).get('stop_reason')
+        if reason:
+            return {'complete': True} if reason in ('end_turn', 'stop_sequence') else {'stop_reason': reason}
+    if event_type == 'message_stop':
+        return {'complete': True}
 
     if event_type == 'content_block_delta':
         delta = data.get('delta') or {}

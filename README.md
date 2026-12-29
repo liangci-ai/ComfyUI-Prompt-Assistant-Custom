@@ -5,7 +5,7 @@
 > | **原作者** | [yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant) |
 > | **本仓库** | [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) |
 > | **基于上游** | `2.0.6`（commit `9e1c6f2`） |
-> | **本仓库版本** | `2.1.0` |
+> | **本仓库版本** | `2.3.0` |
 > | **改了哪些** | [CHANGELOG.md](CHANGELOG.md)（压缩开关、max_tokens、设置界面修复、悬停说明重写等） |
 > | **许可证** | [GPL-3.0](LICENSE) · 与上游一致，未添加任何额外限制 |
 > | **问题反馈** | 本改版的问题请提到 [本仓库 Issues](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues)，**请不要打扰原作者** |
@@ -27,12 +27,12 @@ git pull
 ```
 
 > ⚠️ 本改版的节点标识（节点类型名）与上游**完全一致**，可以和上游版本互相替换使用；但**不要同时装两份**，否则会出现节点重名冲突。
-> 卸载 = 删掉 `custom_nodes/ComfyUI-Prompt-Assistant-Custom` 目录；个人配置保存在 `ComfyUI/user/default/` 下，删目录不会丢配置。
+> 卸载前请先备份个人配置。正常安装使用 `ComfyUI/user/default/prompt-assistant/`；若启动日志提示「回退到插件配置目录」，请先备份插件目录内的 `config/`、`rules/` 和 `tags/`，以免随插件一同删除。
 
 
 <div align="center">
 
-<h1 align="center">ComfyUI Prompt Assistant ✨ 提示词小助手 V2.1 <sub>（社区改版）</sub></h1>
+<h1 align="center">ComfyUI Prompt Assistant ✨ 提示词小助手 V2.3.0 <sub>（社区改版）</sub></h1>
 
 
 <a href="https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom"><img alt="改版仓库 stars" src="https://img.shields.io/github/stars/liangci-ai/ComfyUI-Prompt-Assistant-Custom?label=%E6%94%B9%E7%89%88stars&labelColor=%23FFFFFF&color=blue"></a>
@@ -51,7 +51,7 @@ git pull
 
 <h4 align="center">🎉🎉全新版本的提示词小助手上线啦！功能更强，响应速度更快！适配ComfyUI node2.0！🎉🎉</h4>
 
-> 本仓库版本 `2.2.1` = 上游 `2.0.6` + 本地改版。下面的更新日志先列**本改版**的新增内容，之后才是上游的历史更新记录。
+> 本仓库版本 `2.3.0` = 上游 `2.0.6` + 本地改版。下面的更新日志先列**本改版**的新增内容，之后才是上游的历史更新记录。
 
 > 支持调用云端大模型API、本地Ollama大模型。实现提示词、Markdown节点、节点文档翻译；提示词优化、图像反推和视频反推；常用标签收藏、历史记录等功能。是一个全能all in one的提示词插件！
 
@@ -59,6 +59,8 @@ git pull
 ## **📣更新**
 
 ### 本改版（社区改版）更新日志
+
+**2.3.0（2026-12-29）**：在「设置 → ✨提示词小助手 → 使用说明」点击「打开使用说明」，可搜索节点参数和配置路径。图像反推支持按节点、模型或全局选择请求模式。模型参数面板新增 `max`、`ultra` 档位；点击「思考参数风格」旁的 **!** 可预览各档位拟发送的参数，不调用模型。[思考档位说明](#thinking-guide) · [完整更新日志](CHANGELOG.md)
 
 <details open>
 <summary><strong>[2026-12-03] 🔥V2.2.1（本改版）</strong></summary>
@@ -568,6 +570,15 @@ git pull
 
 **其他服务商可自行添加**
 
+<a id="thinking-guide"></a>
+
+### 模型的思考档位和参数风格
+
+1. 进入 **设置 → 提示词小助手 → API 管理器**，选渠道，右键一个文本或视觉模型，点 **修改模型参数设置**。上面的八个档位控制节点下拉框允许选什么：**默认（不干预）、关闭、低、中、高、超高、max、ultra**。「默认」始终保留。已有的自定义勾选不会自动扩大；若要在该模型上使用新档，勾上并保存即可。
+2. **思考参数风格**决定如何把档位写进请求，不决定模型能力。不确定时保留「自动」；使用第三方兼容网关时，以网关文档为准，不要仅凭模型名选择原生协议。原生服务按实际协议固定风格。
+3. 点击旁边的 **!** 可逐档查看标准请求的首选字段。「默认」不加思考参数；「关闭」只是尝试关闭。通用 `reasoning_effort` 风格会尝试原值发送 `max` 或 `ultra`；仅支持开关的风格则把二者都映射为「开启」。预览相同表示请求参数相同，不表示模型存在两档不同强度。服务商可能忽略或拒绝参数，兼容重试也可能移除参数。
+4. 图像反推如果使用**精简（非流式）**，请求只发模型和消息，不发思考、采样或 Token 上限，切回标准模式才会使用所选档位。「过滤思维链输出」只控制返回文本，与是否发送思考参数是两回事。
+
 
 ### 使用 Google Gemini 原生协议
 
@@ -576,7 +587,7 @@ API 管理器里新建/编辑一个通用服务商，在「接口协议」下拉
 1. Base URL 填 `https://generativelanguage.googleapis.com`（留空也会自动用这个；填了 `/v1beta` 也认）
 2. API Key 填 Google AI Studio 的 key
 3. 模型名填 `gemini-2.5-flash` / `gemini-2.5-pro` / `gemini-3-pro-preview` 等（带不带 `models/` 前缀都行）
-4. 节点上的「思考档位」会自动变成 Gemini 支持的档位（Pro 系列没有「关闭」档，因为 Gemini 不允许 Pro 关掉思考）
+4. 节点只按你在 API 管理器中勾选的档位显示，不会自动探测 Gemini 的能力。可点击「思考参数风格」旁的 **!** 查看所选模型的 `thinkingBudget` 或 `thinkingLevel` 映射；「关闭」可选不代表模型支持彻底关闭。
 
 > 只想用 `chat/completions` 兼容端点时，继续选「OpenAI 兼容」，Base URL 填 `https://generativelanguage.googleapis.com/v1beta/openai` 即可；两种方式互不影响。
 
@@ -584,8 +595,6 @@ API 管理器里新建/编辑一个通用服务商，在「接口协议」下拉
 ## **🎀特别感谢以下朋友！**
 
 感谢群友为V2.0.0版本提供规则模板：阿丹、CJL、诺曼底
-
-
 
 
 

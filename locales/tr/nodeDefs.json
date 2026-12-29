@@ -25,14 +25,16 @@
       },
       "thinking_level": {
         "name": "Düşünme seviyesi",
-        "tooltip": "Bu çalıştırmada modelin düşünüp düşünmeyeceğini ve ne kadar düşüneceğini kontrol eder. «Varsayılan» hiçbir düşünme parametresi göndermez, kararı sağlayıcıya/modele bırakır; «Kapalı» kapatma mantığını uygular (bastırma parametreleri ve gerekirse isteme «düşünme» talimatı); Düşük / Orta / Yüksek / Çok yüksek, API Yöneticisi'nde bu model için ayarladığınız «düşünme parametresi stili» ne göre reasoning_effort, thinking.budget_tokens, thinkingConfig vb. değerlere çevrilir. Hangi seviyelerin sunulacağı «API Yöneticisi → modele sağ tık → model parametreleri» bölümünde işaretlediklerinize bağlıdır.",
+        "tooltip": "“Varsayılan” düşünme parametresi göndermez, kararı sağlayıcıya ve modele bırakır. “Kapalı” yalnızca akıl yürütmeyi bastırmayı dener. Modelin düşünme parametresi stili Düşük / Orta / Yüksek / Çok yüksek / max / ultra seviyelerini istek parametrelerine dönüştürür. Farklı seviyeler aynı parametreleri kullanabilir. Seçilebilen seviyeleri sınırlamak için API Yöneticisi’nde modele sağ tıklayıp “Parametreleri düzenle” seçeneğini belirleyin.",
         "options": {
           "默认（不干预）": "Varsayılan (müdahale yok)",
           "关闭": "Kapalı",
           "低": "Düşük",
           "中": "Orta",
           "高": "Yüksek",
-          "超高": "Çok yüksek"
+          "超高": "Çok yüksek",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -45,7 +47,7 @@
       },
       "seed": {
         "name": "Tohum",
-        "tooltip": "Çıktı belirlidir: sabit tohumla sonuç hep aynı olur. Düğümün yeniden çalışması için rastgele/artır seçin (ComfyUI önbelleği buna göre kullanır)."
+        "tooltip": "Yalnızca önbellek içindir. Değişirse yeniden çalışır; modele gönderilmez, aynı sonucu garanti etmez."
       }
     },
     "outputs": {
@@ -73,7 +75,7 @@
       },
       "rule": {
         "name": "Kural",
-        "tooltip": "Bu açıklama için ön ayar kuralı; aşağıdaki özel kural yalnızca «Özel» modunda kullanılır"
+        "tooltip": "Özel kural açıkken yok sayılır."
       },
       "custom_rule": {
         "name": "Özel Kural",
@@ -89,7 +91,7 @@
       },
       "compress_mode": {
         "name": "Sıkıştırma Modu",
-        "tooltip": "Görseller AI'ya gönderilmeden nasıl sıkıştırılsın. Otomatik: boyut/kalite görsel sayısına göre (1 -> 1024px, kalite 75; sayı arttıkça küçülür). Kapalı: orijinali gönder (en net ama daha yavaş/pahalı; uzun kenar 4096'yı aşar veya boyut çok büyükse yine zorla sıkıştırılır). Özel: aşağıdaki iki ayar.",
+        "tooltip": "Otomatik: tek resim en fazla 1024 px, JPEG 75. Kapalı: özgün boyut, JPEG 95. 4096 px veya veri sınırı aşılırsa sıkıştırılır.",
         "options": {
           "自动（推荐）": "Otomatik (önerilen)",
           "关闭（原图）": "Kapalı (orijinal)",
@@ -110,14 +112,16 @@
       },
       "thinking_level": {
         "name": "Düşünme seviyesi",
-        "tooltip": "Bu çalıştırmada modelin düşünüp düşünmeyeceğini ve ne kadar düşüneceğini kontrol eder. «Varsayılan» hiçbir düşünme parametresi göndermez, kararı sağlayıcıya/modele bırakır; «Kapalı» kapatma mantığını uygular (bastırma parametreleri ve gerekirse isteme «düşünme» talimatı); Düşük / Orta / Yüksek / Çok yüksek, API Yöneticisi'nde bu model için ayarladığınız «düşünme parametresi stili» ne göre reasoning_effort, thinking.budget_tokens, thinkingConfig vb. değerlere çevrilir. Hangi seviyelerin sunulacağı «API Yöneticisi → modele sağ tık → model parametreleri» bölümünde işaretlediklerinize bağlıdır.",
+        "tooltip": "“Varsayılan” düşünme parametresi göndermez, kararı sağlayıcıya ve modele bırakır. “Kapalı” yalnızca akıl yürütmeyi bastırmayı dener. Modelin düşünme parametresi stili Düşük / Orta / Yüksek / Çok yüksek / max / ultra seviyelerini istek parametrelerine dönüştürür. Farklı seviyeler aynı parametreleri kullanabilir. Seçilebilen seviyeleri sınırlamak için API Yöneticisi’nde modele sağ tıklayıp “Parametreleri düzenle” seçeneğini belirleyin. Yalın modda düşünme parametresi gönderilmez.",
         "options": {
           "默认（不干预）": "Varsayılan (müdahale yok)",
           "关闭": "Kapalı",
           "低": "Düşük",
           "中": "Orta",
           "高": "Yüksek",
-          "超高": "Çok yüksek"
+          "超高": "Çok yüksek",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -126,7 +130,7 @@
       },
       "seed": {
         "name": "Tohum",
-        "tooltip": "Çıktı belirlidir: sabit tohumla sonuç hep aynı olur. Düğümün yeniden çalışması için rastgele/artır seçin (ComfyUI önbelleği buna göre kullanır)."
+        "tooltip": "Yalnızca önbellek içindir. Değişirse yeniden çalışır; modele gönderilmez, aynı sonucu garanti etmez."
       },
       "image_1": {
         "name": "Görsel 2",
@@ -187,6 +191,16 @@
       "image_15": {
         "name": "Görsel 16",
         "tooltip": "16. görsel. Bağlanınca aşağıda sonraki boş port açılır."
+      },
+      "request_mode": {
+        "name": "İstek modu",
+        "tooltip": "Düğüm > model > genel. JSON yalnızca OpenAI uyumlu API’ler içindir. Yalın mod yalnızca modeli ve iletileri gönderir; düşünmeyi kapatmaz.",
+        "options": {
+          "跟随设置": "Devral",
+          "标准（流式）": "Standart (akış)",
+          "标准（非流式）": "Standart (JSON)",
+          "精简（非流式）": "Yalın (JSON)"
+        }
       }
     },
     "outputs": {
@@ -196,11 +210,11 @@
       },
       "1": {
         "name": "İstem Listesi",
-        "tooltip": "Toplu işlemdeki her görüntü için başlık listesi"
+        "tooltip": "Çağrı başına bir sonuç. Tek girişli toplu resimler sırayla işlenir."
       },
       "2": {
         "name": "Gönderilen Boyut",
-        "tooltip": "Bu çalıştırmada AI'ya gerçekten gönderilen boyut/ağırlık, ör. 1536x2304 -> 683x1024 (ölçek 0.445x) 4KB; sıkıştırma kapalıysa «sıkıştırılmadı». Açıklamadaki koordinatlar bu boyuta göredir."
+        "tooltip": "Özgün ve gönderilen boyutlar, JPEG boyutu. Yalnızca gönderilen resmin piksel koordinatlarını dönüştürün."
       }
     }
   },
@@ -226,14 +240,16 @@
       },
       "thinking_level": {
         "name": "Düşünme seviyesi",
-        "tooltip": "Bu çalıştırmada modelin düşünüp düşünmeyeceğini ve ne kadar düşüneceğini kontrol eder. «Varsayılan» hiçbir düşünme parametresi göndermez, kararı sağlayıcıya/modele bırakır; «Kapalı» kapatma mantığını uygular (bastırma parametreleri ve gerekirse isteme «düşünme» talimatı); Düşük / Orta / Yüksek / Çok yüksek, API Yöneticisi'nde bu model için ayarladığınız «düşünme parametresi stili» ne göre reasoning_effort, thinking.budget_tokens, thinkingConfig vb. değerlere çevrilir. Hangi seviyelerin sunulacağı «API Yöneticisi → modele sağ tık → model parametreleri» bölümünde işaretlediklerinize bağlıdır.",
+        "tooltip": "“Varsayılan” düşünme parametresi göndermez, kararı sağlayıcıya ve modele bırakır. “Kapalı” yalnızca akıl yürütmeyi bastırmayı dener. Modelin düşünme parametresi stili Düşük / Orta / Yüksek / Çok yüksek / max / ultra seviyelerini istek parametrelerine dönüştürür. Farklı seviyeler aynı parametreleri kullanabilir. Seçilebilen seviyeleri sınırlamak için API Yöneticisi’nde modele sağ tıklayıp “Parametreleri düzenle” seçeneğini belirleyin. Baidu Translate düşünme parametrelerini kullanmaz.",
         "options": {
           "默认（不干预）": "Varsayılan (müdahale yok)",
           "关闭": "Kapalı",
           "低": "Düşük",
           "中": "Orta",
           "高": "Yüksek",
-          "超高": "Çok yüksek"
+          "超高": "Çok yüksek",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -242,7 +258,7 @@
       },
       "seed": {
         "name": "Tohum",
-        "tooltip": "Çıktı belirlidir: sabit tohumla sonuç hep aynı olur. Düğümün yeniden çalışması için rastgele/artır seçin (ComfyUI önbelleği buna göre kullanır)."
+        "tooltip": "Yalnızca önbellek içindir. Değişirse yeniden çalışır; modele gönderilmez, aynı sonucu garanti etmez."
       }
     },
     "outputs": {
@@ -294,14 +310,16 @@
       },
       "thinking_level": {
         "name": "Düşünme seviyesi",
-        "tooltip": "Bu çalıştırmada modelin düşünüp düşünmeyeceğini ve ne kadar düşüneceğini kontrol eder. «Varsayılan» hiçbir düşünme parametresi göndermez, kararı sağlayıcıya/modele bırakır; «Kapalı» kapatma mantığını uygular (bastırma parametreleri ve gerekirse isteme «düşünme» talimatı); Düşük / Orta / Yüksek / Çok yüksek, API Yöneticisi'nde bu model için ayarladığınız «düşünme parametresi stili» ne göre reasoning_effort, thinking.budget_tokens, thinkingConfig vb. değerlere çevrilir. Hangi seviyelerin sunulacağı «API Yöneticisi → modele sağ tık → model parametreleri» bölümünde işaretlediklerinize bağlıdır.",
+        "tooltip": "“Varsayılan” düşünme parametresi göndermez, kararı sağlayıcıya ve modele bırakır. “Kapalı” yalnızca akıl yürütmeyi bastırmayı dener. Modelin düşünme parametresi stili Düşük / Orta / Yüksek / Çok yüksek / max / ultra seviyelerini istek parametrelerine dönüştürür. Farklı seviyeler aynı parametreleri kullanabilir. Seçilebilen seviyeleri sınırlamak için API Yöneticisi’nde modele sağ tıklayıp “Parametreleri düzenle” seçeneğini belirleyin.",
         "options": {
           "默认（不干预）": "Varsayılan (müdahale yok)",
           "关闭": "Kapalı",
           "低": "Düşük",
           "中": "Orta",
           "高": "Yüksek",
-          "超高": "Çok yüksek"
+          "超高": "Çok yüksek",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -314,17 +332,17 @@
       },
       "seed": {
         "name": "Tohum",
-        "tooltip": "Çıktı belirlidir: sabit tohumla sonuç hep aynı olur. Düğümün yeniden çalışması için rastgele/artır seçin (ComfyUI önbelleği buna göre kullanır)."
+        "tooltip": "Yalnızca önbellek içindir. Değişirse yeniden çalışır; modele gönderilmez, aynı sonucu garanti etmez."
       },
       "video_frames": {
         "name": "Görüntüler",
-        "tooltip": "Karelerin IMAGE yığını. İki aşamalı sıkıştırma: yerelde kare sayısına göre (<=4 -> 1024/85, <=8 -> 896/80, fazlası -> 768/75), sonra serviste görsel sayısına göre (ör. 4-6 -> 768/70). Bu düğümde sıkıştırma anahtarı yok."
+        "tooltip": "Video karesi dizisi (IMAGE yığını, [kare sayısı,H,W,C]). Görüntü dizisi düğümlerine bağlanabilir. Kareler gönderilmeden önce sayılarına göre otomatik olarak bir kez sıkıştırılır (ör. 4–6 kare için uzun kenar 768 piksel, kalite 70). Önizleme çözünürlüğü değişmez."
       }
     },
     "outputs": {
       "0": {
         "name": "İstem Çıktısı",
-        "tooltip": "Oluşturulan video başlığı"
+        "tooltip": "Modelin bu çalıştırmada örneklenen tüm video karelerinden oluşturduğu açıklama."
       },
       "1": {
         "name": "Önizleme Kareleri",
@@ -338,13 +356,13 @@
     "inputs": {
       "kontext": {
         "name": "Kontext Ön Ayarı",
-        "tooltip": "Bir Kontext ön ayarı seçin; düğüm o ön ayarda kayıtlı sistem istemini olduğu gibi verir, model çağırmaz."
+        "tooltip": "İçeriği ortak ön ek ve son ekle birlikte almak için bir KonText ön ayarı seçin. Eski ön ayarlar değiştirilmeden aktarılır."
       }
     },
     "outputs": {
       "0": {
         "name": "Sistem İstemi",
-        "tooltip": "Seçilen ön ayarda kayıtlı sistem istemi."
+        "tooltip": "Sonraki düğümlerde kullanılacak, seçili KonText ön ayarına ait sistem istemi."
       }
     }
   }

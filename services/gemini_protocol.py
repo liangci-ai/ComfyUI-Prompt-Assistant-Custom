@@ -303,7 +303,7 @@ def filter_payload(payload: Dict[str, Any], level: int) -> Dict[str, Any]:
     return filtered
 
 
-def parse_stream_line(line: str) -> Optional[Dict[str, Any]]:
+def parse_stream_line(line: str, *, strict=False) -> Optional[Dict[str, Any]]:
     """
     解析一行 SSE，返回 {'content'|'reasoning'|'error': ...}；无内容返回 None。
 
@@ -326,6 +326,8 @@ def parse_stream_line(line: str) -> Optional[Dict[str, Any]]:
     try:
         data = json.loads(text)
     except (json.JSONDecodeError, ValueError):
+        if strict:
+            raise
         return None
 
     # Gemini 非 SSE 兜底：可能是数组包一层
@@ -368,17 +370,20 @@ def parse_stream_line(line: str) -> Optional[Dict[str, Any]]:
         else:
             text_parts.append(chunk)
 
-    if reasoning_parts:
-        return {"reasoning": "".join(reasoning_parts)}
-    if text_parts:
-        return {"content": "".join(text_parts)}
-
-    # finishReason 为 SAFETY / RECITATION 等且没有正文时给出提示
+    # 同一事件可能同时含思考、正文和停止原因；三者都要保留。
     finish_reason = candidate.get("finishReason")
-    if finish_reason and finish_reason not in ("STOP", "MAX_TOKENS"):
-        return {"error": f"Gemini 停止生成: {finish_reason}"}
-
-    return None
+    parsed = {}
+    if reasoning_parts:
+        parsed['reasoning'] = ''.join(reasoning_parts)
+    if text_parts:
+        parsed['content'] = ''.join(text_parts)
+    if finish_reason == 'STOP':
+        parsed['complete'] = True
+    elif finish_reason:
+        parsed['stop_reason'] = finish_reason
+        if finish_reason != 'MAX_TOKENS' and not (text_parts or reasoning_parts):
+            parsed['error'] = f'Gemini 停止生成: {finish_reason}'
+    return parsed or None
 
 
 def fetch_models(base_url: str, api_key: str) -> Dict[str, Any]:

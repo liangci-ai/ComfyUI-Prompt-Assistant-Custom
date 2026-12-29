@@ -3,10 +3,19 @@
 提供HTTP客户端池管理
 """
 
+import asyncio
+from functools import lru_cache
+from urllib.parse import urlsplit
 import httpx
 import os
 from typing import Dict, Optional, Any, Tuple
 import re
+
+
+@lru_cache(maxsize=8)
+def _verified_context(trust_env, ca_file, ca_dir):
+    # 让 HTTPX 自己选择 CA；代理和默认 transport 共用已校验的证书上下文。
+    return httpx.create_ssl_context(verify=True, trust_env=trust_env)
 
 
 class HTTPClientPool:
@@ -14,35 +23,13 @@ class HTTPClientPool:
     HTTP客户端池
     管理持久化的 httpx.AsyncClient，支持连接复用
     """
-    _clients: Dict[Tuple[Any, ...], httpx.AsyncClient] = {}
-    _loop_id: Optional[int] = None  # 记录创建客户端时的事件循环ID
-    
-    @classmethod
-    def _check_loop_change(cls) -> bool:
-        """
-        检测事件循环是否发生变化
-        返回: True = 循环已变化，需要清理旧客户端
-        """
-        try:
-            import asyncio
-            current_loop = asyncio.get_running_loop()
-            current_loop_id = id(current_loop)
-            
-            if cls._loop_id is None:
-                cls._loop_id = current_loop_id
-                return False
-            
-            if cls._loop_id != current_loop_id:
-                # 事件循环已变化，清理所有旧客户端
-                cls._loop_id = current_loop_id
-                # 不能 await close，直接丢弃引用（让 GC 处理）
-                cls._clients.clear()
-                return True
-            
-            return False
-        except RuntimeError:
-            # 没有运行中的事件循环，保守处理
-            return False
+    @staticmethod
+    def _clients():
+        # 客户端属于创建它的 loop。不要让面板请求清掉节点池，也不要持有已退出的 loop。
+        loop = asyncio.get_running_loop()
+        if not hasattr(loop, '_pa_http_clients'):
+            loop._pa_http_clients = {}
+        return loop._pa_http_clients
     
     @classmethod
     def get_client(
@@ -64,17 +51,12 @@ class HTTPClientPool:
             proxy: 代理设置
             verify_ssl: 是否验证SSL证书
         """
-        # 检测事件循环变化，必要时清理旧客户端
-        cls._check_loop_change()
-        
-        # 智能判定是否为本地地址
-        is_local = False
-        if base_url:
-            is_local = any(host in str(base_url) for host in ['localhost', '127.0.0.1', '0.0.0.0', '[::1]'])
-        
-        trust_env = not is_local
+        clients = cls._clients()
+        host = urlsplit(str(base_url or '')).hostname
+        trust_env = kwargs.get('trust_env', host not in ('localhost', '127.0.0.1', '0.0.0.0', '::1'))
+        ca = (os.getenv('SSL_CERT_FILE'), os.getenv('SSL_CERT_DIR')) if trust_env else (None, None)
         cache_key = (
-            base_url or provider,
+            provider, base_url, ca,
             float(timeout),
             proxy or "",
             bool(verify_ssl),
@@ -82,15 +64,15 @@ class HTTPClientPool:
             tuple(sorted((key, repr(value)) for key, value in kwargs.items())),
         )
         
-        if cache_key in cls._clients:
-            client = cls._clients[cache_key]
+        if cache_key in clients:
+            client = clients[cache_key]
             if not client.is_closed:
                 return client
             
         # 创建新客户端
         client_kwargs = {
             'timeout': httpx.Timeout(timeout, connect=10.0, read=timeout, write=60.0),
-            'verify': verify_ssl,
+            'verify': _verified_context(trust_env, *ca) if verify_ssl is True else verify_ssl,
             'follow_redirects': True,
             'http2': False,
             # 关键修复：根据目标地址智能控制系统代理配置
@@ -100,21 +82,22 @@ class HTTPClientPool:
             'limits': httpx.Limits(max_keepalive_connections=10, max_connections=20, keepalive_expiry=60.0)
         }        
         if proxy:
-            client_kwargs['proxies'] = proxy
+            client_kwargs['proxy'] = proxy
         
         client_kwargs.update(kwargs)
         
         client = httpx.AsyncClient(**client_kwargs)
-        cls._clients[cache_key] = client
+        clients[cache_key] = client
         
         return client
 
     
     @classmethod
     async def close_all(cls):
-        """关闭所有已创建的客户端，彻底释放资源"""
-        for key in list(cls._clients.keys()):
-            client = cls._clients.pop(key)
+        """仅在所属事件循环上释放客户端。"""
+        clients = cls._clients()
+        for key in list(clients):
+            client = clients.pop(key)
             try:
                 await client.aclose()
             except:

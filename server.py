@@ -88,29 +88,46 @@ async def set_streaming_progress_setting(request):
         print(f"{ERROR_PREFIX} 更新流式进度设置失败: {str(e)}")
         return web.json_response({"success": False, "error": str(e)}, status=500)
 
+def _service_view(service, *, editor=False):
+    """选择器、菜单、掩码接口均不需要完整密钥。编辑器仍要求受信任的 ComfyUI 客户端。"""
+    view = dict(service)
+    key = view.pop('api_key', '')
+    encrypted = view.pop('api_key_encrypted', '')
+    view.pop('secret_key', None)
+    view['has_api_key'] = bool(key or encrypted)
+    if editor:
+        view['api_key'] = key
+    return view
+
+
 @PromptServer.instance.routes.get(f'{API_PREFIX}/config/baidu_translate')
 async def get_baidu_translate_config(request):
     """获取百度翻译配置"""
-    config = config_manager.get_baidu_translate_config()
-    return web.json_response(config)
+    config = dict(config_manager.get_baidu_translate_config() or {})
+    if request.headers.get('X-PA-Editor') != '1':
+        config.pop('secret_key', None)
+    return web.json_response(config, headers={"Cache-Control": "no-store", "Vary": "X-PA-Editor"})
 
 @PromptServer.instance.routes.get(f'{API_PREFIX}/config/llm')
 async def get_llm_config(request):
     """获取LLM配置"""
-    config = config_manager.get_llm_config()
-    return web.json_response(config)
+    config = config_manager.get_llm_config() or {}
+    # The selector only needs the current provider/model, not credentials.
+    return web.json_response({k: v for k, v in config.items() if k not in ('secret_key', 'api_key', 'api_key_encrypted')})
 
 @PromptServer.instance.routes.get(f'{API_PREFIX}/config/vision')
 async def get_vision_config(request):
     """获取视觉模型配置"""
-    config = config_manager.get_vision_config()
-    return web.json_response(config)
+    config = config_manager.get_vision_config() or {}
+    # The selector only needs the current provider/model, not credentials.
+    return web.json_response({k: v for k, v in config.items() if k not in ('secret_key', 'api_key', 'api_key_encrypted')})
 
 @PromptServer.instance.routes.get(f'{API_PREFIX}/config/translate')
 async def get_translate_config(request):
     """获取翻译服务配置"""
-    config = config_manager.get_translate_config()
-    return web.json_response(config)
+    config = config_manager.get_translate_config() or {}
+    # The selector only needs the current provider/model, not credentials.
+    return web.json_response({k: v for k, v in config.items() if k not in ('secret_key', 'api_key', 'api_key_encrypted')})
 
 
 @PromptServer.instance.routes.get(f'{API_PREFIX}/thinking_levels')
@@ -120,7 +137,7 @@ async def get_thinking_levels(request):
 
     前端节点上的「思考档位」下拉框会调用本接口。
 
-    **本接口不再按模型能力裁剪档位**：档位一律返回全集（默认/关闭/低/中/高/超高），
+    **本接口不再按模型能力裁剪档位**：档位一律返回全集（默认/关闭/低/中/高/超高/max/ultra），
     因为第三方 OpenAI 兼容网关经常「模型名照抄、参数自定」，靠模型名推断必然猜错。
     模型真正允许使用哪几档，完全由用户在「API 管理器 → 右键模型 → 修改模型参数设置」
     里勾选；只有勾选过的模型才会收窄节点下拉框。
@@ -132,23 +149,42 @@ async def get_thinking_levels(request):
     from .services.thinking_control import get_thinking_capability
 
     value = (request.query.get('value') or '').strip()
-    service_name, _, model_name = value.partition('/')
-
-    service = None
-    if service_name:
-        for item in config_manager.get_all_services():
-            if (item.get('name') or '') == service_name or (item.get('id') or '') == service_name:
-                service = item
-                break
-
-    provider = (service or {}).get('type') or ''
-    protocol = (service or {}).get('protocol') or provider
-
-    capability = get_thinking_capability(provider, model_name, protocol=protocol)
+    from .services.caption_policy import caption_style, caption_mode
+    kind = request.query.get('kind')
+    groups = ('vlm_models',) if kind == 'vlm' else ('llm_models',) if kind == 'llm' else ('llm_models', 'vlm_models')
+    # 和节点一样优先精确匹配完整显示串。编辑器可明确指定服务 ID，避免 ID 与别名冲突。
+    services = config_manager.get_all_services()
+    fields = ('id',) if request.query.get('by_id') == '1' else ('name', 'id')
+    match = next(((item, item[field], m) for field in fields for item in services if item.get(field)
+                  for group in groups for m in item.get(group) or []
+                  if m.get('name') and value == f"{item[field]}/{m['name']}"), None)
+    if match:
+        service, service_name, selected = match
+    else:
+        service_name = value
+        service = next((item for field in fields for item in services if value == item.get(field)), {})
+        models = [m for group in groups for m in service.get(group) or []]
+        selected = next((m for m in models if m.get('is_default')), models[0] if models else {})
+    model_name = selected.get('name', '')
+    provider = service.get('type') or ''
+    protocol = provider
+    raw = (request.query.get('raw') or '').strip().lower() in ('1', 'true', 'yes')
+    choice = request.query.get('style') if raw else None
+    style = caption_style(service or {}, model_name, choice or selected.get('thinking_style') or 'auto')
+    if provider == 'ollama' and style == 'effort':
+        protocol = 'openai'
+    capability = get_thinking_capability(provider, model_name, protocol=protocol, style=style)
+    if kind == 'vlm':
+        capability['caption_mode'] = caption_mode(None, selected.get('caption_mode'))
+        capability['caption_override'] = selected.get('caption_mode', 'inherit')
 
     # raw=1：只返回模型本身的能力，忽略模型级自定义勾选。
     # API 管理器编辑「模型参数」时用它拿到完整可选项。
-    if (request.query.get('raw') or '').strip().lower() in ('1', 'true', 'yes'):
+    if raw:
+        # No upstream call or credentials: preview uses the same resolver as the request.
+        from .services.thinking_control import _params_for_style
+        capability['preview'] = {lv: _params_for_style(capability['style'], lv, model_name)
+                                 for lv in capability['levels']}
         capability.update({
             "value": value,
             "service": service_name,
@@ -160,17 +196,8 @@ async def get_thinking_levels(request):
 
     # 模型级「思考档位」自定义（在 API 管理器 → 右键模型 → 修改模型参数设置 里勾选）。
     # 勾选过的话，节点下拉框只显示这些档位；没勾选过（或全部取消）则显示全部档位。
-    custom_levels = None
-    if service and model_name:
-        for model_list_key in ('llm_models', 'vlm_models'):
-            for model in (service.get(model_list_key) or []):
-                if (model.get('name') or '') == model_name:
-                    raw_levels = model.get('thinking_levels')
-                    if isinstance(raw_levels, list) and raw_levels:
-                        custom_levels = [lv for lv in raw_levels if isinstance(lv, str)]
-                    break
-            if custom_levels is not None:
-                break
+    raw_levels = selected.get('thinking_levels')
+    custom_levels = raw_levels if isinstance(raw_levels, list) else []
 
     if custom_levels:
         from .services.thinking_control import THINKING_LEVELS
@@ -216,27 +243,14 @@ async def get_vision_config_masked(request):
 @PromptServer.instance.routes.get(f'{API_PREFIX}/services')
 async def get_services_list(request):
     """
-    获取所有服务商列表
-    返回所有已配置的服务商（不包含敏感信息）
+    默认只返回服务元数据。仅 API 管理器需要可编辑的密钥。
+    X-PA-Editor 用于减少无关数据传输，不是身份认证。
     """
     try:
-        services = config_manager.get_all_services()
-        
-        # 移除敏感信息
-        safe_services = []
-        for service in services:
-            safe_service = service.copy()
-            # 移除加密的API Key
-            if 'api_key_encrypted' in safe_service:
-                del safe_service['api_key_encrypted']
-            # 添加掩码信息
-            safe_service['has_api_key'] = bool(service.get('api_key_encrypted'))
-            safe_services.append(safe_service)
-        
-        return web.json_response({
-            "success": True,
-            "services": safe_services
-        })
+        editor = request.headers.get('X-PA-Editor') == '1'
+        services = [_service_view(s, editor=editor) for s in config_manager.get_all_services()]
+        return web.json_response({"success": True, "services": services},
+                                 headers={"Cache-Control": "no-store", "Vary": "X-PA-Editor"})
     except Exception as e:
         print(f"{ERROR_PREFIX} 获取服务商列表失败 | 错误:{str(e)}")
         return web.json_response({
@@ -260,20 +274,11 @@ async def get_service_masked(request):
                 "error": f"服务商不存在: {service_id}"
             }, status=404)
         
-        # 掩码处理
-        safe_service = service.copy()
-        if 'api_key_encrypted' in safe_service:
-            # 解密后掩码
-            from .utils.common import SimpleEncryption
-            api_key = SimpleEncryption.decrypt(safe_service['api_key_encrypted'])
-            safe_service['api_key_masked'] = config_manager.mask_api_key(api_key)
-            safe_service['api_key_exists'] = bool(api_key)
-            del safe_service['api_key_encrypted']
-        
-        return web.json_response({
-            "success": True,
-            "service": safe_service
-        })
+        safe_service = _service_view(service)
+        safe_service['api_key_masked'] = config_manager.mask_api_key(service.get('api_key'))
+        safe_service['api_key_exists'] = safe_service['has_api_key']
+        return web.json_response({"success": True, "service": safe_service},
+                                 headers={"Cache-Control": "no-store"})
     except Exception as e:
         print(f"{ERROR_PREFIX} 获取服务商配置失败 | 错误:{str(e)}")
         return web.json_response({
@@ -397,8 +402,8 @@ async def get_service(request):
         if service:
             return web.json_response({
                 "success": True,
-                "service": service
-            })
+                "service": _service_view(service)
+            }, headers={"Cache-Control": "no-store"})
         else:
             return web.json_response({
                 "success": False,
@@ -485,7 +490,7 @@ async def get_service_models(request):
             service_type = 'zhipu'
         
         # 获取模型列表（新格式包含success和error）
-        result = get_models_from_service(base_url, api_key, service_type)
+        result = await asyncio.to_thread(get_models_from_service, base_url, api_key, service_type)
         
         # 检查是否成功
         if not result.get('success'):
@@ -725,25 +730,26 @@ async def update_model_parameter_api(request):
         model_name = data.get('model_name')
         parameter_name = data.get('parameter_name')
         parameter_value = data.get('parameter_value')
-        
-        if not all([model_type, model_name, parameter_name, parameter_value is not None]):
-            return web.json_response({
-                "success": False,
-                "error": "缺少必需参数"
-            }, status=400)
-        
-        success = config_manager.update_model_parameter(
-            service_id, model_type, model_name, parameter_name, parameter_value
-        )
-        
-        if success:
-            return web.json_response({"success": True})
-        else:
-            return web.json_response({
-                "success": False,
-                "error": "更新模型参数失败"
-            }, status=500)
-            
+        from .services.thinking_control import THINKING_LEVELS, THINKING_STYLES
+        from .services.caption_policy import REQUEST_MODES
+        # Older clients submit a single value. Both paths must validate the same fields.
+        params = data.get('parameters') if 'parameters' in data else (
+            {parameter_name: parameter_value} if isinstance(parameter_name, str) else {})
+        def number(x, hi):
+            return type(x) in (int, float) and 0 <= x <= hi
+        checks = {
+            'temperature': lambda x: number(x, 2), 'top_p': lambda x: number(x, 1),
+            'max_tokens': lambda x: type(x) is int and x > 0,
+            'thinking_levels': lambda x: isinstance(x, list) and all(v in THINKING_LEVELS for v in x),
+            'thinking_style': lambda x: x in [s['id'] for s in THINKING_STYLES],
+            'caption_mode': lambda x: model_type == 'vlm' and isinstance(x, str) and x in REQUEST_MODES,
+        }
+        if (model_type not in ('llm', 'vlm') or not model_name or not isinstance(params, dict)
+                or not params or not all(k in checks and checks[k](v) for k, v in params.items())):
+            return web.json_response({'success': False, 'error': '模型参数无效'}, status=400)
+        ok = config_manager.update_model_parameters(service_id, model_type, model_name, params)
+        return web.json_response({'success': ok}, status=200 if ok else 400)
+
     except Exception as e:
         print(f"{ERROR_PREFIX} 更新模型参数失败: {str(e)}")
         import traceback
@@ -762,6 +768,8 @@ def _load_ui_locale_messages(language: str):
     locales_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "locales")
     
     # 尝试加载请求的语言，如果失败回退到中文
+    if language not in os.listdir(locales_dir):
+        language = "zh"
     locale_path = os.path.join(locales_dir, language, "ui.json")
     if os.path.exists(locale_path):
         normalized = language
@@ -791,6 +799,15 @@ async def get_ui_locale(request):
     except Exception as e:
         print(f"{ERROR_PREFIX} UI本地化词典加载失败 | 错误:{str(e)}")
         return web.json_response({"success": False, "error": str(e)}, status=500)
+
+@PromptServer.instance.routes.get(f'{API_PREFIX}/guide/nodes/{{language}}')
+async def get_guide_node_docs(request):
+    """Serve bundled public documentation only; never read user models or settings."""
+    language = request.match_info['language']
+    if language not in {'zh', 'zh-TW', 'en', 'ja', 'ko', 'ru', 'es', 'ar', 'fa', 'fr', 'pt-BR', 'tr'}:
+        return web.Response(status=404)
+    return web.FileResponse(os.path.join(os.path.dirname(__file__), 'locales', language, 'nodeDefs.json'))
+
 
 @PromptServer.instance.routes.get(f'{API_PREFIX}/config/system_prompts')
 async def get_system_prompts_config(request):
@@ -1029,9 +1046,13 @@ async def update_system_prompts_config(request):
         # 将 active_prompts 分离出来单独处理
         active_prompts_to_update = data.pop('active_prompts', None)
         
+        if not isinstance(active_prompts_to_update, dict) or not {'expand_prompts', 'vision_prompts'} <= data.keys():
+            return web.json_response({'success': False, 'error': '规则配置不完整'}, status=400)
         # 清理提示词数据中可能存在的isActive标志（以防万一）
-        for prompt_type in ['expand_prompts', 'vision_prompts']:
+        for prompt_type in ['expand_prompts', 'vision_prompts', 'video_prompts', 'translate_prompts']:
             if prompt_type in data:
+                if not isinstance(data[prompt_type], dict) or not all(isinstance(v, dict) for v in data[prompt_type].values()):
+                    return web.json_response({'success': False, 'error': '规则格式无效'}, status=400)
                 for prompt_id, prompt_data in data[prompt_type].items():
                     if isinstance(prompt_data, dict) and 'isActive' in prompt_data:
                         del prompt_data['isActive']
@@ -1219,7 +1240,7 @@ async def cancel_request(request):
         data = await request.json()
         request_id = data.get("request_id")
 
-        if not request_id:
+        if not isinstance(request_id, str) or not request_id:
             return web.json_response({"success": False, "error": "缺少request_id"}, status=400)
 
         task = ACTIVE_TASKS.get(request_id)
@@ -1246,6 +1267,7 @@ async def baidu_translate(request):
     后端只负责原始文本的翻译，不进行格式预处理或后处理。
     """
     request_id = None
+    task = None
     try:
         data = await request.json()
         text = data.get("text")
@@ -1254,7 +1276,7 @@ async def baidu_translate(request):
         request_id = data.get("request_id")
         is_auto = data.get("is_auto", False)
 
-        if not request_id:
+        if not isinstance(request_id, str) or not request_id:
             return web.json_response({"success": False, "error": "缺少request_id"}, status=400)
         
         # 准备阶段日志
@@ -1269,6 +1291,8 @@ async def baidu_translate(request):
         log_prepare(TASK_TRANSLATE, request_id, SOURCE_FRONTEND, "百度翻译", None, None, {"方向": f"{from_lang_name}→{to_lang_name}", "长度": len(text)})
         
         # 创建并注册任务
+        if request_id in ACTIVE_TASKS:
+            raise ValueError('请求 ID 重复，请稍后重试')
         task = asyncio.create_task(BaiduTranslateService.translate(text, from_lang, to_lang, request_id, is_auto, task_type=TASK_TRANSLATE, source=SOURCE_FRONTEND))
         ACTIVE_TASKS[request_id] = task
         
@@ -1284,23 +1308,24 @@ async def baidu_translate(request):
         print(f"{ERROR_PREFIX} 百度翻译请求异常 | 错误:{error_msg}")
         return web.json_response({"success": False, "error": error_msg})
     finally:
-        if request_id and request_id in ACTIVE_TASKS:
+        if task is not None and ACTIVE_TASKS.get(request_id) is task:
             del ACTIVE_TASKS[request_id]
 
 @PromptServer.instance.routes.post(f'{API_PREFIX}/llm/expand')
 async def llm_expand(request):
     """LLM扩写API"""
     request_id = None
+    task = None
     try:
         data = await request.json()
         prompt = data.get("prompt")
         request_id = data.get("request_id")
 
-        if not request_id:
+        if not isinstance(request_id, str) or not request_id:
             return web.json_response({"success": False, "error": "缺少request_id"}, status=400)
 
         # 准备阶段日志
-        from .services.thinking_control import build_thinking_suppression
+        from .services.thinking_control import service_thinking
         from .utils.common import format_model_with_thinking
         from .services.openai_base import OpenAICompatibleService
         
@@ -1312,9 +1337,7 @@ async def llm_expand(request):
             
             # 检查disable_thinking配置
             service = config_manager.get_service(provider)
-            disable_thinking_enabled = service.get('disable_thinking', True) if service else True
-            
-            thinking_extra = build_thinking_suppression(provider, model) if disable_thinking_enabled else None
+            _, thinking_extra = service_thinking(service, model, 'llm', None)
             model_display = format_model_with_thinking(model, bool(thinking_extra))
             
             # 获取规则名称
@@ -1332,6 +1355,8 @@ async def llm_expand(request):
             log_prepare(TASK_EXPAND, request_id, SOURCE_FRONTEND, provider_display, model_display, rule_name, {"长度": len(prompt)})
 
         # 创建并注册任务
+        if request_id in ACTIVE_TASKS:
+            raise ValueError('请求 ID 重复，请稍后重试')
         task = asyncio.create_task(LLMService.expand_prompt(prompt, request_id, task_type=TASK_EXPAND, source=SOURCE_FRONTEND))
         ACTIVE_TASKS[request_id] = task
         
@@ -1347,7 +1372,7 @@ async def llm_expand(request):
         print(f"{ERROR_PREFIX} LLM提示词优化请求异常 | 请求ID:{request_id if request_id else '未知'} | 错误:{error_msg}")
         return web.json_response({"success": False, "error": error_msg})
     finally:
-        if request_id and request_id in ACTIVE_TASKS:
+        if task is not None and ACTIVE_TASKS.get(request_id) is task:
             del ACTIVE_TASKS[request_id]
 
 
@@ -1355,6 +1380,7 @@ async def llm_expand(request):
 async def llm_translate(request):
     """LLM翻译API"""
     request_id = None
+    task = None
     try:
         data = await request.json()
         text = data.get("text")
@@ -1363,15 +1389,14 @@ async def llm_translate(request):
         request_id = data.get("request_id")
         is_auto = data.get("is_auto", False)
         
-        if not request_id:
+        if not isinstance(request_id, str) or not request_id:
             return web.json_response({"success": False, "error": "缺少request_id"}, status=400)
 
         # 准备阶段日志
-        from .services.thinking_control import build_thinking_suppression
+        from .services.thinking_control import service_thinking
         from .utils.common import format_model_with_thinking
         from .services.openai_base import OpenAICompatibleService
         
-        prefix = AUTO_TRANSLATE_REQUEST_PREFIX if is_auto else REQUEST_PREFIX
         # 语言显示文字映射
         lang_names = {
             "auto": "自动检测", "zh": "简体中文", "en": "英文", "zh-TW": "繁体中文", 
@@ -1390,14 +1415,14 @@ async def llm_translate(request):
             
             # 检查disable_thinking配置
             service = config_manager.get_service(provider)
-            disable_thinking_enabled = service.get('disable_thinking', True) if service else True
-            
-            thinking_extra = build_thinking_suppression(provider, model) if disable_thinking_enabled else None
+            _, thinking_extra = service_thinking(service, model, 'llm', None)
             model_display = format_model_with_thinking(model, bool(thinking_extra))
             
             log_prepare(TASK_TRANSLATE, request_id, SOURCE_FRONTEND, provider_display, model_display, None, {"方向": f"{from_lang_name}→{to_lang_name}", "长度": len(text)})
 
         # 创建并注册任务
+        if request_id in ACTIVE_TASKS:
+            raise ValueError('请求 ID 重复，请稍后重试')
         task = asyncio.create_task(LLMService.translate(
             text=text, 
             from_lang=from_lang, 
@@ -1423,13 +1448,14 @@ async def llm_translate(request):
         print(f"{ERROR_PREFIX} LLM翻译请求异常 | 请求ID:{request_id if request_id else '未知'} | 错误:{error_msg}")
         return web.json_response({"success": False, "error": error_msg})
     finally:
-        if request_id and request_id in ACTIVE_TASKS:
+        if task is not None and ACTIVE_TASKS.get(request_id) is task:
             del ACTIVE_TASKS[request_id]
 
 @PromptServer.instance.routes.post(f'{API_PREFIX}/vlm/analyze')
 async def vlm_analyze(request):
     """视觉分析API"""
     request_id = None
+    task = None
     try:
         data = await request.json()
         image_data = data.get("image")
@@ -1437,11 +1463,11 @@ async def vlm_analyze(request):
         # 从请求中获取提示词内容，这是关键的修复
         prompt_content = data.get("prompt")
 
-        if not request_id:
+        if not isinstance(request_id, str) or not request_id:
             return web.json_response({"success": False, "error": "缺少request_id"}, status=400)
 
         # 准备阶段日志
-        from .services.thinking_control import build_thinking_suppression
+        from .services.thinking_control import service_thinking
         from .utils.common import format_model_with_thinking
         from .services.openai_base import OpenAICompatibleService
         
@@ -1453,9 +1479,7 @@ async def vlm_analyze(request):
             
             # 检查disable_thinking配置
             service = config_manager.get_service(provider)
-            disable_thinking_enabled = service.get('disable_thinking', True) if service else True
-            
-            thinking_extra = build_thinking_suppression(provider, model) if disable_thinking_enabled else None
+            _, thinking_extra = service_thinking(service, model, 'vlm', None)
             model_display = format_model_with_thinking(model, bool(thinking_extra))
             
             # 获取规则名称
@@ -1487,6 +1511,8 @@ async def vlm_analyze(request):
             log_prepare(TASK_IMAGE_CAPTION, request_id, SOURCE_FRONTEND, provider_display, model_display, rule_name)
 
         # 创建并注册任务，使用新的接口签名
+        if request_id in ACTIVE_TASKS:
+            raise ValueError('请求 ID 重复，请稍后重试')
         task = asyncio.create_task(VisionService.analyze_image(
             image_data=image_data,
             request_id=request_id,
@@ -1508,7 +1534,7 @@ async def vlm_analyze(request):
         print(f"{ERROR_PREFIX} 视觉分析请求异常 | 请求ID:{request_id if request_id else '未知'} | 错误:{error_msg}")
         return web.json_response({"success": False, "error": error_msg})
     finally:
-        if request_id and request_id in ACTIVE_TASKS:
+        if task is not None and ACTIVE_TASKS.get(request_id) is task:
             del ACTIVE_TASKS[request_id]
 
 # ---流式输出API（SSE）---
@@ -1520,6 +1546,7 @@ async def vlm_analyze_stream(request):
     使用 Server-Sent Events (SSE) 逐 token 推送分析结果
     """
     request_id = None
+    task = None
     response = None
     try:
         data = await request.json()
@@ -1527,7 +1554,7 @@ async def vlm_analyze_stream(request):
         request_id = data.get("request_id")
         prompt_content = data.get("prompt")
 
-        if not request_id:
+        if not isinstance(request_id, str) or not request_id:
             return web.json_response({"success": False, "error": "缺少request_id"}, status=400)
 
         # 创建 SSE 响应
@@ -1543,7 +1570,7 @@ async def vlm_analyze_stream(request):
         await response.prepare(request)
 
         # 准备阶段日志
-        from .services.thinking_control import build_thinking_suppression
+        from .services.thinking_control import service_thinking
         from .utils.common import format_model_with_thinking
         from .services.openai_base import OpenAICompatibleService
         
@@ -1554,9 +1581,7 @@ async def vlm_analyze_stream(request):
             provider_display = OpenAICompatibleService.get_provider_display_name(provider)
             
             service = config_manager.get_service(provider)
-            disable_thinking_enabled = service.get('disable_thinking', True) if service else True
-            
-            thinking_extra = build_thinking_suppression(provider, model) if disable_thinking_enabled else None
+            _, thinking_extra = service_thinking(service, model, 'vlm', None)
             model_display = format_model_with_thinking(model, bool(thinking_extra))
             
             # 获取规则名称
@@ -1593,6 +1618,8 @@ async def vlm_analyze_stream(request):
                 source=SOURCE_FRONTEND
             )
 
+        if request_id in ACTIVE_TASKS:
+            raise ValueError('请求 ID 重复，请稍后重试')
         task = asyncio.create_task(run_analysis())
         ACTIVE_TASKS[request_id] = task
 
@@ -1624,25 +1651,34 @@ async def vlm_analyze_stream(request):
         await response.write_eof()
         return response
 
+    except ConnectionResetError:
+        # The browser has closed the stream; writing a second error response would also fail.
+        if response is not None:
+            return response
+        raise
     except asyncio.CancelledError:
         print(f"\r{_ANSI_CLEAR_EOL}{WARN_PREFIX} 流式视觉分析任务被取消 | ID:{request_id}", flush=True)
-        if response:
+        if response is not None and response.prepared:
             error_data = json.dumps({"error": "请求已取消", "cancelled": True}, ensure_ascii=False)
             await response.write(f"data: {error_data}\n\n".encode('utf-8'))
             await response.write_eof()
-        return response if response else web.json_response({"success": False, "error": "请求已取消", "cancelled": True}, status=400)
+        return response if response is not None and response.prepared else web.json_response({"success": False, "error": "请求已取消", "cancelled": True}, status=400)
     except Exception as e:
         error_msg = str(e)
         print(f"{ERROR_PREFIX} 流式视觉分析请求异常 | 请求ID:{request_id if request_id else '未知'} | 错误:{error_msg}")
-        if response:
+        if response is not None and response.prepared:
             error_data = json.dumps({"error": error_msg}, ensure_ascii=False)
             await response.write(f"data: {error_data}\n\n".encode('utf-8'))
             await response.write_eof()
             return response
         return web.json_response({"success": False, "error": error_msg})
     finally:
-        if request_id and request_id in ACTIVE_TASKS:
-            del ACTIVE_TASKS[request_id]
+        if task is not None:
+            if ACTIVE_TASKS.get(request_id) is task:
+                del ACTIVE_TASKS[request_id]
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 @PromptServer.instance.routes.post(f'{API_PREFIX}/llm/expand/stream')
 async def llm_expand_stream(request):
@@ -1651,13 +1687,14 @@ async def llm_expand_stream(request):
     使用 Server-Sent Events (SSE) 逐 token 推送扩写结果
     """
     request_id = None
+    task = None
     response = None
     try:
         data = await request.json()
         prompt = data.get("prompt")
         request_id = data.get("request_id")
 
-        if not request_id:
+        if not isinstance(request_id, str) or not request_id:
             return web.json_response({"success": False, "error": "缺少request_id"}, status=400)
 
         # 创建 SSE 响应
@@ -1673,7 +1710,7 @@ async def llm_expand_stream(request):
         await response.prepare(request)
 
         # 准备阶段日志
-        from .services.thinking_control import build_thinking_suppression
+        from .services.thinking_control import service_thinking
         from .utils.common import format_model_with_thinking
         from .services.openai_base import OpenAICompatibleService
         
@@ -1684,9 +1721,7 @@ async def llm_expand_stream(request):
             provider_display = OpenAICompatibleService.get_provider_display_name(provider)
             
             service = config_manager.get_service(provider)
-            disable_thinking_enabled = service.get('disable_thinking', True) if service else True
-            
-            thinking_extra = build_thinking_suppression(provider, model) if disable_thinking_enabled else None
+            _, thinking_extra = service_thinking(service, model, 'llm', None)
             model_display = format_model_with_thinking(model, bool(thinking_extra))
             
             # 获取规则名称
@@ -1720,6 +1755,8 @@ async def llm_expand_stream(request):
                 source=SOURCE_FRONTEND
             )
 
+        if request_id in ACTIVE_TASKS:
+            raise ValueError('请求 ID 重复，请稍后重试')
         task = asyncio.create_task(run_expand())
         ACTIVE_TASKS[request_id] = task
 
@@ -1750,25 +1787,34 @@ async def llm_expand_stream(request):
         await response.write_eof()
         return response
 
+    except ConnectionResetError:
+        # The browser has closed the stream; writing a second error response would also fail.
+        if response is not None:
+            return response
+        raise
     except asyncio.CancelledError:
         print(f"\r{_ANSI_CLEAR_EOL}{WARN_PREFIX} 流式LLM扩写任务被取消 | ID:{request_id}", flush=True)
-        if response:
+        if response is not None and response.prepared:
             error_data = json.dumps({"error": "请求已取消", "cancelled": True}, ensure_ascii=False)
             await response.write(f"data: {error_data}\n\n".encode('utf-8'))
             await response.write_eof()
-        return response if response else web.json_response({"success": False, "error": "请求已取消", "cancelled": True}, status=400)
+        return response if response is not None and response.prepared else web.json_response({"success": False, "error": "请求已取消", "cancelled": True}, status=400)
     except Exception as e:
         error_msg = str(e)
         print(f"{ERROR_PREFIX} 流式LLM扩写请求异常 | 请求ID:{request_id if request_id else '未知'} | 错误:{error_msg}")
-        if response:
+        if response is not None and response.prepared:
             error_data = json.dumps({"error": error_msg}, ensure_ascii=False)
             await response.write(f"data: {error_data}\n\n".encode('utf-8'))
             await response.write_eof()
             return response
         return web.json_response({"success": False, "error": error_msg})
     finally:
-        if request_id and request_id in ACTIVE_TASKS:
-            del ACTIVE_TASKS[request_id]
+        if task is not None:
+            if ACTIVE_TASKS.get(request_id) is task:
+                del ACTIVE_TASKS[request_id]
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
 
 @PromptServer.instance.routes.post(f'{API_PREFIX}/llm/translate/stream')
 async def llm_translate_stream(request):
@@ -1778,6 +1824,7 @@ async def llm_translate_stream(request):
     注意：仅支持LLM翻译，百度翻译不支持流式，请使用原有接口
     """
     request_id = None
+    task = None
     response = None
     try:
         data = await request.json()
@@ -1786,7 +1833,7 @@ async def llm_translate_stream(request):
         to_lang = data.get("to", "zh")
         request_id = data.get("request_id")
 
-        if not request_id:
+        if not isinstance(request_id, str) or not request_id:
             return web.json_response({"success": False, "error": "缺少request_id"}, status=400)
 
         if not text or text.strip() == '':
@@ -1805,7 +1852,7 @@ async def llm_translate_stream(request):
         await response.prepare(request)
 
         # 准备阶段日志
-        from .services.thinking_control import build_thinking_suppression
+        from .services.thinking_control import service_thinking
         from .utils.common import format_model_with_thinking
         from .services.openai_base import OpenAICompatibleService
         
@@ -1817,9 +1864,7 @@ async def llm_translate_stream(request):
             provider_display = OpenAICompatibleService.get_provider_display_name(provider)
             
             service = config_manager.get_service(provider)
-            disable_thinking_enabled = service.get('disable_thinking', True) if service else True
-            
-            thinking_extra = build_thinking_suppression(provider, model) if disable_thinking_enabled else None
+            _, thinking_extra = service_thinking(service, model, 'llm', None)
             model_display = format_model_with_thinking(model, bool(thinking_extra))
             
             log_prepare(TASK_TRANSLATE, request_id, SOURCE_FRONTEND, provider_display, model_display, f"{from_lang}→{to_lang}", {"长度": len(text)})
@@ -1844,6 +1889,8 @@ async def llm_translate_stream(request):
                 source=SOURCE_FRONTEND
             )
 
+        if request_id in ACTIVE_TASKS:
+            raise ValueError('请求 ID 重复，请稍后重试')
         task = asyncio.create_task(run_translate())
         ACTIVE_TASKS[request_id] = task
 
@@ -1874,67 +1921,81 @@ async def llm_translate_stream(request):
         await response.write_eof()
         return response
 
+    except ConnectionResetError:
+        # The browser has closed the stream; writing a second error response would also fail.
+        if response is not None:
+            return response
+        raise
     except asyncio.CancelledError:
         print(f"\r{_ANSI_CLEAR_EOL}{WARN_PREFIX} 流式LLM翻译任务被取消 | ID:{request_id}", flush=True)
-        if response:
+        if response is not None and response.prepared:
             error_data = json.dumps({"error": "请求已取消", "cancelled": True}, ensure_ascii=False)
             await response.write(f"data: {error_data}\n\n".encode('utf-8'))
             await response.write_eof()
-        return response if response else web.json_response({"success": False, "error": "请求已取消", "cancelled": True}, status=400)
+        return response if response is not None and response.prepared else web.json_response({"success": False, "error": "请求已取消", "cancelled": True}, status=400)
     except Exception as e:
         error_msg = str(e)
         print(f"{ERROR_PREFIX} 流式LLM翻译请求异常 | 请求ID:{request_id if request_id else '未知'} | 错误:{error_msg}")
-        if response:
+        if response is not None and response.prepared:
             error_data = json.dumps({"error": error_msg}, ensure_ascii=False)
             await response.write(f"data: {error_data}\n\n".encode('utf-8'))
             await response.write_eof()
             return response
         return web.json_response({"success": False, "error": error_msg})
     finally:
-        if request_id and request_id in ACTIVE_TASKS:
-            del ACTIVE_TASKS[request_id]
+        if task is not None:
+            if ACTIVE_TASKS.get(request_id) is task:
+                del ACTIVE_TASKS[request_id]
+            if not task.done():
+                task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+def _resolve_preview_video(data):
+    """Only expose files inside ComfyUI's media directories, with /view-compatible names."""
+    from pathlib import Path
+    try:
+        name, sub = data.get('filename'), data.get('subfolder') or ''
+        if not isinstance(name, str) or not isinstance(sub, str) or not name:
+            return None
+        if any(value.startswith(('//', '\\\\')) or '\x00' in value for value in (name, sub)):
+            return None
+        name, annotated = folder_paths.annotated_filepath(name)
+        roots = {k: Path(folder_paths.get_directory_by_type(k)).resolve() for k in ('input', 'output', 'temp')}
+        root = Path(annotated).resolve() if annotated else roots.get(data.get('type') or 'input')
+        if root is None or Path(sub).anchor:
+            return None
+        file = root / sub / name
+        # Check containment both before and after resolving links and junctions.
+        if not any(file.is_relative_to(base) for base in roots.values()):
+            return None
+        file = file.resolve()
+        for kind, base in roots.items():
+            if file.is_relative_to(base) and file.is_file():
+                relative = file.relative_to(base)
+                return str(file), {'filename': file.name, 'type': kind,
+                                   'subfolder': relative.parent.as_posix() if len(relative.parts) > 1 else ''}
+    except (ValueError, OSError, RuntimeError, TypeError):
+        pass
+    return None
+
 
 @PromptServer.instance.routes.post(f'{API_PREFIX}/video/info')
 async def get_video_info(request):
     """获取视频文件信息(FPS, 时长等)"""
     try:
         data = await request.json()
-        filename = data.get("filename")
-        subfolder = data.get("subfolder", "")
-        type_ = data.get("type", "input")
-        
-        if not filename:
-            return web.json_response({"success": False, "error": "缺少文件名参数"}, status=400)
-
-        # 获取文件完整路径
-        file_path = None
-        
-        # 1. 尝试直接作为绝对路径
-        if os.path.exists(filename):
-            file_path = filename
-        else:
-            # 2. 使用ComfyUI的路径解析
-            file_path = folder_paths.get_annotated_filepath(filename)
-        
-        if not file_path or not os.path.exists(file_path):
-            # 3. 尝试在input目录查找
-            input_dir = folder_paths.get_input_directory()
-            possible_path = os.path.join(input_dir, filename)
-            if os.path.exists(possible_path):
-                file_path = possible_path
-        
-        if not file_path or not os.path.exists(file_path):
-            return web.json_response({"success": False, "error": "找不到视频文件"}, status=404)
-
-        # 读取元数据
-        info_result = get_video_frame_info(file_path)
+        resolved = _resolve_preview_video(data)
+        if not resolved:
+            return web.json_response({"success": False, "error": "找不到视频文件。请将视频放在 ComfyUI 的 input、output 或 temp 目录内。"}, status=404)
+        file_path, metadata = resolved
+        info_result = await asyncio.to_thread(get_video_frame_info, file_path)
         if info_result["success"]:
             return web.json_response({
                 "success": True,
                 "fps": info_result["original_fps"],
                 "duration": info_result["duration"],
                 "total_frames": info_result["original_total_frames"],
-                "path": file_path
+                **metadata
             })
         else:
             return web.json_response({"success": False, "error": f"读取视频元数据失败: {info_result.get('error')}"}, status=500)
@@ -1963,28 +2024,20 @@ async def get_models_list(request):
                 "error": "缺少provider参数"
             }, status=400)
         
-        # 如果请求推荐模型列表，直接返回静态列表
-        if recommended:
-            result = ModelListService.get_recommended_models(provider, model_type)
-            return web.json_response(result)
-        
-        # 从配置中获取对应provider的API Key
-        if model_type == 'llm':
-            config = config_manager.get_llm_config()
-        else:
-            config = config_manager.get_vision_config()
-        
-        # 获取对应provider的配置
-        providers_config = config.get('providers', {})
-        provider_config = providers_config.get(provider, {})
-        api_key = provider_config.get('api_key', '')
-        base_url = provider_config.get('base_url', '')
-        
-        # 调用模型列表服务
-        result = ModelListService.get_models(provider, api_key, model_type, base_url)
-        
+        service = config_manager.get_service(provider)
+        if not service:
+            return web.json_response({'success': False, 'error': '服务商不存在'}, status=404)
+        group = 'llm' if model_type == 'llm' else 'vlm'
+        if recommended and provider != 'zhipu':
+            names = [m['name'] for m in service.get(group + '_models', []) if m.get('name')]
+            return web.json_response({'success': True, 'models': names})
+        service_type = 'zhipu' if provider == 'zhipu' else service.get('type', 'openai_compatible')
+        result = await asyncio.to_thread(get_models_from_service, service.get('base_url', ''),
+                                         service.get('api_key', ''), service_type)
+        if result.get('success'):
+            result['models'] = result['models'].get(group, [])
         return web.json_response(result)
-        
+
     except Exception as e:
         error_msg = str(e)
         print(f"{ERROR_PREFIX} 获取模型列表异常 | 错误:{error_msg}")
@@ -2013,37 +2066,16 @@ async def get_video_frame(request):
     """
     try:
         data = await request.json()
-        filename = data.get("filename")
-        frame_index = data.get("frame_index", 0)
-        force_rate = data.get("force_rate", 0)
-        type_ = data.get("type", "input")
-        
-        if not filename:
-            return web.json_response({"success": False, "error": "缺少文件名参数"}, status=400)
-        
-        # 获取文件完整路径
-        file_path = None
-        
-        # 1. 尝试直接作为绝对路径
-        if os.path.exists(filename):
-            file_path = filename
-        else:
-            # 2. 使用 ComfyUI 的路径解析
-            file_path = folder_paths.get_annotated_filepath(filename)
-        
-        if not file_path or not os.path.exists(file_path):
-            # 3. 尝试在 input 目录查找
-            input_dir = folder_paths.get_input_directory()
-            possible_path = os.path.join(input_dir, filename)
-            if os.path.exists(possible_path):
-                file_path = possible_path
-        
-        if not file_path or not os.path.exists(file_path):
-            return web.json_response({"success": False, "error": "找不到视频文件"}, status=404)
-        
-        # 调用帧提取函数
-        result = extract_frame_by_index(file_path, frame_index, force_rate)
-        
+        resolved = _resolve_preview_video(data)
+        if not resolved:
+            return web.json_response({"success": False, "error": "找不到视频文件。请将视频放在 ComfyUI 的 input、output 或 temp 目录内。"}, status=404)
+        file_path, _ = resolved
+        frame_index = data.get('frame_index', 0)
+        force_rate = data.get('force_rate', 0)
+        if (not isinstance(frame_index, int) or frame_index < 0
+                or not isinstance(force_rate, (int, float)) or not 0 <= force_rate < float('inf')):
+            return web.json_response({'success': False, 'error': '帧索引或帧率无效'}, status=400)
+        result = await asyncio.to_thread(extract_frame_by_index, file_path, frame_index, force_rate)
         if result["success"]:
             return web.json_response(result)
         else:

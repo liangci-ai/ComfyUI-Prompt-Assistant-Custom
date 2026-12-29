@@ -23,10 +23,8 @@ from ..utils.common import (
 )
 from ..services.thinking_control import (
     THINKING_LEVEL_DEFAULT,
-    THINKING_LEVEL_OFF,
     THINKING_LEVELS,
-    build_thinking_suppression,
-    resolve_thinking_params,
+    service_thinking,
 )
 from .base import LLMNodeBase
 
@@ -131,7 +129,7 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                     default=default_service,
                     tooltip=(
                         "本次扩写使用的大语言模型服务。"
-                        "服务商与模型在设置里的「API 管理器」配置，也可以在优化按钮上右键切换"
+                        "服务商与模型在设置里的「API 管理器」配置"
                     ),
                 ),
                 # Ollama 自动释放显存
@@ -140,7 +138,7 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                     "thinking_level",
                     options=THINKING_LEVELS,
                     default=THINKING_LEVEL_DEFAULT,
-                    tooltip="控制本次调用是否开启模型思考以及思考强度。「默认」= 完全不发送思考相关参数，由服务商与模型自己决定；「关闭」= 走关闭逻辑（发送抑制参数，必要时附加「不要思考」的提示词指令）；低 / 中 / 高 / 超高 会按该模型在 API 管理器里设置的「思考参数风格」翻译成 reasoning_effort、thinking.budget_tokens、thinkingConfig 等参数。某个模型能用哪几档由你在「API 管理器 → 右键模型 → 修改模型参数设置」里勾选。",
+                    tooltip="「默认」不发送思考参数；「关闭」会尽量关闭思考。低 / 中 / 高 / 超高 / max / ultra 按模型的思考参数风格发送，部分档位可能映射到相同参数。可在「API 管理器 → 右键模型 → 修改模型参数设置」里勾选可用档位。",
                 ),
                 io.Boolean.Input(
                     "ollama_auto_unload",
@@ -156,8 +154,7 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                     max=0xffffffffffffffff,
                     control_after_generate=True,
                     tooltip=(
-                        "扩写本身不是随机的，这个值只用于判断是否重跑："
-                        "改成非固定值（randomize 等）会强制重新执行，用同一种子+提示词时结果仍由模型决定"
+                        "改变种子会让 ComfyUI 重新执行；种子不发送给模型，不保证相同回答。"
                     ),
                 ),
                 # 原文输入端口（可选），默认为连接端口
@@ -208,6 +205,8 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
             seed,
             text_hash,
             thinking_level,
+            cls._model_fingerprint(llm_service, 'llm'),
+            None if custom_rule and custom_rule_content else cls._rule_fingerprint('expand', rule),
         ))
         return input_hash
 
@@ -246,24 +245,10 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                 system_prompts = config_manager.get_system_prompts()
                 expand_prompts = system_prompts.get('expand_prompts', {}) if system_prompts else {}
 
-                # 查找选定的提示词模板（按显示名称匹配）
-                template_found = False
-                for key, value in expand_prompts.items():
-                    name = value.get('name', key)
-                    category = value.get('category', '')
-                    display_name = f"{category}/{name}" if category else name
-                    if display_name == rule:
-                        system_message = {"role": value.get('role', 'system'), "content": value.get('content', '')}
-                        template_found = True
-                        break
-                if not template_found:
-                    # 允许用规则名称或键名直接匹配（兼容旧格式）
-                    for key, value in expand_prompts.items():
-                        if value.get('name') == rule or key == rule:
-                            system_message = {"role": value.get('role', 'system'), "content": value.get('content', '')}
-                            template_found = True
-                            break
-                if not template_found or not system_message or not system_message.get('content'):
+                entry = cls._rule_entry(expand_prompts or {}, rule)
+                if entry.get('content'):
+                    system_message = {"role": entry.get('role', 'system'), "content": entry['content']}
+                else:
                     # 回退到默认
                     system_message = {"role": "system", "content": "你是一名提示词扩写专家，请将用户给定文本扩写为更完整、更具可读性和可执行性的提示词。"}
                     rule_name = "Default Rule"
@@ -280,17 +265,7 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
                 raise ValueError(f"Service config not found: {llm_service}")
 
             # ---构建 provider_config---
-            llm_models = service.get('llm_models', [])
-            target_model = None
-
-            if model_name:
-                target_model = next((m for m in llm_models if m.get('name') == model_name), None)
-
-            if not target_model:
-                target_model = next(
-                    (m for m in llm_models if m.get('is_default')),
-                    llm_models[0] if llm_models else None
-                )
+            target_model = cls._selected_model(service, 'llm', model_name)
 
             if not target_model:
                 raise ValueError(f"Service {llm_service} has no available models")
@@ -320,13 +295,8 @@ class PromptExpand(LLMNodeBase, io.ComfyNode):
 
             # 检查是否关闭思维链
             model_full_name = provider_config.get('model')
-            disable_thinking_enabled = (str(thinking_level or '').strip() == THINKING_LEVEL_OFF)  # 「关闭」档 = 旧版「关闭思维链」开关打开时的效果；其它档位一律不干预
-            thinking_extra = resolve_thinking_params(
-                service_id, model_full_name,
-                disable_thinking=disable_thinking_enabled,
-                level=thinking_level,
-            )
-            model_display = format_model_with_thinking(model_full_name, bool(thinking_extra))
+            thinking_disabled, _ = service_thinking(service, model_full_name, 'llm', thinking_level)
+            model_display = format_model_with_thinking(model_full_name, thinking_disabled)
 
             # 获取服务显示名称
             service_display_name = service.get('name', service_id)

@@ -7,6 +7,8 @@ V3 迁移说明：
 """
 
 import asyncio
+import atexit
+import concurrent.futures
 import threading
 from typing import Any, Callable, Dict, Optional
 
@@ -16,6 +18,48 @@ from comfy.model_management import InterruptProcessingException
 from .base_node import BaseNode
 from ...utils.image import tensor_to_base64, compute_image_hash
 from ...utils.common import format_api_error
+from ...services.core import HTTPClientPool
+
+
+class _VisionWorker:
+    """One lazy network loop, independent of Comfy's UI loop and of V3 node class clones."""
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.thread = self.loop = None
+
+    def submit(self, func, args, kwargs):
+        with self.lock:
+            if not self.thread or not self.thread.is_alive():
+                self.loop = asyncio.new_event_loop()
+                self.thread = threading.Thread(target=self._serve, args=(self.loop,),
+                                               name='PromptAssistant-VLM', daemon=True)
+                self.thread.start()
+            return asyncio.run_coroutine_threadsafe(func(*args, **kwargs), self.loop)
+
+    @staticmethod
+    def _serve(loop):
+        asyncio.set_event_loop(loop)
+        try:
+            loop.run_forever()
+        finally:
+            pending = asyncio.all_tasks(loop)
+            for task in pending:
+                task.cancel()
+            if pending:
+                loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
+            loop.run_until_complete(HTTPClientPool.close_all())
+            loop.run_until_complete(loop.shutdown_asyncgens())
+            loop.close()
+
+    def close(self):
+        with self.lock:
+            if self.thread and self.thread.is_alive() and not self.loop.is_closed():
+                self.loop.call_soon_threadsafe(self.loop.stop)
+                self.thread.join(timeout=2)
+
+
+_worker = _VisionWorker()
+atexit.register(_worker.close)
 
 
 class VLMNodeBase(BaseNode):
@@ -81,23 +125,7 @@ class VLMNodeBase(BaseNode):
             - service_id: 服务 ID（如 'zhipu', 'ollama'）
             - model_name: 模型名称，如果没有则为 None
         """
-        from ...config_manager import config_manager
-
-        # 分割字符串
-        if '/' in service_model_str:
-            service_name, model_name = service_model_str.split('/', 1)
-        else:
-            service_name = service_model_str
-            model_name = None
-
-        # 查找对应的 service_id
-        services = config_manager.get_all_services()
-        for service in services:
-            if service.get('name') == service_name:
-                return service.get('id'), model_name
-
-        # 未找到，返回 None
-        return None, None
+        return BaseNode._match_service_model(service_model_str, 'vlm')
 
     @classmethod
     def _get_provider_config(
@@ -199,6 +227,7 @@ class VLMNodeBase(BaseNode):
             (),
             task_name="异步任务"
         )
+        return result_container.get('result')
 
     @classmethod
     def _run_vision_task(
@@ -227,38 +256,27 @@ class VLMNodeBase(BaseNode):
         异常：
             InterruptProcessingException: 当检测到用户中断时
         """
-        def thread_task(result_container, cancel_event):
-            loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(loop)
-            try:
-                # 将 cancel_event 传递给服务函数
-                kwargs['cancel_event'] = cancel_event
-                result = loop.run_until_complete(vision_service_func(*args, **kwargs))
-                result_container['result'] = result
-            except (asyncio.CancelledError, KeyboardInterrupt):
-                # 捕获中断异常，不格式化错误
-                print(f"{cls.LOG_PREFIX} 检测到异步任务被取消")
-                result_container['result'] = {"success": False, "error": "任务被中断"}
-            except Exception as e:
-                # 捕获其他异常，格式化错误信息
-                error_message = format_api_error(e, provider)
-                result_container['result'] = {"success": False, "error": error_message}
-            finally:
-                # 清理所有未完成的任务，消除 "Task was destroyed but it is pending" 警告
-                try:
-                    pending = asyncio.all_tasks(loop)
-                    if pending:
-                        for task in pending:
-                            task.cancel()
-                        # 等待任务取消完成，忽略取消错误
-                        loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))
-                except Exception:
-                    pass
-                finally:
-                    loop.close()
-
-        # 创建取消事件
+        import nodes
+        from server import PromptServer
+        nodes.before_node_execution()
         cancel_event = threading.Event()
-
-        # 使用基类的中断检测执行
-        return cls._execute_with_interrupt(thread_task, (), cancel_event)
+        kwargs['cancel_event'] = cancel_event
+        future = _worker.submit(vision_service_func, args, kwargs)
+        try:
+            while not future.done():
+                nodes.before_node_execution()
+                if getattr(PromptServer.instance, 'execution_interrupted', False):
+                    raise InterruptProcessingException()
+                concurrent.futures.wait([future], timeout=0.1)
+            result = future.result()
+            if result and result.get('interrupted'):
+                raise InterruptProcessingException()
+            return result
+        except (InterruptProcessingException, concurrent.futures.CancelledError, KeyboardInterrupt):
+            raise InterruptProcessingException() from None
+        except Exception as exc:
+            return {'success': False, 'error': format_api_error(exc, provider)}
+        finally:
+            if not future.done():
+                cancel_event.set()
+                future.cancel()  # 只取消本次调用，不关闭共享 loop 或其他请求

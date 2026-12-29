@@ -34,17 +34,8 @@ def extract_frame_by_index(video_path, frame_index, force_rate=0):
         
         # 获取原始视频属性
         original_fps = meta.get('fps', 0)
-        total_original_frames = 0
-        try:
-            total_original_frames = reader.count_frames()
-        except Exception:
-            # 如果无法获取帧数，尝试从时长和帧率计算
-            duration = meta.get('duration', 0)
-            if duration > 0 and original_fps > 0:
-                total_original_frames = int(duration * original_fps)
-        
+        # count_frames() decodes the whole file. Seek first; only count on a failed seek.
         if original_fps <= 0:
-            if reader: reader.close()
             return {"success": False, "error": "无法获取视频帧率"}
         
         # 计算实际要读取的原始帧位置
@@ -55,26 +46,20 @@ def extract_frame_by_index(video_path, frame_index, force_rate=0):
         else:
             actual_frame_pos = frame_index
         
-        # 边界检查
-        if total_original_frames > 0:
-            if actual_frame_pos >= total_original_frames:
-                actual_frame_pos = total_original_frames - 1
-        if actual_frame_pos < 0:
-            actual_frame_pos = 0
-            
+        actual_frame_pos = max(0, actual_frame_pos)
+
         # 读取帧
         try:
             frame = reader.get_data(actual_frame_pos)
         except (IndexError, ValueError):
-            # 如果超出范围，尝试读取最后一帧
-            try:
-                frame = reader.get_data(0)  # 兜底
-            except Exception:
-                if reader: reader.close()
+            # Never display frame zero under a different frame number.
+            total = reader.count_frames()
+            if not total or actual_frame_pos < total:
                 return {"success": False, "error": f"无法读取帧 {actual_frame_pos}"}
-        
+            actual_frame_pos = total - 1
+            frame = reader.get_data(actual_frame_pos)
+
         if frame is None:
-            if reader: reader.close()
             return {"success": False, "error": f"读取到的帧为空 {actual_frame_pos}"}
         
         # imageio 返回的 frame 是 RGB 格式的 numpy 数组
@@ -141,7 +126,6 @@ def get_video_frame_info(video_path, force_rate=0):
             if duration > 0 and total_original_frames > 0:
                 original_fps = total_original_frames / duration
             else:
-                if reader: reader.close()
                 return {"success": False, "error": "无法获取视频帧率"}
         
         if duration <= 0:

@@ -6,8 +6,7 @@ import time
 import re
 from typing import Optional, Dict, Any, List
 import asyncio
-from ..utils.common import BAIDU_ERROR_CODE_MESSAGES, ProgressBar, log_complete, log_error, TASK_TRANSLATE
-from .core import HTTPClientPool
+from ..utils.common import WARN_PREFIX, BAIDU_ERROR_CODE_MESSAGES, ProgressBar, log_complete, log_error, TASK_TRANSLATE
 
 class BaiduTranslateService:
     @staticmethod
@@ -113,7 +112,6 @@ class BaiduTranslateService:
                     
             except (httpx.HTTPError, asyncio.TimeoutError) as e:
                 if attempt < retry_count - 1:
-                    from ..utils.common import WARN_PREFIX
                     print(f"\r{WARN_PREFIX} 百度翻译请求遇到网络错误，尝试重试 ({attempt+1}/{retry_count}): {e}")
                     await asyncio.sleep(1)
                 else:
@@ -162,25 +160,6 @@ class BaiduTranslateService:
 
             translated_parts = []
             
-            # 获取HTTP客户端（复用连接池，不使用代理）
-            # 注意：百度API通常在国内直连更快，所以不配置proxy参数
-            client = HTTPClientPool.get_client(
-                provider="baidu_translate",
-                base_url="https://fanyi-api.baidu.com",
-                timeout=10.0
-            )
-            
-            # 由于HTTPClientPool.get_client返回的是AsyncClient实例，我们可以直接使用
-            # 但为了确保不使用系统代理（模拟 trust_env=False），我们需要在get_client中支持或在这里手动创建
-            # 考虑到HTTPClientPool目前的设计，我们直接手动创建一个不使用代理的客户端可能更稳妥
-            # 或者修改HTTPClientPool支持 trust_env=False。
-            # 为了保持统一，我们使用HTTPClientPool，但如果需要强制直连，我们可以传递特定的代理配置
-            
-            # 实际上，HTTPClientPool.get_client 如果没有传proxy，会使用系统代理。
-            # 百度翻译之前的实现是 trust_env=False (禁用系统代理)。
-            # 为了保持一致，我们这里手动创建一个专用的客户端，或者修改HTTPClientPool。
-            # 考虑到百度翻译的特殊性（国内直连），手动创建一个简单的客户端是最安全的迁移方式。
-            
             # 创建统一进度条
             from ..server import is_streaming_progress_enabled
             pbar = ProgressBar(
@@ -194,7 +173,7 @@ class BaiduTranslateService:
             
             start_time = time.perf_counter()
             
-            async with httpx.AsyncClient(trust_env=False, verify=False, timeout=10.0) as client:
+            async with httpx.AsyncClient(trust_env=False, timeout=10.0) as client:
                 for i, chunk in enumerate(text_chunks):
                     # ---中断监控---
                     is_interrupted = False

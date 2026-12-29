@@ -44,6 +44,34 @@ function getDynamicApiBase() {
     return apiBaseUrl;
 }
 
+// The three local stream endpoints send JSON data lines and one authoritative result.
+// Keep transport errors separate from parsing errors. A truncated preview is not a result.
+async function readAssistantStream(response, onChunk) {
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = '';
+    try {
+        while (true) {
+            const { done, value } = await reader.read();
+            buffer += decoder.decode(value, { stream: !done });
+            const lines = buffer.split('\n');
+            buffer = done ? '' : lines.pop();
+            for (const line of lines) {
+                if (!line.startsWith('data:')) continue;
+                const data = JSON.parse(line.slice(5));
+                if (data.cancelled || data.error) {
+                    return { success: false, cancelled: !!data.cancelled, error: data.error || '请求已取消' };
+                }
+                if (data.done && data.result) return data.result;
+                if (data.chunk && onChunk) onChunk(data.chunk);
+            }
+            if (done) throw new Error('流式响应提前结束，未收到完整结果');
+        }
+    } finally {
+        reader.releaseLock();
+    }
+}
+
 class APIService {
     /**
      * 获取动态 API 基础路径
@@ -278,15 +306,9 @@ class APIService {
         }
     }
 
-    /**
-     * 生成唯一请求ID
-     */
-    /**
-     * 生成唯一请求ID
-     * 格式: 请求类型_服务类型(可选)_NodeID_四位时间戳
-     */
+    // The same node can have multiple fields, and several tabs may share the server.
     static generateRequestId(type, serviceType = null, nodeId = '0') {
-        const timestamp = Math.floor(Date.now() / 1000).toString().slice(-4);
+        const timestamp = Date.now().toString(36) + '-' + crypto.getRandomValues(new Uint32Array(1))[0].toString(36);
         const parts = [type];
         if (serviceType) {
             parts.push(serviceType);
@@ -333,7 +355,6 @@ class APIService {
      */
     static async baiduTranslate(text, from = 'auto', to = 'zh', request_id = null, is_auto = false) {
         // 生成请求ID
-        // 生成请求ID
         if (!request_id) {
             request_id = this.generateRequestId('trans', 'baidu');
         }
@@ -379,7 +400,7 @@ class APIService {
             };
         } finally {
             // 请求完成后从Map中移除
-            if (runningRequests.has(request_id)) {
+            if (runningRequests.get(request_id) === controller) {
                 runningRequests.delete(request_id);
             }
         }
@@ -412,7 +433,6 @@ class APIService {
      * LLM扩写提示词
      */
     static async llmExpandPrompt(prompt, request_id = null) {
-        // 生成请求ID
         // 生成请求ID
         if (!request_id) {
             request_id = this.generateRequestId('exp');
@@ -461,7 +481,7 @@ class APIService {
             };
         } finally {
             // 请求完成后从Map中移除
-            if (runningRequests.has(request_id)) {
+            if (runningRequests.get(request_id) === controller) {
                 runningRequests.delete(request_id);
             }
         }
@@ -471,7 +491,6 @@ class APIService {
      * LLM翻译文本
      */
     static async llmTranslate(text, from = 'auto', to = 'zh', request_id = null, is_auto = false) {
-        // 生成请求ID
         // 生成请求ID
         if (!request_id) {
             request_id = this.generateRequestId('trans', 'llm');
@@ -517,7 +536,7 @@ class APIService {
             };
         } finally {
             // 请求完成后从Map中移除
-            if (runningRequests.has(request_id)) {
+            if (runningRequests.get(request_id) === controller) {
                 runningRequests.delete(request_id);
             }
         }
@@ -527,7 +546,6 @@ class APIService {
      * 调用视觉模型分析图像
      */
     static async llmAnalyzeImage(imageData, prompt, request_id = null) {
-        // 生成请求ID
         // 生成请求ID
         if (!request_id) {
             request_id = this.generateRequestId('icap');
@@ -582,7 +600,7 @@ class APIService {
             };
         } finally {
             // 请求完成后从Map中移除
-            if (runningRequests.has(request_id)) {
+            if (runningRequests.get(request_id) === controller) {
                 runningRequests.delete(request_id);
             }
         }
@@ -633,43 +651,7 @@ class APIService {
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
 
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = '';
-            let finalResult = null;
-
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split('\n');
-                buffer = lines.pop() || '';
-
-                for (const line of lines) {
-                    if (line.startsWith('data: ')) {
-                        try {
-                            const data = JSON.parse(line.slice(6));
-                            if (data.chunk && onChunk) {
-                                onChunk(data.chunk);
-                            }
-                            if (data.done) {
-                                finalResult = data.result;
-                            }
-                            if (data.error) {
-                                throw new Error(data.error);
-                            }
-                        } catch (parseError) {
-                            if (parseError.message !== 'Unexpected end of JSON input') {
-                                logger.warn(`解析 SSE 数据失败: ${parseError.message}`);
-                            }
-                        }
-                    }
-                }
-            }
-
-            logger.debug(`流式视觉分析请求完成 | 请求ID:${request_id}`);
-            return finalResult;
+            return await readAssistantStream(response, onChunk);
 
         } catch (error) {
             if (error.name === 'AbortError') {
@@ -679,7 +661,7 @@ class APIService {
             logger.error(`流式视觉分析请求失败 | 请求ID:${request_id || 'unknown'} | 错误:${error.message}`);
             return { success: false, error: error.message || '请求失败' };
         } finally {
-            if (runningRequests.has(request_id)) {
+            if (runningRequests.get(request_id) === controller) {
                 runningRequests.delete(request_id);
             }
         }
@@ -722,43 +704,7 @@ class APIService {
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
 
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = '';
-            let finalResult = null;
-
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split('\n');
-                buffer = lines.pop() || '';
-
-                for (const line of lines) {
-                    if (line.startsWith('data: ')) {
-                        try {
-                            const data = JSON.parse(line.slice(6));
-                            if (data.chunk && onChunk) {
-                                onChunk(data.chunk);
-                            }
-                            if (data.done) {
-                                finalResult = data.result;
-                            }
-                            if (data.error) {
-                                throw new Error(data.error);
-                            }
-                        } catch (parseError) {
-                            if (parseError.message !== 'Unexpected end of JSON input') {
-                                logger.warn(`解析 SSE 数据失败: ${parseError.message}`);
-                            }
-                        }
-                    }
-                }
-            }
-
-            logger.debug(`流式LLM提示词优化请求完成 | 请求ID:${request_id}`);
-            return finalResult;
+            return await readAssistantStream(response, onChunk);
 
         } catch (error) {
             if (error.name === 'AbortError') {
@@ -768,7 +714,7 @@ class APIService {
             logger.error(`流式LLM提示词优化请求失败 | 请求ID:${request_id || 'unknown'} | 错误:${error.message}`);
             return { success: false, error: error.message };
         } finally {
-            if (runningRequests.has(request_id)) {
+            if (runningRequests.get(request_id) === controller) {
                 runningRequests.delete(request_id);
             }
         }
@@ -819,43 +765,7 @@ class APIService {
                 throw new Error(`HTTP error! status: ${response.status}`);
             }
 
-            const reader = response.body.getReader();
-            const decoder = new TextDecoder();
-            let buffer = '';
-            let finalResult = null;
-
-            while (true) {
-                const { done, value } = await reader.read();
-                if (done) break;
-
-                buffer += decoder.decode(value, { stream: true });
-                const lines = buffer.split('\n');
-                buffer = lines.pop() || '';
-
-                for (const line of lines) {
-                    if (line.startsWith('data: ')) {
-                        try {
-                            const data = JSON.parse(line.slice(6));
-                            if (data.chunk && onChunk) {
-                                onChunk(data.chunk);
-                            }
-                            if (data.done) {
-                                finalResult = data.result;
-                            }
-                            if (data.error) {
-                                throw new Error(data.error);
-                            }
-                        } catch (parseError) {
-                            if (parseError.message !== 'Unexpected end of JSON input') {
-                                logger.warn(`解析 SSE 数据失败: ${parseError.message}`);
-                            }
-                        }
-                    }
-                }
-            }
-
-            logger.debug(`流式LLM翻译请求完成 | 请求ID:${request_id}`);
-            return finalResult;
+            return await readAssistantStream(response, onChunk);
 
         } catch (error) {
             if (error.name === 'AbortError') {
@@ -865,7 +775,7 @@ class APIService {
             logger.error(`流式LLM翻译请求失败 | 请求ID:${request_id || 'unknown'} | 错误:${error.message}`);
             return { success: false, error: error.message };
         } finally {
-            if (runningRequests.has(request_id)) {
+            if (runningRequests.get(request_id) === controller) {
                 runningRequests.delete(request_id);
             }
         }

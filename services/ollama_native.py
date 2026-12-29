@@ -29,6 +29,7 @@ class OllamaNativeAdapter:
         cancel_event: Optional[Any] = None,
         provider_label: str = "Ollama",
         include_reasoning: bool = False,
+        caption_policy=None,
     ) -> Dict[str, Any]:
         start_time = time.perf_counter()
 
@@ -39,9 +40,16 @@ class OllamaNativeAdapter:
             verify_ssl=True,
             limits=httpx.Limits(max_keepalive_connections=5, max_connections=10),
         )
+        if caption_policy:
+            caption_policy.request_start = time.perf_counter()
+            caption_policy.client_time = caption_policy.request_start - start_time
 
         try:
             async def request_once(current_payload: Dict[str, Any]) -> Dict[str, Any]:
+                if cancel_event is not None and cancel_event.is_set():
+                    raise asyncio.CancelledError()
+                if caption_policy:
+                    caption_policy.attempts += 1
                 full_content = ""
                 reasoning_content = ""
 
@@ -86,6 +94,7 @@ class OllamaNativeAdapter:
                                     "success": False,
                                     "error": error_msg,
                                     "status_code": status_code,
+                                    "partial": bool(full_content or reasoning_content),
                                 }
 
                             message = chunk_data.get("message")
@@ -97,6 +106,8 @@ class OllamaNativeAdapter:
                                     pbar.set_generating(progress_count)
                                     pbar.update(progress_count)
                                 if content:
+                                    if caption_policy and not caption_policy.first_text:
+                                        caption_policy.first_text = time.perf_counter()
                                     full_content += content
                                     progress_count = len(full_content) + len(reasoning_content)
                                     pbar.set_generating(progress_count)
@@ -105,6 +116,8 @@ class OllamaNativeAdapter:
                                         stream_callback(content)
 
                             if chunk_data.get("done", False):
+                                if chunk_data.get('done_reason') == 'length':
+                                    return {'success': False, 'error': 'Ollama 输出被截断，请检查输出上限与上下文长度。'}
                                 success, final_content = finalize_ollama_content(
                                     full_content,
                                     reasoning_content,
@@ -126,8 +139,12 @@ class OllamaNativeAdapter:
                         except asyncio.CancelledError:
                             raise
                         except Exception:
+                            if caption_policy:
+                                return {'success': False, 'error': 'Ollama 流式响应格式异常，未输出不完整的结果。'}
                             continue
 
+                if caption_policy:
+                    return {'success': False, 'error': 'Ollama 响应未完整结束，未输出不完整的结果。'}
                 success, final_content = finalize_ollama_content(
                     full_content,
                     reasoning_content,
@@ -176,14 +193,18 @@ class OllamaNativeAdapter:
                     request_payload.pop("think", None)
                     if not monitor_task.done():
                         monitor_task.cancel()
+                    await asyncio.gather(monitor_task, return_exceptions=True)
                     req_task = asyncio.create_task(request_once(request_payload))
                     monitor_task = asyncio.create_task(monitor_interrupts(req_task))
                     result = await req_task
 
-                if is_ollama_reasoning_only_response(result):
-                    retry_payload = build_ollama_final_answer_retry_payload(payload)
+                if not caption_policy and not result.get('partial') and is_ollama_reasoning_only_response(result):
+                    retry_payload = build_ollama_final_answer_retry_payload(request_payload)
+                    if 'think' not in request_payload:
+                        retry_payload.pop('think', None)
                     if not monitor_task.done():
                         monitor_task.cancel()
+                    await asyncio.gather(monitor_task, return_exceptions=True)
                     req_task = asyncio.create_task(request_once(retry_payload))
                     monitor_task = asyncio.create_task(monitor_interrupts(req_task))
                     result = await req_task
@@ -201,5 +222,6 @@ class OllamaNativeAdapter:
             finally:
                 if not monitor_task.done():
                     monitor_task.cancel()
+                await asyncio.gather(monitor_task, return_exceptions=True)
         finally:
             pass

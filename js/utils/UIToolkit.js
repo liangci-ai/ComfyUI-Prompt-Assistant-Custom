@@ -973,6 +973,8 @@ class UIToolkit {
         let currentRequestId = null;
         let cancellationTimer = null;
         let cancelClickHandler = null;
+        const disabled = new Set(Object.keys(widget.buttons).filter(id => widget.buttons[id].disabled));
+        let updated = false;
 
         try {
             // 设置当前按钮为处理中状态
@@ -987,10 +989,12 @@ class UIToolkit {
             // 执行异步操作，并捕获请求ID
             const result = await asyncOperation((requestId) => {
                 currentRequestId = requestId;
+                widget.activeRequestId = requestId;
 
                 // 0.5秒后允许取消
                 cancellationTimer = setTimeout(() => {
                     // 检查按钮是否仍在处理中
+                    if (widget.isDestroyed) return;
                     const currentState = this.getButtonState(widget, buttonId);
                     if (currentState && currentState.processing) {
                         buttonElement.classList.add('cancellable');
@@ -998,9 +1002,10 @@ class UIToolkit {
                         cancelClickHandler = async (e) => {
                             e.preventDefault();
                             e.stopPropagation();
-                            if (currentRequestId) {
+                            if (currentRequestId && widget.activeRequestId === currentRequestId) {
                                 logger.debug(`用户取消请求 | ID: ${currentRequestId}`);
-                                await APIService.cancelRequest(currentRequestId);
+                                widget.activeRequestId = null;
+                                void APIService.cancelRequest(currentRequestId);
 
                                 // 根据按钮ID显示不同的取消提示
                                 let cancelMessage = '请求已取消';
@@ -1019,6 +1024,8 @@ class UIToolkit {
                 }, 500);
             });
 
+            if (widget.isDestroyed) return;
+            updated = !!result?.success;
             // 根据操作结果显示不同的提示
             if (result && result.success) {
                 const btnRect = buttonElement.getBoundingClientRect();
@@ -1048,7 +1055,7 @@ class UIToolkit {
 
         } catch (error) {
             // 如果是用户取消的，错误信息已在API层处理，这里不再显示
-            if (error.name !== 'AbortError' && !error.message.includes('aborted')) {
+            if (!widget.isDestroyed && error.name !== 'AbortError' && !error.message.includes('aborted')) {
                 const btnRect = buttonElement.getBoundingClientRect();
                 this.showStatusTip(
                     buttonElement,
@@ -1061,27 +1068,22 @@ class UIToolkit {
 
         } finally {
             // 清理
+            if (widget.activeRequestId === currentRequestId) widget.activeRequestId = null;
             if (cancellationTimer) clearTimeout(cancellationTimer);
             if (cancelClickHandler) buttonElement.removeEventListener('click', cancelClickHandler);
             buttonElement.classList.remove('cancellable');
 
-            // 恢复为旧的、可靠的重置逻辑
-            // 重置当前按钮状态
-            this.setButtonState(widget, buttonId, 'processing', false);
-            // 恢复其他按钮状态
-            Object.keys(widget.buttons).forEach(id => {
-                if (id !== buttonId) {
-                    this.setButtonState(widget, id, 'disabled', false);
+            // 节点可能在等待时被移除。成功后保留刚刚根据历史计算的撤销/重做状态。
+            if (!widget.isDestroyed && widget.buttons?.[buttonId] === buttonElement) {
+                this.setButtonState(widget, buttonId, 'processing', false);
+                for (const id of Object.keys(widget.buttons)) {
+                    if (id === buttonId || (updated && (id === 'undo' || id === 'redo'))) continue;
+                    this.setButtonState(widget, id, 'disabled', disabled.has(id));
                 }
-            });
-
-            // 操作完成后，触发小助手自动折叠
-            setTimeout(() => {
-                if (window.promptAssistant && typeof window.promptAssistant.triggerAutoCollapse === 'function') {
-                    window.promptAssistant.triggerAutoCollapse(widget);
-                    logger.debug(`异步操作完成 | 触发自动折叠 | 按钮:${buttonId}`);
-                }
-            }, 1500);
+                setTimeout(() => {
+                    if (!widget.isDestroyed) window.promptAssistant?.triggerAutoCollapse?.(widget);
+                }, 1500);
+            }
         }
     }
 }

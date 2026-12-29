@@ -170,7 +170,7 @@ class OpenAICompatibleService(BaseAPIService):
         # 注：response_format 在 Zhipu GLM-4V 等严格服务商上会触发 400，Level-1 同步移除
         thinking_keys = [
             "thinking", "enable_thinking", "reasoning_effort", 
-            "reasoning", "thinking_level", "think",
+            "reasoning", "thinking_level", "think", "thinking_budget", "output_config", "thinkingConfig",
             "response_format",  # BUG-02 修复：Level-1 一并移除，防止部分服务商拒绝该字段
         ]
         for k in thinking_keys:
@@ -229,7 +229,10 @@ class OpenAICompatibleService(BaseAPIService):
         task_type: str = None,
         source: str = None,
         filter_thinking_output: bool = True,
-        protocol: str = 'openai'
+        protocol: str = 'openai',
+        caption_policy=None,
+        ollama_compatible=False,
+        ollama_unload: bool = True,
     ) -> Dict[str, Any]:
         """
         使用HTTP直连调用/chat/completions接口
@@ -282,11 +285,18 @@ class OpenAICompatibleService(BaseAPIService):
             is_vision_task = task_type in [TASK_IMAGE_CAPTION, TASK_VIDEO_CAPTION] if task_type else False
 
             # 本次请求真正发送的 max_tokens：设置弹窗全局值 > 模型配置 > 兜底，无上限钳制
-            resolved_max_tokens = resolve_max_tokens(max_tokens, is_vision_task)
+            resolved_max_tokens = caption_policy.limit if caption_policy else resolve_max_tokens(max_tokens, is_vision_task)
 
             # 开启「高级参数」或视觉任务时发送采样参数；另外允许用设置项让普通请求也总是带上
             # max_tokens（部分服务商默认值很小，不显式传就会被提前截断）。
-            if enable_advanced_params or is_vision_task:
+            if caption_policy:
+                if caption_policy.mode != 'standard':
+                    initial_payload.pop('stream')  # Chat Completions 默认为 JSON
+                if caption_policy.advanced:
+                    initial_payload.update(temperature=temperature, top_p=top_p)
+                if caption_policy.limit:
+                    initial_payload['max_tokens'] = caption_policy.limit
+            elif enable_advanced_params or is_vision_task:
                 initial_payload["temperature"] = temperature
                 initial_payload["top_p"] = top_p
                 initial_payload["max_tokens"] = resolved_max_tokens
@@ -309,13 +319,29 @@ class OpenAICompatibleService(BaseAPIService):
                     top_p=top_p,
                     max_tokens=resolved_max_tokens,
                     enable_advanced_params=enable_advanced_params,
-                    is_vision_task=is_vision_task,
+                    is_vision_task=is_vision_task and not caption_policy,
                 )
+                # Messages only accepts its own thinking dialect, on every node type.
+                thinking = (thinking_extra or {}).get('thinking') or {}
+                if thinking.get('type') in ('enabled', 'adaptive', 'disabled'):
+                    initial_payload['thinking'] = thinking
+                    if thinking.get('type') == 'adaptive' and thinking_extra.get('output_config'):
+                        initial_payload['output_config'] = thinking_extra['output_config']
+
+            # Budget-based gateways also require room for the final answer.
+            thinking = initial_payload.get('thinking') or {}
+            if thinking.get('budget_tokens'):
+                limit = initial_payload.setdefault('max_tokens', resolved_max_tokens)
+                if thinking['budget_tokens'] >= limit:
+                    return {'success': False, 'error': f"思考预算 {thinking['budget_tokens']} 必须小于最大 Token 数 {limit}，请提高上限或降低思考档位"}
+            if thinking.get('budget_tokens') or thinking.get('type') == 'adaptive':
+                initial_payload.pop('temperature', None)
+                initial_payload.pop('top_p', None)
 
             # Gemini 原生协议：整体改用 contents/parts 请求体。
             # 思维链走 generationConfig.thinkingConfig（由 thinking_control 生成），
             # 不再是 OpenAI 生态的 reasoning_effort / enable_thinking 等字段。
-            elif is_gemini:
+            if is_gemini:
                 initial_payload = gemini_protocol.build_payload(
                     model=model,
                     messages=merged_messages,
@@ -323,9 +349,14 @@ class OpenAICompatibleService(BaseAPIService):
                     top_p=top_p,
                     max_tokens=resolved_max_tokens,
                     enable_advanced_params=enable_advanced_params,
-                    is_vision_task=is_vision_task,
+                    is_vision_task=is_vision_task and not caption_policy,
                     thinking=thinking_extra,
                 )
+                if caption_policy and not caption_policy.limit:
+                    generation = initial_payload.get('generationConfig', {})
+                    generation.pop('maxOutputTokens', None)
+                    if not generation:
+                        initial_payload.pop('generationConfig', None)
             
             # 构建请求头
             headers = {"Content-Type": "application/json"}
@@ -345,6 +376,7 @@ class OpenAICompatibleService(BaseAPIService):
             request_timeout = 480.0
             if task_type in (TASK_IMAGE_CAPTION, TASK_VIDEO_CAPTION):
                 request_timeout = 600.0
+            client_started = time.perf_counter()
             client = HTTPClientPool.get_client(
                 provider=provider_display_name,
                 base_url=base_url,
@@ -353,7 +385,9 @@ class OpenAICompatibleService(BaseAPIService):
 
             # 前置中断检查：如果 ComfyUI 已经中断了，不启动请求
             from server import PromptServer
-            if hasattr(PromptServer.instance, 'execution_interrupted') and PromptServer.instance.execution_interrupted:
+            if caption_policy:
+                caption_policy.client_time = time.perf_counter() - client_started
+            if (cancel_event is not None and cancel_event.is_set()) or getattr(PromptServer.instance, 'execution_interrupted', False):
                 return {"success": False, "error": "任务被中断", "interrupted": True}
             
             # 创建统一进度条（自动处理等待→生成→完成的完整生命周期）
@@ -366,6 +400,9 @@ class OpenAICompatibleService(BaseAPIService):
             )
             
             start_time = time.perf_counter()
+            if caption_policy:
+                caption_policy.request_start = start_time
+            previous_payload = None
             last_error_msg = ""
             
             # 记录上一次失败的原因，供降级重试日志使用（空内容并不等于 HTTP 400）
@@ -378,10 +415,21 @@ class OpenAICompatibleService(BaseAPIService):
                     current_payload = anthropic_protocol.filter_payload(initial_payload, retry_level)
                 elif is_gemini:
                     current_payload = gemini_protocol.filter_payload(initial_payload, retry_level)
+
+                if current_payload == previous_payload:
+                    continue  # Do not repeat an identical rejected request.
+                if cancel_event is not None and cancel_event.is_set():
+                    pbar.cancel('任务被中断')
+                    return {'success': False, 'error': '任务被中断', 'interrupted': True}
+                previous_payload = current_payload
+                if caption_policy:
+                    caption_policy.attempts += 1
                 
                 # 如果不是Level 0，打印降级重试警告（换行输出）
                 if retry_level > 0:
                     removed_keys = set(initial_payload.keys()) - set(current_payload.keys())
+                    if is_gemini:
+                        removed_keys.update(set(initial_payload.get('generationConfig', {})) - set(current_payload.get('generationConfig', {})))
                     removed_str = ", ".join(removed_keys) if removed_keys else "无参数变动"
                     print(f"\n{WARN_PREFIX} ⚠️ {last_failure_label}，触发Level-{retry_level}降级重试 | 服务:{provider_display_name} | 移除参数:[{removed_str}]", flush=True)
                     
@@ -404,7 +452,6 @@ class OpenAICompatibleService(BaseAPIService):
                     )
                 
                 async def _do_stream_request():
-                    nonlocal pbar
                     
                     # 定义请求核心逻辑
                     async def _request_core():
@@ -413,40 +460,65 @@ class OpenAICompatibleService(BaseAPIService):
                                 error_text = await response.aread()
                                 try:
                                     error_data = json.loads(error_text)
-                                    msg = error_data.get('error', {}).get('message', f'HTTP {response.status_code}')
+                                    detail = error_data.get('error') or error_data
+                                    msg = (detail.get('message') or detail.get('detail')) if isinstance(detail, dict) else detail
+                                    msg = str(msg or f'HTTP {response.status_code}')[:500]
                                 except:
                                     msg = f'HTTP {response.status_code}: {error_text.decode("utf-8", errors="ignore")[:200]}'
                                 
                                 # 智能识别认证错误
                                 from ..utils.common import _is_auth_error
-                                if response.status_code == 401 or _is_auth_error(msg.lower()):
+                                auth_error = response.status_code == 401 or _is_auth_error(str(msg).lower())
+                                if auth_error:
                                     msg = "API Key无效或缺失"
                                 
                                 return {
                                     "success": False, 
                                     "error": msg, 
                                     "status_code": response.status_code,
-                                    "should_retry": response.status_code == 400
+                                    "should_retry": response.status_code == 400 and not auth_error
                                 }
                             
                             full_content = ""
                             reasoning_content = ""
                             stream_error = None  # 用于捕获流内错误
+                            completed = False
+
+                            # JSON 与 SSE 共用认证、取消、进度、过滤及响应错误处理。
+                            is_json = (caption_policy and not is_gemini and not is_anthropic and
+                                       (caption_policy.mode != 'standard' or 'application/json' in response.headers.get('content-type', ''))
+                                       and 'text/event-stream' not in response.headers.get('content-type', ''))
+                            async def response_lines():
+                                if is_json:
+                                    yield (await response.aread()).decode('utf-8-sig')
+                                else:
+                                    async for item in response.aiter_lines():
+                                        yield item
                             
-                            async for line in response.aiter_lines():
+                            async for line in response_lines():
                                 # 此处的循环检查依然保留，作为双重保险
                                 if cancel_event is not None and cancel_event.is_set():
                                     raise asyncio.CancelledError()
                                 
-                                if not line or line == "data: [DONE]" or line == "data:[DONE]": continue
+                                if line.strip() in ('data: [DONE]', 'data:[DONE]'):
+                                    completed = True
+                                    break
+                                if not line.strip() or line.startswith((':', 'event:', 'id:', 'retry:')):
+                                    continue
+                                is_event = line.startswith('data:')
                                 if line.startswith("data: "): line = line[6:]
                                 elif line.startswith("data:"): line = line[5:]
+                                if not line.strip():
+                                    continue
+                                strict = bool(caption_policy and (is_event or line.lstrip().startswith(('{', '['))))
                                 
                                 # --- Anthropic Messages 协议：命名事件流解析 ---
                                 if is_anthropic:
                                     try:
-                                        parsed = anthropic_protocol.parse_stream_line(line)
+                                        parsed = anthropic_protocol.parse_stream_line(line, strict=strict)
                                     except Exception as parse_err:
+                                        if caption_policy:
+                                            return {'success': False, 'error': 'Anthropic 流式数据损坏，未输出不完整的结果。'}
                                         print(f"\n{WARN_PREFIX} Anthropic SSE 块解析异常: {parse_err}", flush=True)
                                         continue
                                     if not parsed:
@@ -456,12 +528,17 @@ class OpenAICompatibleService(BaseAPIService):
                                         break
                                     _reasoning = parsed.get('reasoning') or ''
                                     _content = parsed.get('content') or ''
+                                    if parsed.get('stop_reason'):
+                                        return {'success': False, 'error': f"Anthropic 未完成输出：{parsed['stop_reason']}，请检查输出上限和服务商限制。"}
+                                    completed = completed or parsed.get('complete', False)
                                     if _reasoning:
                                         reasoning_content += _reasoning
                                         _progress = len(full_content) + len(reasoning_content)
                                         pbar.set_generating(_progress)
                                         pbar.update(_progress)
                                     if _content:
+                                        if caption_policy and not caption_policy.first_text:
+                                            caption_policy.first_text = time.perf_counter()
                                         full_content += _content
                                         if stream_callback: stream_callback(_content)
                                         _progress = len(full_content) + len(reasoning_content)
@@ -472,8 +549,10 @@ class OpenAICompatibleService(BaseAPIService):
                                 # --- Gemini 原生协议：SSE 增量解析 ---
                                 elif is_gemini:
                                     try:
-                                        parsed = gemini_protocol.parse_stream_line(line)
+                                        parsed = gemini_protocol.parse_stream_line(line, strict=strict)
                                     except Exception as parse_err:
+                                        if caption_policy:
+                                            return {'success': False, 'error': 'Gemini 流式数据损坏，未输出不完整的结果。'}
                                         print(f"\n{WARN_PREFIX} Gemini SSE 块解析异常: {parse_err}", flush=True)
                                         continue
                                     if not parsed:
@@ -483,12 +562,17 @@ class OpenAICompatibleService(BaseAPIService):
                                         break
                                     _reasoning = parsed.get('reasoning') or ''
                                     _content = parsed.get('content') or ''
+                                    if parsed.get('stop_reason'):
+                                        return {'success': False, 'error': f"Gemini 未完成输出：{parsed['stop_reason']}，请检查输出上限和服务商限制。"}
+                                    completed = completed or parsed.get('complete', False)
                                     if _reasoning:
                                         reasoning_content += _reasoning
                                         _progress = len(full_content) + len(reasoning_content)
                                         pbar.set_generating(_progress)
                                         pbar.update(_progress)
                                     if _content:
+                                        if caption_policy and not caption_policy.first_text:
+                                            caption_policy.first_text = time.perf_counter()
                                         full_content += _content
                                         if stream_callback: stream_callback(_content)
                                         _progress = len(full_content) + len(reasoning_content)
@@ -511,8 +595,15 @@ class OpenAICompatibleService(BaseAPIService):
                                         break  # 立即中止流读取
                                     
                                     if chunk.get('choices'):
-                                        delta = chunk['choices'][0].get('delta', {})
+                                        choice = chunk['choices'][0]
+                                        completed = completed or bool(choice.get('finish_reason')) or bool(choice.get('message'))
+                                        reason = choice.get('finish_reason')
+                                        if reason in ('length', 'content_filter', 'max_tokens', 'error', 'safety', 'tool_calls', 'function_call'):
+                                            return {'success': False, 'error': f'模型未正常结束（{reason}），未输出不完整的结果。请检查输出上限与服务商限制。'}
+                                        delta = choice.get('delta') or choice.get('message') or {}
                                         content = delta.get('content', '') or ''
+                                        if isinstance(content, list):
+                                            content = ''.join(p.get('text') or '' for p in content if isinstance(p, dict))
                                         # 针对不同厂商的推理字段进行广谱捕获
                                         reasoning = (
                                             delta.get('reasoning_content', '') or 
@@ -521,22 +612,32 @@ class OpenAICompatibleService(BaseAPIService):
                                             delta.get('thinking_process', '') or  # 备选
                                             ''
                                         )
-                                        if reasoning:
+                                        if isinstance(reasoning, list):
+                                            reasoning = ''.join(p.get('text') or '' for p in reasoning if isinstance(p, dict))
+                                        if isinstance(reasoning, str) and reasoning:
                                             reasoning_content += reasoning
                                             progress_count = len(full_content) + len(reasoning_content)
                                             pbar.set_generating(progress_count)
                                             pbar.update(progress_count)
                                         if content:
+                                            if caption_policy and not is_json and not caption_policy.first_text:
+                                                caption_policy.first_text = time.perf_counter()
                                             full_content += content
                                             if stream_callback: stream_callback(content)
                                             progress_count = len(full_content) + len(reasoning_content)
                                             pbar.set_generating(progress_count)
                                             pbar.update(progress_count)
                                 except json.JSONDecodeError:
+                                    if is_json:
+                                        return {'success': False, 'error': '未收到有效 JSON，请检查接口协议或切换至标准（流式）'}
+                                    if strict:
+                                        return {'success': False, 'error': '流式数据损坏，未输出不完整的结果。'}
                                     continue  # 非 JSON 行（如注释、空行），正常跳过
                                 except asyncio.CancelledError:
                                     raise  # 必须重新抛出，不能被吐掉
                                 except Exception as chunk_err:
+                                    if caption_policy:
+                                        return {'success': False, 'error': '响应数据结构异常，未输出不完整的结果。'}
                                     # 其他异常：记录警告后继续，避免因单块错误中断整个流
                                     print(f"\n{WARN_PREFIX} SSE 块解析异常: {chunk_err}", flush=True)
                                     continue
@@ -552,7 +653,8 @@ class OpenAICompatibleService(BaseAPIService):
                                     "does not support"
                                 ]
                                 stream_error_lower = stream_error.lower()
-                                is_retryable_stream_error = any(
+                                from ..utils.common import _is_auth_error
+                                is_retryable_stream_error = not _is_auth_error(stream_error_lower) and any(
                                     kw in stream_error_lower
                                     for kw in _RETRYABLE_STREAM_ERROR_KEYWORDS
                                 )
@@ -560,26 +662,19 @@ class OpenAICompatibleService(BaseAPIService):
                                     "success": False,
                                     "error": stream_error,
                                     "status_code": 200,  # HTTP层面成功，业务层面失败
-                                    "should_retry": is_retryable_stream_error  # 动态判断是否应该降级重试
+                                    "should_retry": is_retryable_stream_error and not (full_content or reasoning_content)
                                 }
                             
+                            if caption_policy and full_content and not completed:
+                                return {'success': False, 'error': '未收到结束标记，未输出可能不完整的结果。请检查网络或切换至标准（非流式）。'}
                             final_content = full_content
+                            if not full_content.strip():
+                                return {'success': False, 'error': '模型没有返回正文，请检查接口、思考档位与输出上限，未自动重复计费请求'}
                             # 只有当用户没有开启“过滤思维链”时，才手动把 reasoning_content 拼回去
                             if reasoning_content and not filter_thinking_output:
                                 final_content = f"<think>{reasoning_content}</think>\n{full_content}"
                             
                             elapsed_ms = int((time.perf_counter() - start_time) * 1000)
-                            if not final_content.strip():
-                                pbar.error("响应内容为空")
-                                # --- 调试日志 (1级): 警告响应内容为空 ---
-                                print(f"\n{WARN_PREFIX} [API响应调试] 模型:{model} | 状态:成功 | 但最终内容为空字符串，触发降级重试", flush=True)
-                                return {
-                                    "success": False,
-                                    "error": "API returned empty content",
-                                    "status_code": 200,
-                                    "should_retry": True
-                                }
-                            
                             pbar.done(char_count=len(final_content), elapsed_ms=elapsed_ms)
                             
                             return {"success": True, "content": final_content}
@@ -621,6 +716,7 @@ class OpenAICompatibleService(BaseAPIService):
                     finally:
                         if not monitor_task.done():
                             monitor_task.cancel()
+                        await asyncio.gather(monitor_task, return_exceptions=True)
 
                 # 执行请求
                 try:
@@ -642,15 +738,10 @@ class OpenAICompatibleService(BaseAPIService):
                 # 检查结果
                 if result["success"]:
                     # Ollama 服务成功后尝试卸载模型
-                    if provider_display_name.lower().find("ollama") != -1:
-                        try:
-                            from ..config_manager import config_manager
-                            service_config = config_manager.get_service(provider_display_name) or {}
-                            # 注入当前实际使用的 base_url，防止回退到 localhost 导致清理显存失败
-                            service_config['base_url'] = base_url
-                            await cls._unload_ollama_model(model, service_config)
-                        except:
-                            pass
+                    if ollama_compatible:
+                        unload = caption_policy.unload if caption_policy else ollama_unload
+                        if unload:
+                            await cls._unload_ollama_model(model, {'base_url': base_url, 'auto_unload': True})
                     return result
                 
                 if result.get("interrupted"):
@@ -659,7 +750,7 @@ class OpenAICompatibleService(BaseAPIService):
                 last_error_msg = result["error"]
                 # 200 但内容为空 = 模型把输出预算全用在思考上，与参数被拒不是一回事
                 if result.get("status_code") == 200:
-                    last_failure_label = "响应内容为空"
+                    last_failure_label = "服务端返回参数错误"
                 else:
                     last_failure_label = f"HTTP {result.get('status_code') or '400'} 错误"
                 
@@ -703,7 +794,7 @@ class OpenAICompatibleService(BaseAPIService):
             await wait_before_ollama_unload()
             
             # 获取base_url
-            base_url = provider_config.get('base_url', 'http://localhost:11434')
+            base_url = provider_config.get('base_url', 'http://localhost:11434').rstrip('/')
             if base_url.endswith('/v1'):
                 base_url = base_url[:-3]
             
@@ -714,12 +805,13 @@ class OpenAICompatibleService(BaseAPIService):
                 "keep_alive": 0
             }
             
-            # 创建临时客户端（卸载操作不需要复用，禁用代理避免localhost请求被拦截）
-            async with httpx.AsyncClient(timeout=5.0, trust_env=False) as client:
-                response = await client.post(url, json=payload)
-                if response.status_code == 200:
-                    from ..utils.common import PROCESS_PREFIX
-                    print(f"{PROCESS_PREFIX} Ollama模型已释放 | 模型:{model}")
+            # 卸载请求复用独立客户端，禁用环境代理，避免本地请求被拦截。
+            client = HTTPClientPool.get_client(provider='ollama_unload', base_url=base_url,
+                                               timeout=5.0, trust_env=False, follow_redirects=False)
+            response = await client.post(url, json=payload, timeout=5.0)
+            if response.status_code == 200:
+                from ..utils.common import PROCESS_PREFIX
+                print(f"{PROCESS_PREFIX} Ollama模型已释放 | 模型:{model}")
                 
         except Exception as e:
             from ..utils.common import WARN_PREFIX

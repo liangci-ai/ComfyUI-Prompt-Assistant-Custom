@@ -31,6 +31,8 @@ class APIConfigManager {
         // 服务商数据
         this.services = [];
         this.currentServices = { llm: null, vlm: null };
+        this._editor = null;
+        this._loadRevision = 0;
 
         // 百度翻译配置
         this.baiduConfig = { app_id: '', secret_key: '' };
@@ -50,8 +52,8 @@ class APIConfigManager {
      */
     async showAPIConfigModal() {
         try {
-            logger.debug('打开API配置弹窗 v2.0');
-
+            if (document.querySelector('.api-config-dialog-v2:not(.modal-hide)')) return;
+            const owner = this._editor = {};
             createSettingsDialog({
                 title: `<i class="pi pi-cog" style="margin-right: 8px;"></i>${tUI('API管理器')}`,
                 dialogClassName: 'api-config-dialog-v2',
@@ -64,11 +66,19 @@ class APIConfigManager {
                     noticeArea.appendChild(subtitle);
                 },
                 renderContent: async (container) => {
-                    await this._loadAllConfigs();
-                    this._createAPIConfigUI(container);
+                    owner.container = container;
+                    try {
+                        if (await this._loadAllConfigs(owner)) this._createAPIConfigUI(container);
+                    } catch (error) {
+                        container.textContent = `${tUI('打开配置失败')}：${error.message}`;
+                    }
                 },
-                onSave: async () => {
-                    // 不再需要手动保存，因为已经实时保存了
+                onClose: () => {
+                    if (this._editor !== owner) return;
+                    this._editor = null;
+                    this.services = [];
+                    this.baiduConfig = {};
+                    this.currentServices = { llm: null, vlm: null };
                 }
             });
         } catch (error) {
@@ -85,38 +95,35 @@ class APIConfigManager {
     /**
      * 加载所有配置
      */
-    async _loadAllConfigs() {
+    async _loadAllConfigs(owner = this._editor) {
+        if (!owner || owner !== this._editor) return false;
+        const revision = ++this._loadRevision;
         try {
             // 加载服务商列表
-            const servicesRes = await fetch(APIService.getApiUrl('/services'));
+            // 模型菜单和设置页默认只加载元数据；编辑器需要保留查看和复制功能。
+            const editor = { cache: 'no-store', headers: { 'X-PA-Editor': '1' } };
+            const servicesRes = await fetch(APIService.getApiUrl('/services'), editor);
             const servicesData = await servicesRes.json();
 
-            if (servicesData.success) {
-                this.services = servicesData.services || [];
+            if (!servicesRes.ok || !servicesData.success || !Array.isArray(servicesData.services)) {
+                throw new Error(servicesData.error || tUI('打开配置失败'));
             }
-
-            // 加载百度翻译配置
-            const baiduRes = await fetch(APIService.getApiUrl('/config/baidu_translate'));
-            this.baiduConfig = await baiduRes.json();
-
-            // 加载当前服务配置以获取current_services
-            const llmRes = await fetch(APIService.getApiUrl('/config/llm'));
-            const llmConfig = await llmRes.json();
-            if (llmConfig.provider) {
-                this.currentServices.llm = llmConfig.provider;
-            }
-
-            const vlmRes = await fetch(APIService.getApiUrl('/config/vision'));
-            const vlmConfig = await vlmRes.json();
-            if (vlmConfig.provider) {
-                this.currentServices.vlm = vlmConfig.provider;
-            }
+            const [baidu, llm, vision] = await Promise.all(['baidu_translate', 'llm', 'vision'].map(async key => {
+                const response = await fetch(APIService.getApiUrl(`/config/${key}`), key === 'baidu_translate' ? editor : undefined);
+                if (!response.ok) throw new Error(`${key}: HTTP ${response.status}`);
+                return response.json();
+            }));
+            if (owner !== this._editor || revision !== this._loadRevision || !owner.container.isConnected || owner.container.closest('.modal-hide')) return false;
+            this.services = servicesData.services;
+            this.baiduConfig = baidu;
+            this.currentServices = { llm: llm.provider || null, vlm: vision.provider || null };
 
             logger.debug('配置加载完成', {
                 services: this.services.length,
                 currentLLM: this.currentServices.llm,
                 currentVLM: this.currentServices.vlm
             });
+            return true;
         } catch (error) {
             logger.error('加载配置失败', error);
             throw error;
@@ -124,44 +131,18 @@ class APIConfigManager {
     }
 
     /**
-     * 保存所有配置
-     */
-    async _saveAllConfigs() {
-        try {
-            // 保存百度翻译配置
-            await fetch(APIService.getApiUrl('/config/baidu_translate'), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(this.baiduConfig)
-            });
-
-            app.extensionManager.toast.add({
-                severity: "success",
-                summary: "配置已保存",
-                life: 3000
-            });
-        } catch (error) {
-            logger.error('保存配置失败', error);
-            app.extensionManager.toast.add({
-                severity: "error",
-                summary: "保存失败",
-                detail: error.message,
-                life: 3000
-            });
-            throw error;
-        }
-    }
-
-    /**
      * 保存百度翻译配置
      */
-    async _saveBaiduConfig() {
+    async _saveBaiduConfig(updates) {
+        const owner = this._editor;
         try {
-            await fetch(APIService.getApiUrl('/config/baidu_translate'), {
+            const response = await fetch(APIService.getApiUrl('/config/baidu_translate'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(this.baiduConfig)
+                body: JSON.stringify(updates)
             });
+            if (!response.ok) throw new Error(`${tUI('保存失败')}：HTTP ${response.status}`);
+            if (owner && this._editor === owner && owner.container.isConnected && !owner.container.closest('.modal-hide')) Object.assign(this.baiduConfig, updates);
 
             logger.debug('百度翻译配置已保存');
 
@@ -174,6 +155,7 @@ class APIConfigManager {
                 summary: "百度翻译配置已保存",
                 life: 2000
             });
+            return true;
         } catch (error) {
             logger.error('保存百度翻译配置失败', error);
             app.extensionManager.toast.add({
@@ -182,6 +164,7 @@ class APIConfigManager {
                 detail: error.message,
                 life: 3000
             });
+            return false;
         }
     }
 
@@ -455,10 +438,7 @@ class APIConfigManager {
                     }
 
                     // 更新服务商信息
-                    await this._updateService(serviceId, {
-                        name: newName,
-                        description: newDescription
-                    });
+                    if (!await this._updateService(serviceId, { name: newName, description: newDescription })) return false;
 
                     // 更新按钮显示
                     const titleEl = triggerButton.querySelector('.tab-title');
@@ -478,12 +458,6 @@ class APIConfigManager {
                         triggerButton.appendChild(newSubtitleEl);
                     }
 
-                    app.extensionManager.toast.add({
-                        severity: "success",
-                        summary: "服务商信息已更新",
-                        detail: `${newName} ${tUI('更新成功')}`,
-                        life: 2000
-                    });
                 } catch (error) {
                     logger.error('更新服务商信息失败', error);
                     app.extensionManager.toast.add({
@@ -585,7 +559,7 @@ class APIConfigManager {
                         });
 
                         // 重新加载配置
-                        await this._loadAllConfigs();
+                        if (!headerElement.isConnected || headerElement.closest('.modal-hide') || !await this._loadAllConfigs()) return;
 
                         // 获取新创建的服务
                         const newService = this.services.find(s => s.id === result.service_id);
@@ -649,24 +623,19 @@ class APIConfigManager {
         }
 
         const appIdInput = createInputGroup('AppID', '请输入百度翻译 AppID');
+        appIdInput.input.title = tUI('百度翻译应用的 AppID，不是模型服务商名称。');
         appIdInput.input.value = this.baiduConfig.app_id || '';
-        appIdInput.input.addEventListener('input', (e) => {
-            this.baiduConfig.app_id = e.target.value;
-        });
-        // 添加失焦保存
-        appIdInput.input.addEventListener('blur', async () => {
-            await this._saveBaiduConfig();
-        });
-
         const secretInput = createInputGroup('Secret Key', '请输入百度翻译密钥', 'password');
+        secretInput.input.title = tUI('与 AppID 配对的百度翻译密钥。请勿分享密钥或含密钥的截图。');
         secretInput.input.value = this.baiduConfig.secret_key || '';
-        secretInput.input.addEventListener('input', (e) => {
-            this.baiduConfig.secret_key = e.target.value;
-        });
-        // 添加失焦保存
-        secretInput.input.addEventListener('blur', async () => {
-            await this._saveBaiduConfig();
-        });
+        for (const [input, field] of [[appIdInput.input, 'app_id'], [secretInput.input, 'secret_key']]) {
+            input.addEventListener('change', async () => {
+                const value = input.value.trim();
+                if (!await this._saveBaiduConfig({ [field]: value }) && input.value.trim() === value) {
+                    input.value = this.baiduConfig[field] || '';
+                }
+            });
+        }
 
         section.appendChild(appIdInput.group);
         section.appendChild(secretInput.group);
@@ -853,7 +822,7 @@ class APIConfigManager {
                 });
 
                 // 重新加载配置
-                await this._loadAllConfigs();
+                if (!navContainer.isConnected || navContainer.closest('.modal-hide') || !await this._loadAllConfigs()) return;
 
                 // 获取新创建的服务
                 const newService = this.services.find(s => s.id === result.service_id);
@@ -1015,6 +984,7 @@ class APIConfigManager {
 
         // 基本信息
         const baseUrlInput = createInputGroup('Base URL', 'https://api.example.com/v1');
+        baseUrlInput.input.title = tUI('填写服务商文档中的基础地址和版本前缀，不要再附加生成接口路径。');
         baseUrlInput.input.value = service.base_url || '';
         // 预置地址仍不可改，但允许聚焦、选中和复制。
         if (service.id === 'zhipu' || service.id === 'xFlow') {
@@ -1023,17 +993,23 @@ class APIConfigManager {
         }
 
         baseUrlInput.input.addEventListener('change', async (e) => {
-            await this._updateService(service.id, { base_url: e.target.value });
+            const value = e.target.value.trim();
+            if (!await this._updateService(service.id, { base_url: value }) && e.target.value.trim() === value) {
+                e.target.value = service.base_url || '';
+            }
         });
 
         const apiKeyInput = createInputGroup('API Key', '请输入API Key', 'password');
+        apiKeyInput.input.title = tUI('此服务商的访问密钥。修改后移开焦点保存，请勿公开分享。');
         apiKeyInput.input.value = service.api_key || '';
 
         // 失焦时保存
         apiKeyInput.input.addEventListener('blur', async (e) => {
             const newApiKey = e.target.value.trim();
             if (newApiKey !== (service.api_key || '')) {
-                await this._updateService(service.id, { api_key: newApiKey });
+                if (!await this._updateService(service.id, { api_key: newApiKey }) && e.target.value.trim() === newApiKey) {
+                    e.target.value = service.api_key || '';
+                }
             }
         });
 
@@ -1056,6 +1032,7 @@ class APIConfigManager {
                     : 'openai_compatible'
             );
             protocolSelect = createSelectGroup('接口协议', protocolOptions, currentProtocol);
+            protocolSelect.group.title = tUI('按服务商开放的接口选择，而不是按模型名称选择；协议决定请求路径、鉴权和消息格式。');
 
             // 预置服务商的协议固定，不允许修改
             if (service.id === 'zhipu' || service.id === 'xFlow') {
@@ -1066,9 +1043,20 @@ class APIConfigManager {
             } else {
                 protocolSelect.select.addEventListener('change', async (e) => {
                     const newType = e.target.value;
-                    if (newType === service.type) return;
-                    await this._updateService(service.id, { type: newType });
-                    service.type = newType;
+                    const previous = protocolOptions.some(o => o.value === service.type) ? service.type : 'openai_compatible';
+                    if (newType === previous) return;
+                    protocolSelect.select.disabled = true;
+                    protocolSelect.group.style.pointerEvents = 'none';
+                    try {
+                        if (!await this._updateService(service.id, { type: newType })) {
+                            protocolSelect.updateOptions(protocolOptions, previous);
+                        } else {
+                            service.type = newType;
+                        }
+                    } finally {
+                        protocolSelect.select.disabled = false;
+                        protocolSelect.group.style.pointerEvents = '';
+                    }
                 });
             }
         }
@@ -1099,7 +1087,7 @@ class APIConfigManager {
         // 添加 tooltip
         createTooltip({
             target: advancedParamsIcon,
-            content: '启用后会额外发送 temperature、top_p、max_tokens 参数来精细控制模型行为，并限制最大 token 数，输出更快、更稳定；关闭则最大程度兼容那些不认识这些参数的服务商。',
+            content: tUI('开启后，图像反推标准模式发送采样参数和输出上限，具体受协议约束。关闭后仍可单独设置上限。精简模式忽略这些参数。'),
             position: 'top'
         });
 
@@ -1132,8 +1120,13 @@ class APIConfigManager {
                 advancedParamsSlider.classList.remove('checked');
                 advancedParamsButton.classList.remove('checked');
             }
-            await this._updateService(service.id, { enable_advanced_params: isChecked });
-            service.enable_advanced_params = isChecked;
+            advancedParamsInput.disabled = true;
+            if (!await this._updateService(service.id, { enable_advanced_params: isChecked })) {
+                advancedParamsInput.checked = !isChecked;
+                advancedParamsSlider.classList.toggle('checked', !isChecked);
+                advancedParamsButton.classList.toggle('checked', !isChecked);
+            }
+            advancedParamsInput.disabled = false;
         });
 
         advancedParamsSwitchWrapper.appendChild(advancedParamsInput);
@@ -1157,7 +1150,7 @@ class APIConfigManager {
         // 添加 tooltip
         createTooltip({
             target: filterThinkingIcon,
-            content: '针对无法关闭思维链模型，移除思考过程内容。默认开启。',
+            content: tUI('只过滤返回内容，不关闭模型推理，也不减少已使用的 Token。训练集打标建议开启。'),
             position: 'top'
         });
 
@@ -1190,8 +1183,13 @@ class APIConfigManager {
                 filterThinkingSlider.classList.remove('checked');
                 filterThinkingButton.classList.remove('checked');
             }
-            await this._updateService(service.id, { filter_thinking_output: isChecked });
-            service.filter_thinking_output = isChecked;
+            filterThinkingInput.disabled = true;
+            if (!await this._updateService(service.id, { filter_thinking_output: isChecked })) {
+                filterThinkingInput.checked = !isChecked;
+                filterThinkingSlider.classList.toggle('checked', !isChecked);
+                filterThinkingButton.classList.toggle('checked', !isChecked);
+            }
+            filterThinkingInput.disabled = false;
         });
 
         filterThinkingSwitchWrapper.appendChild(filterThinkingInput);
@@ -1249,8 +1247,13 @@ class APIConfigManager {
                     autoUnloadSlider.classList.remove('checked');
                     autoUnloadButton.classList.remove('checked');
                 }
-                await this._updateService(service.id, { auto_unload: isChecked });
-                service.auto_unload = isChecked;
+                autoUnloadInput.disabled = true;
+                if (!await this._updateService(service.id, { auto_unload: isChecked })) {
+                    autoUnloadInput.checked = !isChecked;
+                    autoUnloadSlider.classList.toggle('checked', !isChecked);
+                    autoUnloadButton.classList.toggle('checked', !isChecked);
+                }
+                autoUnloadInput.disabled = false;
             });
 
             autoUnloadSwitchWrapper.appendChild(autoUnloadInput);
@@ -1466,7 +1469,8 @@ class APIConfigManager {
         // 保存this引用
         const self = this;
 
-        // 获取模型数据
+        // 服务列表可能已经重载；不要继续编辑旧标签闭包中的副本。
+        service = this.services.find(s => s.id === service.id) || service;
         const models = modelType === 'llm' ? service.llm_models : service.vlm_models;
         const selectedModel = models.find(m => m.name === modelName);
 
@@ -1484,8 +1488,44 @@ class APIConfigManager {
                 // 为表单容器添加横向布局类
                 formContainer.classList.add('model-params-form');
 
+                if (modelType === 'vlm') {
+                    const row = document.createElement('div');
+                    row.className = 'pa-caption-policy';
+                    const label = document.createElement('label');
+                    label.textContent = tUI('图像反推节点 · 请求模式');
+                    const mode = document.createElement('select');
+                    mode.className = 'pa-thinking-style-select';
+                    mode.dataset.fieldName = 'caption_mode';
+                    const native = ['anthropic', 'gemini', 'ollama'].includes(service.type);
+                    for (const [id, name] of Object.entries({ inherit: '跟随全局', standard: '标准（流式）', json: '标准（非流式）', minimal: '精简（非流式）' })) {
+                        mode.add(new Option(tUI(name), id));
+                    }
+                    mode.value = native ? 'standard' : selectedModel.caption_mode || 'inherit';
+                    if (!mode.value) mode.value = 'inherit';
+                    mode.disabled = native;
+                    const hint = document.createElement('div');
+                    hint.className = 'pa-caption-hint';
+                    hint.setAttribute('aria-live', 'polite');
+                    const updateHint = () => {
+                        const global = app.ui?.settings?.getSettingValue?.('PromptAssistant.Settings.CaptionRequestMode') || 'standard';
+                        const effective = mode.value === 'inherit' ? global : mode.value;
+                        const prefix = !native && mode.value === 'inherit'
+                            ? `${Array.from(mode.options).find(o => o.value === effective)?.text || ''} · ` : '';
+                        hint.textContent = prefix + (native ? tUI('该服务使用标准流式请求。') : effective === 'minimal'
+                            ? tUI('精简模式：只发模型与消息，思考、采样和 Token 上限均不发送。节点可覆盖。')
+                            : tUI('节点可覆盖此设置。标准模式的采样参数由服务商的高级参数开关控制。'));
+                        row.classList.toggle('is-minimal', !native && effective === 'minimal');
+                    };
+                    mode.addEventListener('change', updateHint);
+                    updateHint();
+                    label.appendChild(mode);
+                    row.append(label, hint);
+                    formContainer.appendChild(row);
+                }
+
                 // 温度 (Temperature)
                 const tempInput = createInputGroup('温度 (Temperature)', '0.0 - 2.0', 'number');
+                tempInput.input.title = tUI('控制采样随机程度；通常越低越集中，越高变化越大。是否发送取决于协议和高级参数设置。');
                 tempInput.input.min = '0';
                 tempInput.input.max = '2';
                 tempInput.input.step = '0.1';
@@ -1496,6 +1536,7 @@ class APIConfigManager {
 
                 // 核采样 (Top-P)
                 const topPInput = createInputGroup('核采样 (Top-P)', '0.0 - 1.0', 'number');
+                topPInput.input.title = tUI('按累计概率限制候选词范围；较低通常更集中。部分协议不支持与温度同时发送。');
                 topPInput.input.min = '0';
                 topPInput.input.max = '1';
                 topPInput.input.step = '0.1';
@@ -1512,7 +1553,7 @@ class APIConfigManager {
                 maxTokensInput.input.removeAttribute('max');
                 maxTokensInput.input.step = '1';
                 // 思考 token 也算在 max_tokens 里，提前说清楚，避免「思考吃满额度、正文为空」
-                maxTokensInput.input.title = tUI('注意：这个额度包含模型思考消耗的 token（思考 + 正文共用）。');
+                maxTokensInput.input.title = tUI('部分模型的思考和正文共用额度。图像反推的精简模式不发送此上限。');
                 maxTokensInput.input.value = selectedModel.max_tokens ?? 4096;
                 maxTokensInput.input.dataset.fieldName = 'max_tokens';
                 maxTokensInput.group.style.width = '135px';
@@ -1544,7 +1585,7 @@ class APIConfigManager {
                     btn.className = 'pa-token-preset';
                     btn.dataset.tokenValue = String(value);
                     btn.textContent = formatPresetLabel(value);
-                    btn.title = `把最大Token数设为 ${value}`;
+                    btn.title = `${tUI('最大Token数')}: ${value}`;
                     btn.addEventListener('click', () => {
                         const current = parseInt(maxTokensInput.input.value, 10);
                         if (current === value) {
@@ -1591,11 +1632,11 @@ class APIConfigManager {
                 syncPresetActive();
 
                 // ---- 模型级「思考档位」勾选 ----
-                // 档位一律给全（默认/关闭/低/中/高/超高），不做任何自动识别：
+                // 档位一律给全（默认/关闭/低/中/高/超高/max/ultra），不做任何自动识别：
                 // 第三方 OpenAI 兼容网关经常「模型名照抄、参数自定」，有的模型能收
                 // reasoning_effort=xhigh，有的只能开/关，靠模型名推断必然猜错。
                 // 勾选后，节点上的「思考档位」下拉框只会出现这些档位；
-                // 一个都不勾 = 全部档位都可用。
+                // 未设置列表 = 全部可用；只勾默认 = 仅默认。
                 const thinkingSection = document.createElement('div');
                 thinkingSection.className = 'pa-model-thinking-levels';
 
@@ -1606,7 +1647,7 @@ class APIConfigManager {
 
                 const thinkingHint = document.createElement('div');
                 thinkingHint.className = 'pa-model-thinking-levels-hint';
-                thinkingHint.textContent = tUI('勾选这个模型允许出现在节点下拉框里的档位，可多选；一个都不勾 = 全部档位都可用。');
+                thinkingHint.textContent = tUI('默认档始终保留。点选其他档位，限制节点可选范围。');
                 thinkingSection.appendChild(thinkingHint);
 
                 const tagWrap = document.createElement('div');
@@ -1614,13 +1655,13 @@ class APIConfigManager {
                 thinkingSection.appendChild(tagWrap);
 
                 // 中文原文与后端 services/thinking_control.py 的 THINKING_LEVELS 保持一致
-                const ALL_THINKING_LEVELS = ['默认（不干预）', '关闭', '低', '中', '高', '超高'];
+                const ALL_THINKING_LEVELS = ['默认（不干预）', '关闭', '低', '中', '高', '超高', 'max', 'ultra'];
                 const DEFAULT_THINKING_LEVEL = ALL_THINKING_LEVELS[0];
 
                 const savedLevels = Array.isArray(selectedModel.thinking_levels)
                     ? selectedModel.thinking_levels.filter((lv) => typeof lv === 'string')
                     : [];
-                const selectedLevels = new Set(savedLevels);
+                const selectedLevels = new Set([DEFAULT_THINKING_LEVEL, ...savedLevels.filter(lv => ALL_THINKING_LEVELS.includes(lv))]);
                 // false = 还没手动勾选（表示“全部可用”）；true = 用户手动挑过
                 let manualMode = savedLevels.length > 0;
 
@@ -1631,11 +1672,12 @@ class APIConfigManager {
                         tag.type = 'button';
                         tag.className = 'pa-thinking-level-tag';
                         tag.dataset.level = level;
-                        tag.textContent = level;
+                        tag.textContent = tUI(level === '关闭' ? '关闭思考' : level);
+                        tag.disabled = level === DEFAULT_THINKING_LEVEL;
                         const active = manualMode ? selectedLevels.has(level) : true;
                         if (active) tag.classList.add('active');
                         tag.setAttribute('aria-pressed', active ? 'true' : 'false');
-                        tag.title = tUI('点击切换该档位是否出现在节点的思考档位下拉框中');
+                        tag.title = tag.disabled ? tUI('默认（不干预）') : tUI('点击切换该档位是否出现在节点的思考档位下拉框中');
                         tag.addEventListener('click', () => {
                             if (!manualMode) {
                                 // 第一次点击：从“全部可用”切到手动模式，先把所有档位点亮
@@ -1647,7 +1689,8 @@ class APIConfigManager {
                             } else {
                                 selectedLevels.add(level);
                             }
-                            renderTags();
+                            tag.classList.toggle('active', selectedLevels.has(level));
+                            tag.setAttribute('aria-pressed', String(selectedLevels.has(level)));
                         });
                         tagWrap.appendChild(tag);
                     });
@@ -1655,25 +1698,34 @@ class APIConfigManager {
                 renderTags();
 
                 // ---- 思考参数「风格」----
-                // 决定「低/中/高/超高」被翻译成哪套请求字段；不确定就保持「自动」。
-                // 猜错也不会炸：服务层收到 400 会自动剔除思考参数后重试。
+                // 档位决定节点菜单，风格决定实际请求字段。预览使用后端的同一套映射。
                 const styleSection = document.createElement('div');
                 styleSection.className = 'pa-model-thinking-style';
 
                 const styleTitle = document.createElement('div');
                 styleTitle.className = 'pa-model-thinking-levels-title';
                 styleTitle.textContent = tUI('思考参数风格');
+                const help = document.createElement('button');
+                help.type = 'button';
+                help.className = 'pa-style-info';
+                help.textContent = '!';
+                help.title = tUI('点击查看各档位发送的参数及适用范围');
+                help.setAttribute('aria-label', help.title);
+                help.setAttribute('aria-expanded', 'false');
+                styleTitle.appendChild(help);
                 styleSection.appendChild(styleTitle);
 
                 const styleHint = document.createElement('div');
                 styleHint.className = 'pa-model-thinking-levels-hint';
-                styleHint.textContent = tUI('决定「低/中/高/超高」被翻译成哪套请求参数。不确定就选「自动」；若服务商不认某个字段（例如 xhigh），插件会自动剔除思考参数后重试。');
+                styleHint.textContent = tUI('自动按接口和模型选择参数，不保证服务商支持每一档。');
                 styleSection.appendChild(styleHint);
 
                 const THINKING_STYLE_OPTIONS = [
-                    { id: 'auto', label: '自动（按模型名推断）' },
+                    { id: 'auto', label: '自动（按接口和模型）' },
                     { id: 'effort', label: 'reasoning_effort（OpenAI/GPT-5、多数兼容网关）' },
-                    { id: 'anthropic', label: 'thinking 预算（Claude/Anthropic 风格）' },
+                    { id: 'siliconflow', label: 'SiliconFlow · enable_thinking / reasoning_effort' },
+                    { id: 'deepseek', label: 'DeepSeek · thinking.type + reasoning_effort' },
+                    { id: 'anthropic', label: 'Claude · thinking / output_config' },
                     { id: 'gemini', label: 'Gemini thinkingConfig（仅原生 Gemini）' },
                     { id: 'switch', label: 'thinking.type 开关（GLM/DeepSeek 原生）' },
                     { id: 'qwen', label: 'enable_thinking（Qwen/通义）' },
@@ -1682,7 +1734,10 @@ class APIConfigManager {
 
                 const styleSelect = document.createElement('select');
                 styleSelect.className = 'pa-thinking-style-select';
+                const nativeStyle = ['gemini', 'anthropic', 'ollama'].includes(service.type);
+                styleSelect.setAttribute('aria-label', tUI('思考参数风格'));
                 THINKING_STYLE_OPTIONS.forEach((item) => {
+                    if (!nativeStyle && ['gemini', 'ollama'].includes(item.id)) return;
                     const option = document.createElement('option');
                     option.value = item.id;
                     option.textContent = tUI(item.label);
@@ -1692,22 +1747,85 @@ class APIConfigManager {
                 let selectedStyle = (typeof selectedModel.thinking_style === 'string' && selectedModel.thinking_style)
                     ? selectedModel.thinking_style
                     : 'auto';
-                if (!THINKING_STYLE_OPTIONS.some((item) => item.id === selectedStyle)) {
+                if (!Array.from(styleSelect.options).some(item => item.value === selectedStyle)) {
                     selectedStyle = 'auto';
                 }
                 styleSelect.value = selectedStyle;
-                styleSelect.title = tUI('决定「低/中/高/超高」被翻译成哪套请求参数');
+                styleSelect.title = styleHint.textContent;
+                if (nativeStyle) {
+                    // 显示本协议实际使用的风格；不改写切换协议之前保存的选择。
+                    styleSelect.disabled = true;
+                    styleSelect.value = service.type === 'ollama' && /\/v1(?:\/|$)/.test(service.base_url || '')
+                        ? 'effort' : service.type;
+                    styleHint.textContent = styleSelect.title = tUI('原生服务按接口协议固定风格，不会覆盖之前的兼容接口设置。');
+                }
                 styleSelect.addEventListener('change', () => {
                     selectedStyle = styleSelect.value;
                 });
                 styleSection.appendChild(styleSelect);
+
+                const guide = document.createElement('div');
+                guide.className = 'pa-style-guide';
+                guide.hidden = true;
+                const paragraph = text => {
+                    const p = document.createElement('p');
+                    p.textContent = tUI(text);
+                    guide.appendChild(p);
+                };
+                paragraph('上方开关只决定节点能选哪些档。风格决定怎样把档位写入请求，不会修改模型能力。默认不发思考参数；关闭只尝试抑制，过滤思维链只影响返回文本。');
+                paragraph('优先选自动。原生协议使用各自字段；兼容接口按服务地址和模型匹配，未知网关尝试 reasoning_effort。仅当服务商文档指定其他字段时手动切换。');
+                const summary = document.createElement('strong');
+                const note = document.createElement('p');
+                const list = document.createElement('dl');
+                list.dir = 'ltr';
+                guide.append(summary, note, list);
+                paragraph('这是标准请求的首选参数，不是联网检测。相同参数代表档位合并；max、ultra 不保证更强。服务商可能忽略或拒绝，兼容重试可能移除参数。图像精简模式全部省略。');
+                styleSection.appendChild(guide);
+
+                let revision = 0;
+                const preview = async () => {
+                    const id = ++revision;
+                    if (guide.hidden) return;
+                    summary.textContent = tUI('思考参数风格') + ' …';
+                    note.textContent = '';
+                    list.replaceChildren();
+                    const query = new URLSearchParams({ raw: '1', by_id: '1', kind: modelType,
+                        value: `${service.id}/${modelName}`, style: styleSelect.value });
+                    try {
+                        const response = await fetch(`${APIService.getApiUrl('/thinking_levels')}?${query}`, { cache: 'no-store', signal: AbortSignal.timeout(6000) });
+                        const data = await response.json();
+                        if (revision !== id || !guide.isConnected || guide.hidden) return;
+                        if (!response.ok || !data.preview) throw new Error('No local preview');
+                        summary.textContent = `${modelName} · ${tUI(data.style_label)}`;
+                        note.textContent = tUI(data.note);
+                        for (const [level, params] of Object.entries(data.preview)) {
+                            const dt = document.createElement('dt');
+                            const dd = document.createElement('dd');
+                            dt.textContent = tUI(level === '关闭' ? '关闭思考' : level);
+                            dd.textContent = Object.keys(params).length ? JSON.stringify(params) : tUI('不发送思考参数');
+                            list.append(dt, dd);
+                        }
+                    } catch {
+                        if (id === revision) summary.textContent = tUI('暂时无法预览，请确认已重启 ComfyUI。');
+                    }
+                };
+                styleSelect.addEventListener('change', preview);
+                help.addEventListener('click', () => {
+                    guide.hidden = !guide.hidden;
+                    help.setAttribute('aria-expanded', String(!guide.hidden));
+                    preview();
+                    requestAnimationFrame(() => {
+                        const panel = styleSection.closest('.pa-confirm-popup-content');
+                        if (panel && !guide.hidden) panel.scrollTop += styleTitle.getBoundingClientRect().top - panel.getBoundingClientRect().top - 12;
+                    });
+                });
 
                 formContainer.appendChild(thinkingSection);
                 formContainer.appendChild(styleSection);
 
                 formContainer.__paThinkingState = {
                     get levels() {
-                        return manualMode ? Array.from(selectedLevels) : [];
+                        return manualMode && selectedLevels.size < ALL_THINKING_LEVELS.length ? ALL_THINKING_LEVELS.filter(lv => selectedLevels.has(lv)) : [];
                     },
                     get style() {
                         return selectedStyle;
@@ -1719,7 +1837,8 @@ class APIConfigManager {
                     // 获取表单数据
                     const temperature = parseFloat(formContainer.querySelector('[data-field-name="temperature"]').value);
                     const top_p = parseFloat(formContainer.querySelector('[data-field-name="top_p"]').value);
-                    const max_tokens = parseInt(formContainer.querySelector('[data-field-name="max_tokens"]').value);
+                    const max_tokens = Number(formContainer.querySelector('[data-field-name="max_tokens"]').value);
+                    const mode = formContainer.querySelector('[data-field-name="caption_mode"]');
 
                     // 验证数据
                     if (isNaN(temperature) || temperature < 0 || temperature > 2) {
@@ -1742,7 +1861,7 @@ class APIConfigManager {
                         throw new Error('核采样值无效');
                     }
 
-                    if (isNaN(max_tokens) || max_tokens < 1) {
+                    if (!Number.isSafeInteger(max_tokens) || max_tokens < 1) {
                         app.extensionManager.toast.add({
                             severity: "warn",
                             summary: "最大Token数无效",
@@ -1756,7 +1875,7 @@ class APIConfigManager {
                     const thinkingLevels = formContainer.__paThinkingState
                         ? formContainer.__paThinkingState.levels
                         : [];
-                    // 思考参数风格：auto 表示按模型名自动推断
+                    // 思考参数风格：auto 表示按协议、地址和模型选择
                     const thinkingStyle = formContainer.__paThinkingState
                         ? (formContainer.__paThinkingState.style || 'auto')
                         : 'auto';
@@ -1767,7 +1886,8 @@ class APIConfigManager {
                         top_p,
                         max_tokens,
                         thinking_levels: thinkingLevels,
-                        thinking_style: thinkingStyle
+                        thinking_style: thinkingStyle,
+                        ...(mode && !mode.disabled ? { caption_mode: mode.value } : {}),
                     });
 
                     // 更新本地数据
@@ -1776,6 +1896,7 @@ class APIConfigManager {
                     selectedModel.max_tokens = max_tokens;
                     selectedModel.thinking_levels = thinkingLevels;
                     selectedModel.thinking_style = thinkingStyle;
+                    if (mode && !mode.disabled) selectedModel.caption_mode = mode.value;
 
                     // 清掉档位缓存并刷新画布上的节点，让新设置立刻生效
                     refreshAllThinkingLevelOptions();
@@ -1809,39 +1930,14 @@ class APIConfigManager {
             throw new Error("服务ID不能为空");
         }
         try {
-            // 依次更新每个参数
-            for (const [paramName, paramValue] of Object.entries(params)) {
-                const url = APIService.getApiUrl(`/services/${encodeURIComponent(serviceId)}/models/parameter`);
-                logger.debug(`[v2] 正在更新参数: ${url}`, { modelType, modelName, paramName, paramValue });
-
-                const res = await fetch(url, {
-                    method: 'PUT',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        model_type: modelType,
-                        model_name: modelName,
-                        parameter_name: paramName,
-                        parameter_value: paramValue
-                    })
-                });
-
-                if (!res.ok) {
-                    const text = await res.text();
-                    logger.error(`更新参数请求失败: ${res.status} ${res.statusText}`, text);
-                    throw new Error(`请求失败: ${res.status} ${res.statusText}`);
-                }
-
-                const text = await res.text();
-                try {
-                    const result = JSON.parse(text);
-                    if (!result.success) {
-                        throw new Error(result.error || '更新参数失败');
-                    }
-                } catch (e) {
-                    logger.error(`解析响应JSON失败: ${text}`, e);
-                    throw new Error(`解析响应失败: ${e.message}`);
-                }
-            }
+            const url = APIService.getApiUrl(`/services/${encodeURIComponent(serviceId)}/models/parameter`);
+            const res = await fetch(url, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model_type: modelType, model_name: modelName, parameters: params }),
+            });
+            const result = await res.json();
+            if (!res.ok || !result.success) throw new Error(result.error || `更新参数失败: ${res.status}`);
 
             logger.debug(`已批量更新模型参数: ${modelName}`, params);
 
@@ -2202,6 +2298,7 @@ class APIConfigManager {
      * 删除服务商
      */
     async _deleteService(serviceId) {
+        const owner = this._editor;
         // 查找服务名称
         const service = this.services.find(s => s.id === serviceId);
         const serviceName = service ? service.name : serviceId;
@@ -2240,28 +2337,28 @@ class APIConfigManager {
                         });
 
                         // 重新加载配置并刷新UI
-                        await this._loadAllConfigs();
+                        if (!await this._loadAllConfigs(owner)) return;
 
                         // 查找并移除对应的标签和内容
-                        const tabButton = document.querySelector(`.tab-button[data-tab="${serviceId}"]`);
+                        const tabButton = owner.container.querySelector(`.tab-button[data-tab="${CSS.escape(serviceId)}"]`);
                         if (tabButton) {
                             tabButton.remove();
                         }
 
-                        const tabPane = document.querySelector(`.tab-pane[data-tab="${serviceId}"]`);
+                        const tabPane = owner.container.querySelector(`.tab-pane[data-tab="${CSS.escape(serviceId)}"]`);
                         if (tabPane) {
                             tabPane.remove();
                         }
 
                         // 自动切换到百度翻译标签
-                        const header = document.querySelector('.tab-header');
-                        const contentContainer = document.querySelector('.tab-content');
+                        const header = owner.container.querySelector('.tab-header');
+                        const contentContainer = owner.container.querySelector('.tab-content');
                         if (header && contentContainer) {
                             this._switchTab('baidu', header, contentContainer);
                         }
 
                         // 如果是最后一个服务商，显示空提示
-                        const listContainer = document.querySelector('.services-list');
+                        const listContainer = owner.container.querySelector('.services-list');
                         if (listContainer && this.services.length === 0) {
                             const emptyHint = document.createElement('div');
                             emptyHint.style.cssText = `
@@ -2307,7 +2404,7 @@ class APIConfigManager {
 
             const result = await res.json();
 
-            if (!result.success) {
+            if (!res.ok || !result.success) {
                 throw new Error(result.error || '更新失败');
             }
 
@@ -2328,6 +2425,8 @@ class APIConfigManager {
                 summary: "服务商配置已更新",
                 life: 2000
             });
+            if ('name' in updates || 'type' in updates || 'base_url' in updates) refreshAllThinkingLevelOptions();
+            return true;
         } catch (error) {
             logger.error('更新服务商失败', error);
             app.extensionManager.toast.add({
@@ -2336,6 +2435,7 @@ class APIConfigManager {
                 detail: error.message,
                 life: 3000
             });
+            return false;
         }
     }
 

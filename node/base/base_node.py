@@ -33,6 +33,91 @@ class BaseNode:
     REQUEST_PREFIX = REQUEST_PREFIX
     PROCESS_PREFIX = PROCESS_PREFIX
 
+    @staticmethod
+    def _match_service_model(value, kind):
+        """按完整选项匹配，服务名和模型名都可能含 /；兼容旧的服务 ID 和无模型选项。"""
+        from ...config_manager import config_manager
+
+        if not value:
+            return None, None
+        services = config_manager.get_all_services()
+        for field in ('name', 'id'):
+            for service in services:
+                label = service.get(field)
+                if not label:
+                    continue
+                for model in service.get(kind + '_models') or []:
+                    name = model.get('name')
+                    if name and value == f'{label}/{name}':
+                        return service.get('id'), name
+        for field in ('name', 'id'):
+            for service in services:
+                if value == service.get(field):
+                    return service.get('id'), None
+        return None, None
+
+    @staticmethod
+    def _selected_model(service, kind, name):
+        models = service.get(kind + '_models') or []
+        if name:
+            # 只有旧工作流未指定模型时才允许回退，不能把请求静默发给别的模型。
+            return next((m for m in models if m.get('name') == name), None)
+        return next((m for m in models if m.get('is_default')), models[0] if models else None)
+
+    @classmethod
+    def _model_fingerprint(cls, value, kind):
+        """仅比较影响请求的配置，不把凭据放进缓存键。连线输入在指纹阶段为 None。"""
+        from ...config_manager import config_manager
+
+        service_keys = ('id', 'name', 'type', 'base_url', 'enable_advanced_params',
+                        'filter_thinking_output', 'disable_thinking', 'thinking_style',
+                        'requires_api_key', 'api_key_required', 'auth_required')
+        model_keys = ('name', 'is_default', 'temperature', 'top_p', 'max_tokens',
+                      'thinking_style', 'thinking_levels')
+        service_id, model_name = cls.parse_service_model(value)
+        if value:
+            if not service_id or service_id == 'baidu':
+                return service_id
+            services = [config_manager.get_service(service_id)]
+        else:
+            services = config_manager.get_all_services()
+        settings = []
+        for service in services:
+            if not service:
+                continue
+            models = ([cls._selected_model(service, kind, model_name)] if value
+                      else service.get(kind + '_models') or [])
+            settings.append((tuple(service.get(k) for k in service_keys), bool(service.get('api_key')),
+                             [tuple(m.get(k) for k in model_keys) for m in models if m]))
+        return hash(repr(settings))
+
+    @staticmethod
+    def _rule_entry(rules, rule):
+        """先匹配节点下拉框的完整显示名，再兼容旧工作流的短名称/键名。"""
+        for key, entry in rules.items():
+            name, category = entry.get('name', key), entry.get('category')
+            if (f'{category}/{name}' if category else name) == rule and 'node' in entry.get('showIn', ['node']):
+                return entry
+        for key, entry in rules.items():
+            if rule in (key, entry.get('name')):
+                return entry
+        return {}
+
+    @classmethod
+    def _rule_fingerprint(cls, kind, rule=None):
+        from ...config_manager import config_manager
+
+        prompts = config_manager.get_system_prompts() or {}
+        rules = prompts.get(kind + '_prompts') or {}
+        if kind == 'translate':
+            active = (prompts.get('active_prompts') or {}).get('translate', 'ZH')
+            entry = rules.get(active) or next(iter(rules.values()), {})
+        elif rule is None:
+            return hash(repr(rules))  # 连线输入：执行前尚不知道会选中哪一项
+        else:
+            entry = cls._rule_entry(rules, rule)
+        return hash((entry.get('role'), entry.get('content')))
+
     @classmethod
     def _run_thread_with_interrupt(
         cls,

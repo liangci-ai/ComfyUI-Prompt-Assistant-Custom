@@ -9,7 +9,6 @@
 
 import { app } from "../../../../scripts/app.js";
 import { logger } from '../utils/logger.js';
-import { EventManager } from '../utils/eventManager.js';
 
 // ---渲染模式枚举---
 export const RENDER_MODE = {
@@ -37,8 +36,9 @@ class NodeMountService {
         this._modeCacheTime = 0;
         this._modeCacheTTL = 1000; // 缓存有效期1秒
 
-        // 挂载观察者映射 { nodeId: observer }
+        // 保存每个挂载等待的结束函数（同一节点可有多个输入框）
         this._observers = new Map();
+        this._generation = 0;
 
         // ---模式切换互斥锁---
         this._modeSwitching = false;
@@ -71,8 +71,11 @@ class NodeMountService {
      * 清理服务资源
      */
     cleanup() {
-        // 清理所有观察者
-        this._observers.forEach(observer => observer.disconnect());
+        // 取消正在等待的挂载，并让调用者立即收到 null
+        this._generation++;
+        this._modeSwitching = false;
+        this._pendingModeChange = null;
+        this._observers.forEach(finish => finish(null));
         this._observers.clear();
 
         // 执行所有清理函数
@@ -219,6 +222,7 @@ class NodeMountService {
         this._modeCache = null;
 
         // 执行所有回调，等待异步回调完成
+        const generation = this._generation;
         Promise.all(this._modeChangeCallbacks.map(async callback => {
             try {
                 await callback(newMode, oldMode);
@@ -226,6 +230,7 @@ class NodeMountService {
                 logger.error(`[NodeMountService] 模式切换回调执行失败: ${e.message}`);
             }
         })).finally(() => {
+            if (generation !== this._generation) return;
             this._modeSwitching = false;
             // 处理待处理的请求
             if (this._pendingModeChange) {
@@ -256,17 +261,21 @@ class NodeMountService {
         };
 
         try {
-            if (app.ui?.settings) {
+            const settings = app.ui?.settings;
+            if (settings?.addEventListener && settings?.removeEventListener) {
                 // 监听 ComfyUI 官方 CustomEvent
                 const eventName = 'Comfy.VueNodes.Enabled.change';
+                let timer;
                 const handleEvent = () => {
                     // 延迟 50ms 确保 LiteGraph.vueNodesMode 已完成全局同步
-                    setTimeout(checkModeChange, 50);
+                    clearTimeout(timer);
+                    timer = setTimeout(checkModeChange, 50);
                 };
 
-                app.ui.settings.addEventListener(eventName, handleEvent);
+                settings.addEventListener(eventName, handleEvent);
                 this._cleanupFunctions.push(() => {
-                    app.ui.settings.removeEventListener(eventName, handleEvent);
+                    clearTimeout(timer);
+                    settings.removeEventListener(eventName, handleEvent);
                 });
 
                 logger.debug('[NodeMountService] 渲染模式监听器已就绪 (事件监听模式)');
@@ -440,9 +449,9 @@ class NodeMountService {
             }
 
             // --- 策略3: 标签/Placeholder 模糊匹配 (兼容旧逻辑作为补充) ---
-            if (!textarea) {
+            if (!textarea && widgetName) {
                 const textareas = nodeContainer.querySelectorAll('textarea');
-                const searchName = widgetName.toLowerCase().replace(/_/g, ' '); // snake_case -> space separated
+                const searchName = String(widgetName).toLowerCase().replace(/_/g, ' '); // snake_case -> space separated
 
                 for (const ta of textareas) {
                     //检查 placeholder
@@ -685,31 +694,21 @@ class NodeMountService {
      */
     waitForElement(parent, selector, timeout = 2000) {
         return new Promise((resolve) => {
-            // 1. 立即检查是否存在
-            let element = null;
-            if (typeof selector === 'function') {
-                element = selector(parent);
-            } else {
-                element = parent.querySelector(selector);
-            }
+            if (!parent) return resolve(null);
+            const find = () => typeof selector === 'function' ? selector(parent) : parent.querySelector(selector);
+            const element = find();
+            if (element || typeof MutationObserver === 'undefined') return resolve(element || null);
 
-            if (element) {
-                return resolve(element);
-            }
-
-            // 2. 设置观察者
-            const observer = new MutationObserver((mutations) => {
-                let found = null;
-                if (typeof selector === 'function') {
-                    found = selector(parent);
-                } else {
-                    found = parent.querySelector(selector);
-                }
-
-                if (found) {
-                    observer.disconnect();
-                    resolve(found);
-                }
+            let timer;
+            const finish = result => {
+                clearTimeout(timer);
+                observer.disconnect();
+                this._observers.delete(observer);
+                resolve(result);
+            };
+            const observer = new MutationObserver(() => {
+                const found = find();
+                if (found) finish(found);
             });
 
             observer.observe(parent, {
@@ -718,11 +717,8 @@ class NodeMountService {
                 attributes: true // 有时元素可能只是属性变化（如hidden移除）
             });
 
-            // 3. 设置超时
-            setTimeout(() => {
-                observer.disconnect();
-                resolve(null);
-            }, timeout);
+            this._observers.set(observer, finish);
+            timer = setTimeout(() => finish(null), timeout);
         });
     }
 
@@ -735,6 +731,8 @@ class NodeMountService {
      * @returns {Promise<object|null>} 容器信息
      */
     async findMountContainerWithRetry(node, widget, options = {}) {
+        if (!node || !widget) return null;
+        const generation = this._generation;
         // 【优化】根据测试验证，Vue nodes 2.0 中 textarea 在节点容器添加时就已存在
         // 因此大多数情况下不需要复杂的等待逻辑
         const { timeout = 500 } = options;
@@ -745,61 +743,25 @@ class NodeMountService {
             return immediateResult;
         }
 
-        // 如果是 Markdown/Note 节点且找到了容器但没找到 textarea
-        if (immediateResult && immediateResult.isNoteNode) {
-            // 继续往下，等待 textarea 出现
-        }
-
         const mode = this.detectRenderMode();
 
         // Vue 模式下：简化的等待策略
         if (mode === RENDER_MODE.VUE_NODES) {
             const nodeContainer = document.querySelector(`[data-node-id="${node.id}"]`);
 
-            if (nodeContainer) {
-                // 使用 Observer 短暂等待 textarea 出现
-
-
-                await this.waitForElement(nodeContainer, () => {
-                    const result = this.findMountContainer(node, widget);
-                    return (result && result.textarea) ? result : null;
-                }, timeout);
-
-                // 获取最终结果
-                const finalResult = this.findMountContainer(node, widget);
-                if (finalResult && finalResult.textarea) {
-
-                    return finalResult;
-                }
-            }
-        } else if (mode === RENDER_MODE.VUE_NODES) {
-            // 【关键】nodeContainer 还不存在，需要等待节点容器渲染
-            // 监听画布容器，等待 nodeContainer 出现
-            const graphCanvas = document.querySelector('.graph-canvas-container') ||
-                document.querySelector('[class*="graph"]') ||
-                document.body;
-
-
-
-            // 使用 Observer 等待 nodeContainer 出现
-            const waitResult = await this.waitForElement(graphCanvas, () => {
-                const container = document.querySelector(`[data-node-id="${node.id}"]`);
-                if (container) {
-                    // 找到节点容器后，再查找 textarea
-                    const result = this.findMountContainer(node, widget);
-                    return (result && result.textarea) ? result : null;
-                }
-                return null;
+            // Vue 节点和输入框可能先后渲染。节点尚未出现时监听画布而非空容器。
+            const parent = nodeContainer || document.querySelector('.graph-canvas-container') || document.body;
+            const waitResult = await this.waitForElement(parent, () => {
+                const result = this.findMountContainer(node, widget);
+                return result?.textarea ? result : null;
             }, timeout);
-
-            if (waitResult) {
-
-                return this.findMountContainer(node, widget);
-            }
+            if (generation !== this._generation || mode !== this.detectRenderMode()) return null;
+            if (waitResult) return waitResult;
         }
 
         // 降级策略：快速重试一次（仅用于 LiteGraph 模式或 Observer 失效情况）
         await new Promise(r => setTimeout(r, 100));
+        if (generation !== this._generation || mode !== this.detectRenderMode()) return null;
         const retryResult = this.findMountContainer(node, widget);
         if (retryResult && retryResult.textarea) return retryResult;
 

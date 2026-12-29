@@ -98,6 +98,7 @@ class RulesConfigManager {
      */
     showRulesConfigModal() {
         try {
+            if (document.querySelector('.rules-config-dialog:not(.modal-hide)')) return;
             logger.debug('打开规则配置弹窗');
 
             createSettingsDialog({
@@ -107,6 +108,7 @@ class RulesConfigManager {
                 renderContent: (container) => {
                     this._createRulesConfigUI(container);
                 },
+                hasUnsavedChanges: () => this.isDirty,
                 onSave: async () => {
                     if (this.isDirty) {
                         try {
@@ -119,7 +121,7 @@ class RulesConfigManager {
                                 life: 3000
                             });
                         } catch (error) {
-                            // 错误提示已在 _saveConfigToServer 中处理
+                            app.extensionManager.toast.add({ severity: 'error', summary: tUI('保存失败'), detail: error.message, life: 3000 });
                             return false; // 保存失败时阻止关闭对话框
                         }
                     } else {
@@ -249,7 +251,9 @@ class RulesConfigManager {
         this._switchRuleTab('expand', tabHeader, tabContent);
 
         // 加载系统规则配置
-        this._loadSystemPrompts();
+        // 初次加载未完成或失败时，不能把空列表覆盖到原文件。
+        container.inert = true;
+        this._loadSystemPrompts(container);
     }
 
     /**
@@ -486,7 +490,7 @@ class RulesConfigManager {
     /**
      * 加载系统规则配置
      */
-    async _loadSystemPrompts() {
+    async _loadSystemPrompts(container) {
         try {
             const response = await fetch(APIService.getApiUrl('/config/system_prompts'));
             if (!response.ok) {
@@ -494,6 +498,7 @@ class RulesConfigManager {
             }
 
             const data = await response.json();
+            if (container && (!container.isConnected || container.closest('.modal-hide'))) return;
             this.systemPrompts = data;
 
             // 获取激活的规则ID
@@ -516,6 +521,7 @@ class RulesConfigManager {
                     const prompt = data.expand_prompts[key];
                     // 使用配置中的键作为ID，而不是生成新的ID
                     this.expandPrompts.push({
+                        original: prompt,
                         id: key,
                         name: prompt.name || key, // 如果没有名称，使用键作为名称
                         tags: prompt.tags || [],
@@ -528,7 +534,7 @@ class RulesConfigManager {
                 });
 
                 // 如果没有找到激活的规则，则激活第一个
-                if (!activeExpandId && this.expandPrompts.length > 0) {
+                if (activeExpandId !== null && !this.expandPrompts.some(p => p.isActive) && this.expandPrompts.length > 0) {
                     this.expandPrompts[0].isActive = true;
                     this.activeExpandPromptId = this.expandPrompts[0].id;
                 } else {
@@ -554,7 +560,7 @@ class RulesConfigManager {
                 this.originalVisionOrder.forEach(key => {
                     const prompt = data.vision_prompts[key];
                     // 根据ID或内容判断是中文还是英文
-                    const isChinese = key.includes('zh') || /[\u4e00-\u9fa5]/.test(prompt.content);
+                    const isChinese = key.startsWith('vision_zh_') || (!key.startsWith('vision_en_') && /[\u4e00-\u9fa5]/.test(prompt.content));
 
                     if (isChinese) {
                         zhKeys.push(key);
@@ -567,6 +573,7 @@ class RulesConfigManager {
                 zhKeys.forEach((key, index) => {
                     const prompt = data.vision_prompts[key];
                     this.zhVisionPrompts.push({
+                        original: prompt,
                         id: key,
                         name: prompt.name || key,
                         tags: prompt.tags || [],
@@ -582,6 +589,7 @@ class RulesConfigManager {
                 enKeys.forEach((key, index) => {
                     const prompt = data.vision_prompts[key];
                     this.enVisionPrompts.push({
+                        original: prompt,
                         id: key,
                         name: prompt.name || key,
                         tags: prompt.tags || [],
@@ -598,7 +606,7 @@ class RulesConfigManager {
                 this.enVisionPrompts.sort((a, b) => a.order - b.order);
 
                 // 如果没有找到激活的中文规则，则激活第一个
-                if (!activeZhVisionId && this.zhVisionPrompts.length > 0) {
+                if (activeZhVisionId !== null && !this.zhVisionPrompts.some(p => p.isActive) && this.zhVisionPrompts.length > 0) {
                     this.zhVisionPrompts[0].isActive = true;
                     this.activeZhVisionPromptId = this.zhVisionPrompts[0].id;
                 } else {
@@ -606,7 +614,7 @@ class RulesConfigManager {
                 }
 
                 // 如果没有找到激活的英文规则，则激活第一个
-                if (!activeEnVisionId && this.enVisionPrompts.length > 0) {
+                if (activeEnVisionId !== null && !this.enVisionPrompts.some(p => p.isActive) && this.enVisionPrompts.length > 0) {
                     this.enVisionPrompts[0].isActive = true;
                     this.activeEnVisionPromptId = this.enVisionPrompts[0].id;
                 } else {
@@ -620,6 +628,7 @@ class RulesConfigManager {
                 Object.keys(data.translate_prompts).forEach(key => {
                     const prompt = data.translate_prompts[key];
                     this.translatePrompts.push({
+                        original: prompt,
                         id: key,
                         name: key, // 使用键作为名称
                         content: prompt.content,
@@ -637,6 +646,7 @@ class RulesConfigManager {
                 videoKeys.forEach((key, index) => {
                     const prompt = data.video_prompts[key];
                     this.videoPrompts.push({
+                        original: prompt,
                         id: key,
                         name: prompt.name || key,
                         tags: prompt.tags || [],
@@ -649,7 +659,7 @@ class RulesConfigManager {
                 });
 
                 // 如果没有找到激活的视频反推规则，则激活第一个
-                if (!activeVideoId && this.videoPrompts.length > 0) {
+                if (activeVideoId !== null && !this.videoPrompts.some(p => p.isActive) && this.videoPrompts.length > 0) {
                     this.videoPrompts[0].isActive = true;
                     this.activeVideoPromptId = this.videoPrompts[0].id;
                 } else {
@@ -657,6 +667,7 @@ class RulesConfigManager {
                 }
             }
 
+            if (container) container.inert = false;
             // 备份初始状态
             this._backupState();
 
@@ -795,9 +806,10 @@ class RulesConfigManager {
                 nameGroup.innerHTML = `
                     <label class="settings-form-label">规则名称</label>
                     <div class="settings-input-wrapper">
-                        <input type="text" class="settings-input" value="${prompt.name}" disabled style="opacity: 0.7;" />
+                        <input type="text" class="settings-input" disabled style="opacity: 0.7;" />
                     </div>
                 `;
+                nameGroup.querySelector('input').value = prompt.name;
                 nameGroup.style.marginBottom = '10px';
 
                 // 创建内容编辑区
@@ -1064,6 +1076,11 @@ class RulesConfigManager {
 
                 // 创建规则内容多行输入框
                 const contentTextarea = createTextareaGroup('规则内容', tUI('请输入规则内容'));
+                nameInput.input.title = tUI('必填。请选择易于区分的名称，同类型内不能与已有规则冲突。');
+                typeSelect.group.title = tUI('决定规则用于提示词优化、中文反推、英文反推或视频反推。');
+                categoryComboBox.input.title = tUI('可留空，也可输入新分类；用于在规则列表中分组。');
+                showInSelectButton.group.title = tUI('分别控制规则出现在前端小助手和工作流节点的菜单中。');
+                contentTextarea.textarea.title = tUI('必填。写入模型应遵循的指令；保存编辑后还需保存外层规则管理器。');
                 contentTextarea.group.style.marginBottom = '0';
                 contentTextarea.group.style.flex = '1';
                 contentTextarea.group.style.display = 'flex';
@@ -1112,28 +1129,19 @@ class RulesConfigManager {
                         detail: "规则名称和内容不能为空",
                         life: 3000
                     });
-                    return;
+                    return false;
                 }
 
-                // 根据类型获取对应的数组
-                let targetArray;
-                if (type === 'expand') {
-                    targetArray = this.expandPrompts;
-                } else if (type === 'zhVision') {
-                    targetArray = this.zhVisionPrompts;
-                } else if (type === 'enVision') {
-                    targetArray = this.enVisionPrompts;
-                } else if (type === 'video') {
-                    targetArray = this.videoPrompts;
-                } else {
-                    logger.error(`未知的规则类型: ${type}`);
-                    return;
-                }
-
-                // 检查名称是否重复（排除编辑时的自身）
-                const isDuplicate = targetArray.some(p =>
-                    (p.name === name || p.id === name) && (!isEdit || p.id !== promptId)
-                );
+                const lists = { expand: this.expandPrompts, zhVision: this.zhVisionPrompts,
+                    enVision: this.enVisionPrompts, video: this.videoPrompts };
+                const prefix = { expand: 'expand_', zhVision: 'vision_zh_', enVision: 'vision_en_', video: 'video_' };
+                const targetArray = lists[type];
+                if (!targetArray || (isEdit && !editData)) return false;
+                // 「a b」和「a_b」会得到相同的 JSON 键，避免后者静默覆盖前者。
+                const newId = isEdit && type === defaultType && editData.name === name
+                    ? promptId : prefix[type] + name.replace(/\s+/g, '_');
+                const isDuplicate = targetArray.some(p => p !== editData &&
+                    (p.name === name || p.id === name || p.id === newId));
 
                 if (isDuplicate) {
                     app.extensionManager.toast.add({
@@ -1142,112 +1150,21 @@ class RulesConfigManager {
                         detail: `${tUI('规则名称')} "${name}" ${tUI('已存在')}`,
                         life: 3000
                     });
-                    return;
+                    return false;
                 }
 
-                if (isEdit) {
-                    // 编辑模式：更新现有数据
-                    if (editData) {
-                        // 如果类型发生变化，需要从原数组中移除，添加到新数组
-                        if (type !== defaultType) {
-                            // 从原数组中移除
-                            let originalArray;
-                            if (defaultType === 'expand') {
-                                originalArray = this.expandPrompts;
-                            } else if (defaultType === 'zhVision') {
-                                originalArray = this.zhVisionPrompts;
-                            } else if (defaultType === 'enVision') {
-                                originalArray = this.enVisionPrompts;
-                            }
-                            const index = originalArray.findIndex(p => p.id === promptId);
-                            if (index !== -1) {
-                                originalArray.splice(index, 1);
-                            }
-
-                            // 添加到新数组
-                            // 为不同类型的规则设置不同的ID前缀
-                            let newId;
-                            if (type === 'expand') {
-                                newId = 'expand_' + name.replace(/\s+/g, '_');
-                            } else if (type === 'zhVision') {
-                                newId = 'vision_zh_' + name.replace(/\s+/g, '_');
-                            } else if (type === 'enVision') {
-                                newId = 'vision_en_' + name.replace(/\s+/g, '_');
-                            } else {
-                                newId = this._generateId();
-                            }
-
-                            const newPrompt = {
-                                id: newId,
-                                name: name,
-                                category: category,
-                                showIn: showIn,
-                                content: promptContent,
-                                isActive: false,
-                                order: targetArray.length // 设置顺序为当前数组长度
-                            };
-                            targetArray.push(newPrompt);
-                            logger.debug(`跨类型编辑规则 | 原类型:${defaultType} | 新类型:${type} | 新ID:${newId}`);
-                        } else {
-                            // 同类型编辑，直接更新
-                            const oldName = editData.name;
-                            editData.name = name;
-                            editData.category = category;
-                            editData.showIn = showIn;
-                            editData.content = promptContent;
-
-                            // 如果名称发生了变化，则更新ID
-                            if (oldName !== name) {
-                                const oldId = editData.id;
-                                let newId;
-
-                                // 根据类型设置不同的ID前缀
-                                if (type === 'expand') {
-                                    newId = 'expand_' + name.replace(/\s+/g, '_');
-                                } else if (type === 'zhVision') {
-                                    newId = 'vision_zh_' + name.replace(/\s+/g, '_');
-                                } else if (type === 'enVision') {
-                                    newId = 'vision_en_' + name.replace(/\s+/g, '_');
-                                } else if (type === 'video') {
-                                    newId = 'video_' + name.replace(/\s+/g, '_');
-                                } else {
-                                    newId = name;
-                                }
-
-                                editData.id = newId;
-                                logger.debug(`更新规则ID | 类型:${type} | 旧ID:${oldId} | 新ID:${newId}`);
-                            }
-                        }
-                    }
+                const updated = { id: newId, name, category, showIn, content: promptContent };
+                if (isEdit && type === defaultType) {
+                    Object.assign(editData, updated);
                 } else {
-                    // 添加模式：创建新数据
-                    // 根据类型设置不同的ID前缀
-                    let newId;
-                    if (type === 'expand') {
-                        newId = 'expand_' + name.replace(/\s+/g, '_');
-                    } else if (type === 'zhVision') {
-                        newId = 'vision_zh_' + name.replace(/\s+/g, '_');
-                    } else if (type === 'enVision') {
-                        newId = 'vision_en_' + name.replace(/\s+/g, '_');
-                    } else if (type === 'video') {
-                        newId = 'video_' + name.replace(/\s+/g, '_');
-                    } else {
-                        newId = name;
+                    if (isEdit) {
+                        const originalArray = lists[defaultType];
+                        const index = originalArray.indexOf(editData);
+                        if (index === -1) return false;
+                        originalArray.splice(index, 1);
                     }
-
-                    const newPrompt = {
-                        id: newId,
-                        name: name,
-                        category: category,
-                        showIn: showIn,
-                        content: promptContent,
-                        isActive: false, // 默认不激活
-                        order: targetArray.length // 设置顺序为当前数组长度，确保添加到末尾
-                    };
-                    targetArray.push(newPrompt);
-
-                    // 输出调试信息
-                    logger.debug(`添加新规则 | 类型:${type} | ID:${newId} | 顺序:${newPrompt.order} | 数组长度:${targetArray.length}`);
+                    targetArray.push({ ...editData, ...updated, isActive: false,
+                        order: (targetArray.at(-1)?.order ?? -1) + 1 });
                 }
 
                 // 标记为已修改
@@ -1410,8 +1327,9 @@ class RulesConfigManager {
                 content.appendChild(confirmMessage);
             },
             onSave: () => {
-                // 从数组中删除规则
-                dataArray.splice(index, 1);
+                const current = dataArray.findIndex(p => p.id === promptId);
+                if (current === -1) return;
+                dataArray.splice(current, 1);
 
                 // 标记为已修改
                 this._setDirty();
@@ -1436,12 +1354,14 @@ class RulesConfigManager {
 
             // 构建系统规则配置（保留版本号）
             const systemPrompts = {
+                ...this.systemPrompts,
                 __config_version: configVersion,
                 expand_prompts: {},
                 translate_prompts: {},
                 vision_prompts: {},
                 video_prompts: {},
                 active_prompts: {
+                    ...this.systemPrompts?.active_prompts,
                     expand: null,
                     vision_zh: null,
                     vision_en: null,
@@ -1452,6 +1372,7 @@ class RulesConfigManager {
             // 添加翻译规则（从 this.translatePrompts 动态构建）
             (this.translatePrompts || []).forEach(prompt => {
                 systemPrompts.translate_prompts[prompt.id] = {
+                    ...prompt.original,
                     role: prompt.role || 'system',
                     content: prompt.content
                 };
@@ -1464,11 +1385,12 @@ class RulesConfigManager {
             // 添加扩写规则，并记录激活的规则ID
             orderedExpandPrompts.forEach(prompt => {
                 systemPrompts.expand_prompts[prompt.id] = {
+                    ...prompt.original,
                     name: prompt.name,
                     tags: prompt.tags || [],
                     category: prompt.category || '',
                     showIn: prompt.showIn || ['frontend', 'node'],
-                    role: "system",
+                    role: prompt.original?.role || 'system',
                     content: prompt.content
                 };
 
@@ -1480,7 +1402,7 @@ class RulesConfigManager {
             });
 
             // 如果没有找到激活的扩写规则，使用实例属性中保存的ID
-            if (!systemPrompts.active_prompts.expand && this.activeExpandPromptId) {
+            if (!systemPrompts.active_prompts.expand && this.expandPrompts.some(p => p.id === this.activeExpandPromptId)) {
                 systemPrompts.active_prompts.expand = this.activeExpandPromptId;
                 logger.debug(`使用实例属性中的提示词优化规则ID: ${this.activeExpandPromptId}`);
             }
@@ -1492,11 +1414,12 @@ class RulesConfigManager {
             // 添加中文反推规则
             orderedZhVisionPrompts.forEach(prompt => {
                 systemPrompts.vision_prompts[prompt.id] = {
+                    ...prompt.original,
                     name: prompt.name,
                     tags: prompt.tags || [],
                     category: prompt.category || '',
                     showIn: prompt.showIn || ['frontend', 'node'],
-                    role: "system",
+                    role: prompt.original?.role || 'system',
                     content: prompt.content
                 };
 
@@ -1508,7 +1431,7 @@ class RulesConfigManager {
             });
 
             // 如果没有找到激活的中文反推规则，使用实例属性中保存的ID
-            if (!systemPrompts.active_prompts.vision_zh && this.activeZhVisionPromptId) {
+            if (!systemPrompts.active_prompts.vision_zh && this.zhVisionPrompts.some(p => p.id === this.activeZhVisionPromptId)) {
                 systemPrompts.active_prompts.vision_zh = this.activeZhVisionPromptId;
                 logger.debug(`使用实例属性中的中文反推规则ID: ${this.activeZhVisionPromptId}`);
             }
@@ -1516,11 +1439,12 @@ class RulesConfigManager {
             // 添加英文反推规则
             orderedEnVisionPrompts.forEach(prompt => {
                 systemPrompts.vision_prompts[prompt.id] = {
+                    ...prompt.original,
                     name: prompt.name,
                     tags: prompt.tags || [],
                     category: prompt.category || '',
                     showIn: prompt.showIn || ['frontend', 'node'],
-                    role: "system",
+                    role: prompt.original?.role || 'system',
                     content: prompt.content
                 };
 
@@ -1532,7 +1456,7 @@ class RulesConfigManager {
             });
 
             // 如果没有找到激活的英文反推规则，使用实例属性中保存的ID
-            if (!systemPrompts.active_prompts.vision_en && this.activeEnVisionPromptId) {
+            if (!systemPrompts.active_prompts.vision_en && this.enVisionPrompts.some(p => p.id === this.activeEnVisionPromptId)) {
                 systemPrompts.active_prompts.vision_en = this.activeEnVisionPromptId;
                 logger.debug(`使用实例属性中的英文反推规则ID: ${this.activeEnVisionPromptId}`);
             }
@@ -1541,11 +1465,12 @@ class RulesConfigManager {
             const orderedVideoPrompts = [...(this.videoPrompts || [])].sort((a, b) => a.order - b.order);
             orderedVideoPrompts.forEach(prompt => {
                 systemPrompts.video_prompts[prompt.id] = {
+                    ...prompt.original,
                     name: prompt.name,
                     tags: prompt.tags || [],
                     category: prompt.category || '',
                     showIn: prompt.showIn || ['frontend', 'node'],
-                    role: "system",
+                    role: prompt.original?.role || 'system',
                     content: prompt.content
                 };
 
@@ -1557,7 +1482,7 @@ class RulesConfigManager {
             });
 
             // 如果没有找到激活的视频反推规则，使用实例属性中保存的ID
-            if (!systemPrompts.active_prompts.video && this.activeVideoPromptId) {
+            if (!systemPrompts.active_prompts.video && this.videoPrompts.some(p => p.id === this.activeVideoPromptId)) {
                 systemPrompts.active_prompts.video = this.activeVideoPromptId;
                 logger.debug(`使用实例属性中的视频反推规则ID: ${this.activeVideoPromptId}`);
             }

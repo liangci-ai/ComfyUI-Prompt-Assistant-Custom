@@ -11,7 +11,7 @@
 | 本仓库 | <https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom> |
 | 本仓库维护者 | **liangci-ai** |
 | 上游基线 | 版本 `2.0.6`，commit `9e1c6f2` |
-| 本仓库版本 | `2.1.0` |
+| 本仓库版本 | `2.3.0` |
 | 首次修改并发布 | 2026-11-04 |
 
 ## 1. 修改声明（GPLv3 §5(a)）

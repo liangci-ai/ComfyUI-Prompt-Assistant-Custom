@@ -26,10 +26,8 @@ from ..utils.common import (
 )
 from ..services.thinking_control import (
     THINKING_LEVEL_DEFAULT,
-    THINKING_LEVEL_OFF,
     THINKING_LEVELS,
-    build_thinking_suppression,
-    resolve_thinking_params,
+    service_thinking,
 )
 from .base import LLMNodeBase
 
@@ -59,7 +57,7 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
                     default="",
                     multiline=True,
                     placeholder="Input text to translate...",
-                    tooltip="要翻译的文本，接上游节点输出的提示词，也可以直接在这里输入",
+                    tooltip="连接上游 STRING 输出，提供要翻译的文本。",
                 ),
                 io.Combo.Input(
                     "target_language",
@@ -73,7 +71,7 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
                     default=default_service,
                     tooltip=(
                         "翻译使用的服务。选「百度翻译」时走百度翻译接口，"
-                        "选其他项时走对应的大语言模型；也可以在翻译按钮上右键切换"
+                        "选其他项时走对应的大语言模型；在设置中的 API 管理器配置服务"
                     ),
                 ),
                 # Ollama 自动释放显存
@@ -82,7 +80,7 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
                     "thinking_level",
                     options=THINKING_LEVELS,
                     default=THINKING_LEVEL_DEFAULT,
-                    tooltip="控制本次调用是否开启模型思考以及思考强度。「默认」= 完全不发送思考相关参数，由服务商与模型自己决定；「关闭」= 走关闭逻辑（发送抑制参数，必要时附加「不要思考」的提示词指令）；低 / 中 / 高 / 超高 会按该模型在 API 管理器里设置的「思考参数风格」翻译成 reasoning_effort、thinking.budget_tokens、thinkingConfig 等参数。某个模型能用哪几档由你在「API 管理器 → 右键模型 → 修改模型参数设置」里勾选。",
+                    tooltip="「默认」不发送思考参数；「关闭」会尽量关闭思考。低 / 中 / 高 / 超高 / max / ultra 按模型的思考参数风格发送，部分档位可能映射到相同参数。可在「API 管理器 → 右键模型 → 修改模型参数设置」里勾选可用档位。百度翻译不使用思考参数。",
                 ),
                 io.Boolean.Input(
                     "ollama_auto_unload",
@@ -98,8 +96,7 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
                     max=0xffffffffffffffff,
                     control_after_generate=True,
                     tooltip=(
-                        "翻译本身不是随机的，这个值只用于判断是否重跑："
-                        "改成非固定值（randomize 等）会强制重新执行"
+                        "改变种子会让 ComfyUI 重新执行；种子不发送给模型，不保证相同回答。"
                     ),
                 ),
             ],
@@ -132,7 +129,9 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
             translate_service,
             bool(ollama_auto_unload),
             seed,
-            thinking_level
+            thinking_level,
+            cls._model_fingerprint(translate_service, 'llm'),
+            None if translate_service in ('百度翻译', '百度', 'baidu') else cls._rule_fingerprint('translate'),
         ))
         return input_hash
 
@@ -149,8 +148,8 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
         if not text:
             return "auto"
 
-        # 检查是否为纯英文（只包含 ASCII 可打印字符）
-        is_pure_english = bool(re.fullmatch(r'[ -~]+', text))
+        # 多行英文提示词的换行和制表符不应触发同语种翻译。
+        is_pure_english = bool(re.fullmatch(r'[ -~\r\n\t]+', text))
         # 检查是否包含中文字符
         contains_chinese = cls._contains_chinese(text)
 
@@ -188,17 +187,7 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
                    thinking_level=None):
         """使用 LLM 翻译服务"""
         # ---构建 provider_config---
-        llm_models = service.get('llm_models', [])
-        target_model = None
-
-        if model_name:
-            target_model = next((m for m in llm_models if m.get('name') == model_name), None)
-
-        if not target_model:
-            target_model = next(
-                (m for m in llm_models if m.get('is_default')),
-                llm_models[0] if llm_models else None
-            )
+        target_model = cls._selected_model(service, 'llm', model_name)
 
         if not target_model:
             return None, {"success": False, "error": f"Service {service_display_name} has no available models"}
@@ -222,13 +211,8 @@ class PromptTranslate(LLMNodeBase, io.ComfyNode):
 
         # 检查是否关闭思维链
         model_full_name = provider_config.get('model')
-        disable_thinking_enabled = (str(thinking_level or '').strip() == THINKING_LEVEL_OFF)  # 「关闭」档 = 旧版「关闭思维链」开关打开时的效果；其它档位一律不干预
-        thinking_extra = resolve_thinking_params(
-            service_id, model_full_name,
-            disable_thinking=disable_thinking_enabled,
-            level=thinking_level,
-        )
-        model_display = format_model_with_thinking(model_full_name, bool(thinking_extra))
+        thinking_disabled, _ = service_thinking(service, model_full_name, 'llm', thinking_level)
+        model_display = format_model_with_thinking(model_full_name, thinking_disabled)
 
         # 获取服务显示名称
         service_display_name = service.get('name', service_id)

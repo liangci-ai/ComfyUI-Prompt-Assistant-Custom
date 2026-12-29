@@ -3,6 +3,7 @@
  * 统一管理历史记录和标签的本地缓存
  */
 
+import { app } from '../../../../scripts/app.js';
 import { logger } from '../utils/logger.js';
 import { PromptFormatter } from "../utils/promptFormatter.js";
 
@@ -95,14 +96,19 @@ class CacheService {
  */
 class HistoryCacheService {
     // 添加撤销/重做状态记录
-    static undoStates = new Map(); // 格式: { "nodeId_inputId": { currentIndex: number, records: array } }
+    static undoStates = new Map();
+
+    static _undoKey(nodeId, inputId) {
+        return JSON.stringify([app.graph?._workflow_id || 'unknown', nodeId, inputId]);
+    }
 
     /**
      * 获取所有历史记录
      */
     static getAllHistory() {
         const key = CACHE_CONFIG.HISTORY_CACHE_KEY;
-        return CacheService.get(key) || [];
+        const history = CacheService.get(key);
+        return Array.isArray(history) ? history.filter(item => item && typeof item.content === 'string') : [];
     }
 
     /**
@@ -110,7 +116,7 @@ class HistoryCacheService {
      */
     static saveAllHistory(history) {
         const key = CACHE_CONFIG.HISTORY_CACHE_KEY;
-        CacheService.set(key, history);
+        return CacheService.set(key, history);
     }
 
     /**
@@ -168,12 +174,12 @@ class HistoryCacheService {
     static getInputHistory(nodeId, inputId, oldToNew = false) {
         try {
             const allHistory = this.getAllHistory();
-            const workflowId = app.graph?._workflow_id;
+            const workflowId = app.graph?._workflow_id || 'unknown';
 
             const filtered = allHistory.filter(item =>
                 item.node_id === nodeId &&
                 item.input_id === inputId &&
-                (!workflowId || item.workflow_id === workflowId) // 如果有workflowId，则匹配
+                item.workflow_id === workflowId
             );
             // 根据参数决定排序方向
             return filtered.sort((a, b) =>
@@ -263,7 +269,9 @@ class HistoryCacheService {
             const allHistory = this.getAllHistory();
 
             // 获取当前节点和输入框的历史记录
+            const workflowId = app.graph?._workflow_id || 'unknown';
             const nodeHistory = allHistory.filter(item =>
+                item.workflow_id === workflowId &&
                 item.node_id === historyItem.node_id &&
                 item.input_id === historyItem.input_id
             );
@@ -280,12 +288,12 @@ class HistoryCacheService {
 
             // 创建新的历史记录
             const newItem = {
-                workflow_id: app.graph?._workflow_id || 'unknown',
+                workflow_id: workflowId,
                 node_id: historyItem.node_id,
                 input_id: historyItem.input_id,
                 content: content,
                 operation_type: historyItem.operation_type || null,
-                timestamp: Date.now() + 1, // 确保时间戳唯一
+                timestamp: Math.max(Date.now(), ...allHistory.map(item => (Number(item.timestamp) || 0) + 1)),
                 request_id: historyItem.request_id || null
             };
 
@@ -293,7 +301,7 @@ class HistoryCacheService {
             allHistory.push(newItem);
 
             // 限制每个节点的历史记录数量
-            const currentNodeHistory = allHistory.filter(item => item.node_id === historyItem.node_id);
+            const currentNodeHistory = allHistory.filter(item => item.workflow_id === workflowId && item.node_id === historyItem.node_id);
             if (currentNodeHistory.length > CACHE_CONFIG.MAX_HISTORY_PER_NODE) {
                 // 按时间戳排序
                 currentNodeHistory.sort((a, b) => b.timestamp - a.timestamp);
@@ -301,7 +309,7 @@ class HistoryCacheService {
                 const cutoffTimestamp = currentNodeHistory[CACHE_CONFIG.MAX_HISTORY_PER_NODE - 1].timestamp;
                 // 移除旧记录
                 const filteredHistory = allHistory.filter(item =>
-                    item.node_id !== historyItem.node_id ||
+                    item.workflow_id !== workflowId || item.node_id !== historyItem.node_id ||
                     item.timestamp >= cutoffTimestamp
                 );
                 allHistory.length = 0;
@@ -315,9 +323,7 @@ class HistoryCacheService {
                 allHistory.length = CACHE_CONFIG.MAX_HISTORY_GLOBAL;
             }
 
-            this.saveAllHistory(allHistory);
-            // logger.debug(`历史缓存 | 添加历史 | 节点:${historyItem.node_id} | 内容长度:${content.length}`);
-            return true;
+            return this.saveAllHistory(allHistory);
         } catch (error) {
             logger.error(`历史缓存 | 添加历史失败 | 错误:${error.message}`);
             return false;
@@ -329,7 +335,7 @@ class HistoryCacheService {
      */
     static initUndoState(nodeId, inputId, currentContent) {
         try {
-            const key = `${nodeId}_${inputId}`;
+            const key = this._undoKey(nodeId, inputId);
 
             // 获取该输入框的历史记录（从旧到新）
             const inputHistory = this.getInputHistory(nodeId, inputId, true);
@@ -355,7 +361,7 @@ class HistoryCacheService {
      */
     static undo(nodeId, inputId) {
         try {
-            const key = `${nodeId}_${inputId}`;
+            const key = this._undoKey(nodeId, inputId);
             const state = this.undoStates.get(key);
 
             if (!state) {
@@ -397,7 +403,7 @@ class HistoryCacheService {
      */
     static redo(nodeId, inputId) {
         try {
-            const key = `${nodeId}_${inputId}`;
+            const key = this._undoKey(nodeId, inputId);
             const state = this.undoStates.get(key);
 
             if (!state) {
@@ -439,9 +445,9 @@ class HistoryCacheService {
      */
     static canUndo(nodeId, inputId) {
         try {
-            const key = `${nodeId}_${inputId}`;
+            const key = this._undoKey(nodeId, inputId);
             const state = this.undoStates.get(key);
-            return state && state.currentIndex > 0;
+            return !!state && state.currentIndex > 0;
         } catch (error) {
             logger.error(`历史缓存 | 检查撤销状态失败 | 节点:${nodeId} | 输入框:${inputId} | 错误:${error.message}`);
             return false;
@@ -453,7 +459,7 @@ class HistoryCacheService {
      */
     static canRedo(nodeId, inputId) {
         try {
-            const key = `${nodeId}_${inputId}`;
+            const key = this._undoKey(nodeId, inputId);
             const state = this.undoStates.get(key);
             if (!state) return false;
 
@@ -471,7 +477,7 @@ class HistoryCacheService {
     static clearAllHistory() {
         try {
             // 清除所有历史记录
-            this.saveAllHistory([]);
+            if (!this.saveAllHistory([])) return;
             // 清除所有撤销状态
             this.undoStates.clear();
             // logger.debug("历史缓存 | 清除所有历史");
@@ -489,14 +495,16 @@ class HistoryCacheService {
             const allHistory = this.getAllHistory();
 
             // 过滤出不属于该节点的记录
-            const filteredHistory = allHistory.filter(item => item.node_id !== nodeId);
+            const workflowId = app.graph?._workflow_id || 'unknown';
+            const filteredHistory = allHistory.filter(item => item.workflow_id !== workflowId || item.node_id !== nodeId);
 
             // 保存过滤后的历史记录
-            this.saveAllHistory(filteredHistory);
+            if (!this.saveAllHistory(filteredHistory)) return;
 
             // 清除该节点的撤销状态
             for (const [key] of this.undoStates) {
-                if (key.startsWith(nodeId + "_")) {
+                const [workflow, node] = JSON.parse(key);
+                if (workflow === workflowId && node === nodeId) {
                     this.undoStates.delete(key);
                 }
             }
@@ -515,7 +523,10 @@ class HistoryCacheService {
         try {
             const allHistory = this.getAllHistory();
             const filteredHistory = allHistory.filter(item => item.workflow_id !== workflowId);
-            this.saveAllHistory(filteredHistory);
+            if (!this.saveAllHistory(filteredHistory)) return;
+            for (const key of this.undoStates.keys()) {
+                if (JSON.parse(key)[0] === workflowId) this.undoStates.delete(key);
+            }
             // logger.debug(`历史缓存 | 清除工作流历史 | 工作流ID:${workflowId}`);
         } catch (error) {
             logger.error(`历史缓存 | 清除工作流历史失败 | 工作流ID:${workflowId} | 错误:${error.message}`);
@@ -537,7 +548,7 @@ class HistoryCacheService {
 
         if (success) {
             // 更新撤销状态
-            const key = `${nodeId}_${inputId}`;
+            const key = this._undoKey(nodeId, inputId);
             const state = this.undoStates.get(key) || {
                 currentIndex: 0,
                 currentContent: content,

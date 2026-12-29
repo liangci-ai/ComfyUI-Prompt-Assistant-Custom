@@ -2755,7 +2755,9 @@ body.column-resizing * {
 
 /* 当包含模型参数表单时,使用更大的宽度 */
 .pa-confirm-popup-content:has(.model-params-form) {
-    min-width: 480px;
+    min-width: 0;
+    width: min(560px, calc(100vw - 24px));
+    box-sizing: border-box;
 }
 
 /* ---消息区域--- */
@@ -4284,8 +4286,9 @@ th .pa-trans-text {
 }
 /* 模型参数气泡加入了「思考档位」后可能变高，超高时内部滚动而不是被截断 */
 .pa-confirm-popup-content:has(.model-params-form) {
-    max-height: calc(100vh - 170px);
+    max-height: calc(100vh - 40px);
     overflow-y: auto;
+    overscroll-behavior: contain;
 }
 
 /* ===================== 模型级「思考参数风格」（API 管理器 → 模型参数设置） ===================== */
@@ -4323,4 +4326,68 @@ th .pa-trans-text {
 .pa-thinking-style-select option {
     background-color: var(--p-select-overlay-background, #222222);
     color: var(--p-text-color, #e5e5e5);
+}
+
+.model-params-form .pa-caption-policy {
+    flex: 1 0 100%;
+    min-width: 0;
+    padding: 10px 12px;
+    border: 1px solid var(--border-default, #555);
+    border-radius: 9px;
+    box-sizing: border-box;
+    background: color-mix(in srgb, currentColor 4%, transparent);
+}
+.pa-caption-policy label {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-weight: 600;
+    font-size: 13px;
+}
+.pa-caption-policy select { width: 50%; min-width: 0; }
+.pa-caption-policy.is-minimal { border-color: var(--p-primary-500, #4a9eff); }
+.pa-caption-hint { margin-top: 6px; font-size: 12px; line-height: 1.5; white-space: normal; opacity: .84; }
+.pa-thinking-level-tag:disabled { opacity: .75; cursor: default; }
+.model-params-form .pa-thinking-style-select:disabled { opacity: .75; cursor: default; }
+.pa-confirm-popup-content:has(.model-params-form) .pa-confirm-popup-footer {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    padding-block: 8px;
+    background: var(--p-dialog-background, var(--comfy-menu-bg, #18181b));
+}
+.model-params-form .pa-model-thinking-style { min-width: 0; }
+.pa-model-thinking-style .pa-model-thinking-levels-title { display: flex; align-items: center; gap: 7px; }
+.pa-model-thinking-style .pa-style-info {
+    display: inline-grid; place-items: center; width: 20px; height: 20px;
+    font: 700 14px/1 sans-serif; padding: 0; border: 1px solid currentColor;
+    border-radius: 50%; cursor: pointer; color: var(--p-primary-400, #75baff);
+    background: transparent;
+}
+.pa-style-info:is(:hover, :focus-visible, [aria-expanded="true"]) {
+    outline: 2px solid color-mix(in srgb, currentColor 35%, transparent);
+    background: color-mix(in srgb, currentColor 14%, transparent);
+}
+.pa-style-guide {
+    margin-block: 10px 4px; padding: 12px; border-radius: 9px; text-align: start;
+    background: color-mix(in srgb, currentColor 5%, transparent);
+    color: var(--p-dialog-color, inherit); font-size: 13px; line-height: 1.55;
+    overflow-wrap: anywhere; white-space: normal;
+}
+.pa-style-guide p { margin: 0 0 8px; }
+.pa-style-guide strong { display: block; margin-block: 12px 4px; }
+.pa-style-guide dl { display: grid; grid-template-columns: minmax(70px, 26%) minmax(0, 1fr); margin-block: 8px; }
+.pa-style-guide :is(dt, dd) { margin: 0; padding: 5px 3px; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
+.pa-style-guide dd { font: 12px/1.6 Consolas, monospace; user-select: text; }
+.model-params-form .pa-thinking-level-tag { padding-inline: 9px; }
+.model-params-form .pa-thinking-level-tag:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* Independent reading window: no full-screen wrapper, backdrop or canvas listener. */
+iframe.pa-usage-guide {
+    position: fixed; z-index: 10211; box-sizing: border-box; pointer-events: auto;
+    margin: 0; padding: 0; border: 1px solid var(--pa-dialog-border-color);
+    background: var(--pa-dialog-background, #222); color: var(--pa-dialog-color);
+    --pa-guide-bg: var(--pa-dialog-background, #222); --pa-guide-fg: var(--pa-dialog-color, #eee);
+    border-radius: 10px; box-shadow: var(--pa-dialog-shadow);
 }

@@ -1,7 +1,7 @@
 > # ⚠️ Community fork — not the official repository
 >
 > - **Original author:** [yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant)
-> - **This repository:** [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) — version `2.1.0`, based on upstream `2.0.6` (commit `9e1c6f2`)
+> - **This repository:** [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) — version `2.3.0`, based on upstream `2.0.6` (commit `9e1c6f2`)
 > - **What changed:** [CHANGELOG.md](CHANGELOG.md) (image compression switch, max_tokens controls, settings-dialog UI fixes, rewritten tooltips, 12-language locale sync …)
 > - **License:** [GPL-3.0](LICENSE), same as upstream; no additional restrictions.
 > - **Issues:** please report problems of **this fork** to [this repo's Issues](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues) — do not bother the original author.

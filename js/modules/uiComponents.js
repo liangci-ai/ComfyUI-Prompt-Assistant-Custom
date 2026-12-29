@@ -213,6 +213,7 @@ export function createSettingsDialog(options) {
             renderNotice = null,
             onSave,
             onCancel = null,
+            hasUnsavedChanges = null,
             onClose = null,  // 关闭回调（无论保存还是取消都会调用）
             isConfirmDialog = false,
             saveButtonText = tUI('保存'),
@@ -232,7 +233,7 @@ export function createSettingsDialog(options) {
             // 与弹窗同理：遮罩挂在 body 上，标注为可关闭层，避免点击遮罩时把底下的
             // ComfyUI 原生设置弹窗当成“外部点击”关掉（否则点关闭会连开着的设置框一起关）
             overlay.setAttribute('data-dismissable-layer', '');
-            document.body.appendChild(overlay);
+            // 内容构建成功后再挂载，避免构建失败留下遮罩。
         }
 
 
@@ -267,7 +268,11 @@ export function createSettingsDialog(options) {
 
         // 内部关闭函数：关闭弹窗并调用 onClose 回调
         let stopContentLocalization = null;
+        let saving = false;
+        let closed = false;
         const closeDialog = () => {
+            if (closed) return;
+            closed = true;
             if (stopContentLocalization) {
                 stopContentLocalization();
                 stopContentLocalization = null;
@@ -283,58 +288,38 @@ export function createSettingsDialog(options) {
 
         // 处理关闭弹窗的逻辑
         const handleCloseModal = async (saveAction) => {
-            // 如果是保存操作，直接保存并关闭，不弹出确认对话框
+            if (closed || saving) return;
             if (saveAction) {
+                saving = true;
+                saveButton.disabled = true;
                 try {
-                    await onSave(content);
-                    closeDialog();
+                    if (await onSave?.(content) !== false) closeDialog();
                 } catch (error) {
                     app.extensionManager.toast.add({
-                        severity: "error",
-                        summary: tUI("保存失败"),
-                        detail: error.message,
-                        life: 3000
+                        severity: 'error', summary: tUI('保存失败'), detail: error.message, life: 3000
                     });
+                } finally {
+                    saving = false;
+                    if (!closed) saveButton.disabled = false;
                 }
                 return;
             }
 
-            // 只有在表单被修改、不是确认对话框、且未提供 onCancel 时才显示确认对话框
-            // 如果提供了 onCancel，表示调用者选择跳过二次确认
-            if (isFormModified && !isConfirmDialog && !onCancel) {
-                // 创建确认对话框
+            const discard = () => {
+                if (onCancel?.() !== false) closeDialog();
+            };
+            if (!isConfirmDialog && (hasUnsavedChanges ? hasUnsavedChanges() : !hideFooter && isFormModified && !onCancel)) {
                 createSettingsDialog({
-                    title: tUI('确认操作'),
-                    isConfirmDialog: true,
-                    saveButtonText: tUI('返回'),
-                    saveButtonIcon: 'pi-undo',
-                    cancelButtonText: tUI('关闭'),
-                    renderContent: (content) => {
-                        content.style.textAlign = 'center';
-                        content.style.padding = '1rem';
-
-                        const confirmMessage = document.createElement('p');
-                        confirmMessage.textContent = tUI('配置已修改，是否保存？');
-                        confirmMessage.style.margin = '0';
-                        confirmMessage.style.fontSize = '1rem';
-
-                        content.appendChild(confirmMessage);
-                    },
-                    onSave: () => {
-                        // 返回按钮只关闭确认对话框，不执行保存操作
-                        // 这里不需要做任何操作，因为默认的对话框关闭逻辑会在点击按钮后执行
-                    },
-                    onCancel: () => {
-                        // 关闭主对话框
-                        closeDialog();
-                    }
+                    title: tUI('确认操作'), isConfirmDialog: true, dialogClassName: 'confirm-dialog',
+                    saveButtonText: tUI('放弃更改'), saveButtonIcon: 'pi-trash', isDangerButton: true,
+                    cancelButtonText: tUI('返回'),
+                    renderContent: (body) => { body.textContent = tUI('有未保存的更改，确定要放弃吗？'); },
+                    onSave: discard
                 });
+            } else if (isConfirmDialog) {
+                closeDialog(); // 右上角关闭不触发其他操作
             } else {
-                // 没有修改或是确认对话框或有 onCancel，直接关闭
-                if (onCancel && !isConfirmDialog) {
-                    onCancel();
-                }
-                closeDialog();
+                discard();
             }
         };
 
@@ -459,7 +444,7 @@ export function createSettingsDialog(options) {
         // 为不同类型的对话框设置不同的关闭行为
         if (isConfirmDialog) {
             cancelButton.onclick = () => {
-                // 对于确认对话框，"关闭"按钮应执行onCancel回调（该回调负责关闭主窗口），然后关闭自己
+                if (closed || saving) return;
                 if (onCancel) {
                     onCancel();
                 }
@@ -478,32 +463,7 @@ export function createSettingsDialog(options) {
             ? 'p-button p-component p-button-danger'
             : 'p-button p-component';
         saveButton.innerHTML = `<span class="p-button-icon-left pi ${saveButtonIcon}"></span><span class="p-button-label">${saveButtonText}</span>`;
-        saveButton.onclick = () => {
-            // 如果是确认对话框中的返回按钮，直接关闭确认对话框
-            if (isConfirmDialog) {
-                try {
-                    // 对于确认对话框，先执行onSave回调，然后关闭弹窗
-                    const result = onSave && onSave(content);
-                    // 如果onSave返回Promise，等待其完成
-                    if (result instanceof Promise) {
-                        result.then(() => {
-                            closeDialog();
-                        }).catch(error => {
-                            logger.error(`确认对话框处理失败: ${error.message}`);
-                            closeDialog();
-                        });
-                    } else {
-                        // 普通返回值，直接关闭
-                        closeDialog();
-                    }
-                } catch (error) {
-                    logger.error(`确认对话框处理失败: ${error.message}`);
-                    closeDialog();
-                }
-            } else {
-                handleCloseModal(true);
-            }
-        };
+        saveButton.onclick = () => handleCloseModal(true);
 
         footer.appendChild(cancelButton);
         footer.appendChild(saveButton);
@@ -586,13 +546,19 @@ export function createSettingsDialog(options) {
 
         // 动态计算 z-index，确保始终在 ComfyUI 弹窗之上
         // 必须在 appendChild 之前设置，否则动画起始帧会使用 CSS 静态值
-        const baseZIndex = getComfyUIDialogZIndex() + 10;
+        const parent = isConfirmDialog && [...document.querySelectorAll('.pa-settings-root:not(.modal-hide)')].at(-1);
+        const baseZIndex = Math.max(getComfyUIDialogZIndex() + 10, parent ? Number(parent.style.zIndex) + 2 : 0);
+        if (parent) {
+            parent.inert = true;
+            modal._paParent = parent;
+        }
         modal.style.zIndex = baseZIndex;
         if (overlay) {
             overlay.style.zIndex = baseZIndex - 1;
         }
 
         // 显示弹窗和遮罩层
+        if (overlay) document.body.appendChild(overlay);
         document.body.appendChild(modal);
         syncPanelFocus();
 
@@ -631,6 +597,8 @@ export function createSettingsDialog(options) {
 export function closeModalWithAnimation(modal, overlay) {
     if (activeTip && modal.contains(activeTip.target)) activeTip.hide();
     // 添加关闭动画类
+    if (modal._paParent) modal._paParent.inert = false;
+    modal.inert = true;
     modal.classList.remove('modal-show');
     modal.classList.add('modal-hide');
     if (overlay) {
@@ -1613,12 +1581,13 @@ export function createConfirmPopup(options) {
             : 'p-button p-component p-button-sm';
         confirmButton.innerHTML = `<span class="p-button-icon-left pi pi-check"></span><span class="p-button-label">${tUI(confirmLabel, confirmLabel)}</span>`;
         confirmButton.onclick = async () => {
+            if (confirmButton.disabled || closing) return;
+            confirmButton.disabled = true;
             try {
-                if (onConfirm) {
-                    await onConfirm(formContainer);
-                }
-                closePopup();
+                if (await onConfirm?.(formContainer) === false) confirmButton.disabled = false;
+                else closePopup();
             } catch (error) {
+                confirmButton.disabled = false;
                 logger.error('确认操作失败', error);
                 // 如果确认操作失败，不关闭气泡框
             }
@@ -1642,11 +1611,14 @@ export function createConfirmPopup(options) {
             : 'p-button p-component p-button-sm';
         confirmButton.innerHTML = `<span class="p-button-icon-left pi pi-check"></span><span class="p-button-label">${tUI(confirmLabel, confirmLabel)}</span>`;
         confirmButton.onclick = async () => {
+            if (confirmButton.disabled || closing) return;
+            confirmButton.disabled = true;
             try {
                 // 将表单容器传递给 onConfirm 回调
-                await onConfirm(formContainer);
-                closePopup();
+                if (await onConfirm(formContainer) === false) confirmButton.disabled = false;
+                else closePopup();
             } catch (error) {
+                confirmButton.disabled = false;
                 logger.error('确认操作失败', error);
                 // 如果确认操作失败，不关闭气泡框
             }
@@ -1667,15 +1639,21 @@ export function createConfirmPopup(options) {
     const stopPopupLocalization = observeLocalizedMutations(popup);
 
     // 关闭气泡框的函数
+    let closing = false;
+    let observer;
     const closePopup = () => {
+        if (closing) return;
+        closing = true;
+        observer?.disconnect();
+        window.removeEventListener('resize', positionPopup);
+        document.removeEventListener('click', handleOutsideClick, true);
+        popup.style.pointerEvents = 'none';
         stopPopupLocalization();
         popup.classList.add('pa-confirm-popup-hide');
         setTimeout(() => {
             if (popup.parentNode) {
                 popup.parentNode.removeChild(popup);
             }
-            // 移除点击外部关闭的事件监听
-            document.removeEventListener('click', handleOutsideClick, true);
         }, 200);
     };
 
@@ -1692,7 +1670,8 @@ export function createConfirmPopup(options) {
     // ---定位气泡框---
     const positionPopup = () => {
         const targetRect = target.getBoundingClientRect();
-        const popupRect = popup.getBoundingClientRect();
+        // Initial scale(.9) must not shrink the measured bounds.
+        const popupRect = { width: popup.offsetWidth, height: popup.offsetHeight };
         const margin = 10;
         const gap = 12; // 气泡与目标之间的间隙
         const viewportWidth = window.innerWidth;
@@ -1826,12 +1805,18 @@ export function createConfirmPopup(options) {
 
     // 定位气泡框
     requestAnimationFrame(() => {
+        if (closing || !popup.isConnected) return;
         positionPopup();
+        if (formContainer?.classList.contains('model-params-form')) {
+            observer = new ResizeObserver(positionPopup);
+            observer.observe(content);
+            window.addEventListener('resize', positionPopup);
+        }
         popup.classList.add('pa-confirm-popup-show');
 
         // 延迟添加外部点击监听，防止立即触发
         setTimeout(() => {
-            document.addEventListener('click', handleOutsideClick, true);
+            if (!closing) document.addEventListener('click', handleOutsideClick, true);
         }, 100);
     });
 
@@ -2517,7 +2502,7 @@ export function createSplitButton(options) {
     menuList.className = 'pa-context-menu-list';
     menuList.setAttribute('role', 'menu');
     menuPanel.appendChild(menuList);
-    document.body.appendChild(menuPanel);
+    let closeTimer;
 
     let currentItems = items;
     let isOpen = false;
@@ -2556,10 +2541,11 @@ export function createSplitButton(options) {
 
         itemContent.innerHTML = `
             ${iconHtml}
-            <span class="pa-context-menu-item-label">${tUI(item.label, item.label)}</span>
+            <span class="pa-context-menu-item-label"></span>
             ${hasSubmenu ? '<span class="pa-context-menu-submenu-icon pi pi-chevron-right"></span>' : ''}
         `;
 
+        itemContent.querySelector('.pa-context-menu-item-label').textContent = tUI(item.label, item.label);
         li.appendChild(itemContent);
 
         // 如果有子菜单
@@ -2592,6 +2578,7 @@ export function createSplitButton(options) {
             // 显示子菜单
             const showSubmenu = () => {
                 clearTimeout(submenuTimeout);
+                submenuPanel.classList.remove('pa-context-menu-hide');
                 submenuPanel.style.display = 'block';
                 submenuPanel.style.zIndex = parseInt(menuPanel.style.zIndex || getComfyUIDialogZIndex()) + 5;
                 submenuPanel.classList.add('pa-context-menu-show');
@@ -2622,10 +2609,11 @@ export function createSplitButton(options) {
 
             // 隐藏子菜单
             const hideSubmenu = () => {
+                clearTimeout(submenuTimeout);
                 submenuTimeout = setTimeout(() => {
                     submenuPanel.classList.remove('pa-context-menu-show');
                     submenuPanel.classList.add('pa-context-menu-hide');
-                    setTimeout(() => {
+                    submenuTimeout = setTimeout(() => {
                         submenuPanel.style.display = 'none';
                         submenuPanel.classList.remove('pa-context-menu-hide');
                     }, 150);
@@ -2637,9 +2625,7 @@ export function createSplitButton(options) {
             li.addEventListener('mouseleave', hideSubmenu);
 
             // 保持子菜单打开（当鼠标在子菜单上时）
-            submenuPanel.addEventListener('mouseenter', () => {
-                clearTimeout(submenuTimeout);
-            });
+            submenuPanel.addEventListener('mouseenter', showSubmenu);
             submenuPanel.addEventListener('mouseleave', hideSubmenu);
 
         } else if (!item.disabled) {
@@ -2694,6 +2680,9 @@ export function createSplitButton(options) {
         // 边界检查：防止溢出屏幕左侧
         if (left < 0) left = 5;
 
+        if (top + panelRect.height > window.innerHeight - 5) {
+            top = Math.max(5, containerRect.top - panelRect.height - 2);
+        }
         menuPanel.style.top = `${top}px`;
         menuPanel.style.left = `${left}px`;
     };
@@ -2713,7 +2702,8 @@ export function createSplitButton(options) {
         menuPanel.classList.remove('pa-context-menu-show');
         menuPanel.classList.add('pa-context-menu-hide');
 
-        setTimeout(() => {
+        closeTimer = setTimeout(() => {
+            menuPanel.remove();
             menuPanel.style.display = 'none';
             menuPanel.classList.remove('pa-context-menu-hide');
         }, 150);
@@ -2729,6 +2719,9 @@ export function createSplitButton(options) {
             return;
         }
         isOpen = true;
+        clearTimeout(closeTimer);
+        menuPanel.classList.remove('pa-context-menu-hide');
+        document.body.appendChild(menuPanel);
 
         // 支持动态获取菜单项 (如果 items 是函数)
         if (typeof options.items === 'function') {
@@ -2744,7 +2737,7 @@ export function createSplitButton(options) {
 
         window.addEventListener('resize', updatePosition);
         window.addEventListener('scroll', updatePosition, true);
-        setTimeout(() => document.addEventListener('click', outsideClickListener), 0);
+        document.addEventListener('click', outsideClickListener);
     };
 
     const outsideClickListener = (e) => {
@@ -2770,9 +2763,9 @@ export function createSplitButton(options) {
         setMainButtonDisabled: (disabled) => { mainKey.disabled = disabled; },
         setMenuButtonDisabled: (disabled) => { menuBtn.disabled = disabled; },
         destroy: () => {
-            // Cleanup if needed
-            if (menuPanel && menuPanel.parentNode) menuPanel.parentNode.removeChild(menuPanel);
-            // Remove listeners... (handled by closure mostly, but good practice if needed)
+            closeMenu();
+            clearTimeout(closeTimer);
+            menuPanel.remove();
         }
     };
 }

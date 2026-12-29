@@ -18,6 +18,32 @@ import { PopupManager } from "../utils/popupManager.js";
 
 
 
+// 同一画布只包裹一次回调，允许多个图像助手以任意顺序释放。
+const canvasHooks = new WeakMap();
+function listenAfter(target, name, listener) {
+    if (!target) return () => {};
+    if (!canvasHooks.has(target)) canvasHooks.set(target, new Map());
+    const hooks = canvasHooks.get(target);
+    if (!hooks.has(name)) {
+        const original = target[name];
+        const listeners = new Set();
+        const wrapper = function (...args) {
+            const result = original?.apply(this, args);
+            for (const fn of listeners) fn(...args);
+            return result;
+        };
+        target[name] = wrapper;
+        hooks.set(name, { original, wrapper, listeners });
+    }
+    const { original, wrapper, listeners } = hooks.get(name);
+    listeners.add(listener);
+    return () => {
+        if (!listeners.delete(listener) || listeners.size) return;
+        if (target[name] === wrapper) target[name] = original;
+        hooks.delete(name);
+    };
+}
+
 class ImageCaption {
     /** 存储所有小助手实例的Map集合 */
     static instances = new Map();
@@ -262,7 +288,7 @@ class ImageCaption {
 
             // 处理选中的节点
             for (const nodeId in selected_nodes) {
-                const node = app.canvas.graph._nodes_by_id[nodeId];
+                const node = app.canvas?.graph?._nodes_by_id?.[nodeId];
                 if (!node || node.id === -1) continue;
 
                 // 移除初始化标记判断，每次选中都重新检测节点状态
@@ -309,7 +335,7 @@ class ImageCaption {
         }
 
         // 检查节点是否已被删除（只有在删除时才清理实例）
-        if (!app.canvas || !app.canvas.graph || !app.canvas.graph._nodes_by_id[node.id]) {
+        if (!app.canvas?.graph?._nodes_by_id?.[node.id]) {
             // 节点已被删除，清理实例
             this.cleanup(node.id);
             return;
@@ -361,14 +387,8 @@ class ImageCaption {
     setupNodeAssistant(node) {
         if (!node) return null;
 
-        // 创建小助手实例
-        const assistant = this.createAssistant(node);
-        if (assistant) {
-            // 初始化显示状态
-            this.showAssistantUI(assistant);
-            return assistant;
-        }
-        return null;
+        // createAssistant 已按折叠、缩放和图像状态决定可见性。
+        return this.createAssistant(node);
     }
 
     /**
@@ -419,7 +439,10 @@ class ImageCaption {
         });
 
         // 创建UI
-        this.createAssistantUI(assistant);
+        if (!this.createAssistantUI(assistant)) {
+            this._cleanupSingleInstance(assistant);
+            return null;
+        }
 
         // 添加到实例集合
         ImageCaption.addInstance(nodeId, assistant);
@@ -521,6 +544,7 @@ class ImageCaption {
             // 延迟设置位置
             // 优化：使用 requestAnimationFrame 确保在下一次重绘前更新位置
             requestAnimationFrame(() => {
+                if (assistant.isDestroyed || container.isDestroyed) return;
                 this._setupUIPosition(assistant);
                 if (container) container.updateDimensions();
             });
@@ -993,7 +1017,7 @@ class ImageCaption {
             let syncHandler = null;
             if (isLiteGraph) {
                 const syncPos = () => {
-                    if (!assistant.streamingOverlay || !assistant.streamingOverlay.container) return;
+                    if (assistant.isDestroyed || assistant.streamingOverlay?.container !== container) return;
                     this._syncLiteGraphPosition(assistant, container);
                     syncHandler = requestAnimationFrame(syncPos);
                 };
@@ -1002,7 +1026,7 @@ class ImageCaption {
 
             // 触发入场动画
             requestAnimationFrame(() => {
-                container.classList.add('show');
+                if (assistant.streamingOverlay?.container === container) container.classList.add('show');
             });
 
             return { container, content, isLiteGraph, syncHandler };
@@ -1090,8 +1114,21 @@ class ImageCaption {
      * 处理图像分析
      */
     async handleImageAnalysis(assistant, lang) {
-        // 存储当前请求ID，用于取消操作
-        let currentRequestId = null;
+        if (!assistant || assistant.isDestroyed) return;
+        const buttonId = lang === 'en' ? 'caption_en' : 'caption_zh';
+        const buttonElement = assistant.buttons[buttonId];
+        if (!buttonElement || buttonElement.disabled) return;
+        if (buttonElement.classList.contains('button-processing')) {
+            if (assistant.currentRequestId) {
+                this._cancelAnalysis(assistant);
+                UIToolkit.showStatusTip(buttonElement, 'info', '反推已取消');
+                this._resetAnalysisButtons(assistant, buttonId);
+            }
+            return;
+        }
+        const currentRequestId = APIService.generateRequestId('icap', null, assistant.node?.id);
+        assistant.currentRequestId = currentRequestId;
+        const isCurrent = () => !assistant.isDestroyed && assistant.currentRequestId === currentRequestId;
 
         try {
             const node = assistant.node;
@@ -1126,45 +1163,6 @@ class ImageCaption {
                 }
             }
 
-            // 获取按钮元素
-            const buttonId = lang === 'en' ? 'caption_en' : 'caption_zh';
-            const buttonElement = assistant.buttons[buttonId];
-            if (!buttonElement) {
-                throw new Error('未找到按钮元素');
-            }
-
-            // 检查按钮是否已经处于处理状态，如果是，则取消当前请求
-            if (buttonElement.classList.contains('button-processing') && assistant.currentRequestId) {
-                // 取消当前请求
-                await APIService.cancelRequest(assistant.currentRequestId);
-
-                // 显示取消提示
-                UIToolkit.showStatusTip(
-                    buttonElement,
-                    'info',
-                    '反推已取消',
-                    { x: buttonElement.getBoundingClientRect().left + buttonElement.offsetWidth / 2, y: buttonElement.getBoundingClientRect().top }
-                );
-
-                // 重置按钮状态
-                this._setButtonState(assistant, buttonId, 'processing', false);
-
-                // 恢复其他按钮状态
-                Object.keys(assistant.buttons).forEach(id => {
-                    if (id !== buttonId) {
-                        this._setButtonState(assistant, id, 'disabled', false);
-                    }
-                });
-
-                // 更新小助手状态为非激活状态
-                this._updateAssistantActiveState(assistant, false);
-
-                // 清除当前请求ID
-                assistant.currentRequestId = null;
-
-                return;
-            }
-
             // 设置当前按钮为处理中状态
             this._setButtonState(assistant, buttonId, 'processing', true);
 
@@ -1187,16 +1185,11 @@ class ImageCaption {
                 { x: buttonElement.getBoundingClientRect().left + buttonElement.offsetWidth / 2, y: buttonElement.getBoundingClientRect().top }
             );
 
-            // 生成请求ID
-            // 生成请求ID
-            currentRequestId = APIService.generateRequestId('icap', null, node.id);
-            // 保存到assistant对象中，以便取消操作
-            assistant.currentRequestId = currentRequestId;
-
             // 将图像转换为Base64
             let imageBase64;
             try {
                 imageBase64 = await APIService.imageToBase64(currentImage);
+                if (!isCurrent()) return;
                 if (!imageBase64) {
                     throw new Error('图像转换失败');
                 }
@@ -1233,11 +1226,12 @@ class ImageCaption {
                 throw new Error(`获取反推规则失败: ${error.message}`);
             }
 
+            if (!isCurrent()) return;
             // 根据开关选择流式或阻塞式 API
             let result;
             let fullContent = '';
 
-            if (FEATURES.enableStreaming !== false) {
+            if (window.FEATURES?.enableStreaming !== false) {
                 // 创建内嵌流式对象
                 const overlayObj = this._createStreamingOverlay(assistant);
                 if (!overlayObj) {
@@ -1252,6 +1246,7 @@ class ImageCaption {
                     currentRequestId,
                     (chunk) => {
                         // 流式回调：实时更新浮层内容
+                        if (!isCurrent()) return;
                         fullContent += chunk;
                         if (assistant.streamingOverlay && assistant.streamingOverlay.content) {
                             const contentEl = assistant.streamingOverlay.content;
@@ -1265,12 +1260,6 @@ class ImageCaption {
                         }
                     }
                 );
-
-                // 确保流式内容在完成后被赋值到结果对象中
-                if (result && result.success && fullContent) {
-                    if (!result.data) result.data = {};
-                    result.data.description = fullContent;
-                }
             } else {
                 // ---阻塞输出：直接调用图像分析服务---
                 result = await APIService.llmAnalyzeImage(
@@ -1280,14 +1269,12 @@ class ImageCaption {
                 );
             }
 
+            if (!isCurrent()) return;
             // 移除流式内嵌容器
             if (assistant.streamingOverlay) {
                 this._removeStreamingOverlay(assistant, assistant.streamingOverlay);
                 assistant.streamingOverlay = null;
             }
-
-            // 清除当前请求ID
-            assistant.currentRequestId = null;
 
             // 检查是否被取消
             if (result && result.cancelled) {
@@ -1300,9 +1287,9 @@ class ImageCaption {
                 throw new Error(errorMsg);
             }
 
-            // 获取描述文本（优先使用流式收集的内容）
-            const description = fullContent || result.data?.description;
-            if (!description) {
+            // 流式片段只用于预览；复制和历史记录使用后端完成思维链过滤后的正文。
+            const description = result.data?.description;
+            if (!description?.trim()) {
                 throw new Error('未获取到图像描述');
             }
 
@@ -1348,6 +1335,7 @@ class ImageCaption {
                 copySuccess = false;
             }
 
+            if (!isCurrent()) return;
             // 为当前图像节点创建历史记录
             HistoryCacheService.addHistory({
                 node_id: node.id,
@@ -1392,15 +1380,8 @@ class ImageCaption {
             }
 
         } catch (error) {
-            // 清除当前请求ID
-            assistant.currentRequestId = null;
-
+            if (!isCurrent()) return;
             logger.error(`图像分析失败: ${error.message}`);
-
-            // 获取按钮元素
-            const buttonId = lang === 'en' ? 'caption_en' : 'caption_zh';
-            const buttonElement = assistant.buttons[buttonId];
-
             if (buttonElement) {
                 // 显示错误提示
                 UIToolkit.showStatusTip(
@@ -1418,22 +1399,33 @@ class ImageCaption {
                 life: 3000
             });
         } finally {
-            // 获取按钮ID
-            const buttonId = lang === 'en' ? 'caption_en' : 'caption_zh';
-
-            // 重置当前按钮状态
-            this._setButtonState(assistant, buttonId, 'processing', false);
-
-            // 恢复其他按钮状态
-            Object.keys(assistant.buttons).forEach(id => {
-                if (id !== buttonId) {
-                    this._setButtonState(assistant, id, 'disabled', false);
-                }
-            });
-
-            // 更新小助手状态为非激活状态
-            this._updateAssistantActiveState(assistant, false);
+            if (isCurrent()) {
+                assistant.currentRequestId = null;
+                this._resetAnalysisButtons(assistant, buttonId);
+            }
         }
+    }
+
+    _cancelAnalysis(assistant) {
+        const id = assistant.currentRequestId;
+        assistant.currentRequestId = null;
+        if (assistant.streamingOverlay) {
+            this._removeStreamingOverlay(assistant, assistant.streamingOverlay);
+            assistant.streamingOverlay = null;
+        }
+        if (id) void APIService.cancelRequest(id);
+    }
+
+    _resetAnalysisButtons(assistant, buttonId) {
+        if (assistant.streamingOverlay) {
+            this._removeStreamingOverlay(assistant, assistant.streamingOverlay);
+            assistant.streamingOverlay = null;
+        }
+        this._setButtonState(assistant, buttonId, 'processing', false);
+        for (const id of Object.keys(assistant.buttons)) {
+            if (id !== buttonId) this._setButtonState(assistant, id, 'disabled', false);
+        }
+        this._updateAssistantActiveState(assistant, false);
     }
 
     /**
@@ -1693,12 +1685,6 @@ class ImageCaption {
 
         // 检查总开关和图像反推功能开关状态
         if (!window.FEATURES || !window.FEATURES.enabled || !window.FEATURES.imageCaption) {
-            this.cleanup(assistant.nodeId);
-            return;
-        }
-
-        // 检查节点是否已被删除
-        if (!node) {
             this.cleanup(assistant.nodeId);
             return;
         }
@@ -2019,80 +2005,17 @@ class ImageCaption {
         const removeResizeListener = EventManager.addDOMListener(window, 'resize', debouncedUpdatePosition);
         assistant._eventCleanupFunctions.push(removeResizeListener);
 
-        // 监听画布变化
-        if (app.canvas) {
-            // 监听画布重绘
-            // 优化：使用requestAnimationFrame在每一帧更新位置，或者直接利用 LiteGraph 的渲染循环
-            // 这里为了跟随平滑，直接在 drawBackground 钩子中更新
-            const originalDrawBackground = app.canvas.onDrawBackground;
-            const onDrawWrapper = function () {
-                const ret = originalDrawBackground?.apply(this, arguments);
-                updatePosition();
-                return ret;
-            };
-            app.canvas.onDrawBackground = onDrawWrapper;
-
-            // 添加画布重绘清理函数
-            assistant._eventCleanupFunctions.push(() => {
-                if (app.canvas.onDrawBackground === onDrawWrapper) {
-                    app.canvas.onDrawBackground = originalDrawBackground;
-                }
-            });
-
-            // 监听节点移动
-            if (assistant.node) {
-                // 使用LiteGraph提供的onNodeMoved事件
-                const originalOnNodeMoved = app.canvas.onNodeMoved;
-                app.canvas.onNodeMoved = function (node_dragged) {
-                    if (originalOnNodeMoved) {
-                        originalOnNodeMoved.apply(this, arguments);
-                    }
-
-                    // 仅当移动的是当前节点时更新位置
-                    if (node_dragged && node_dragged.id === assistant.node.id) {
-                        updatePosition();
-                    }
-                };
-
-                // 添加节点移动清理函数
-                assistant._eventCleanupFunctions.push(() => {
-                    if (app.canvas) {
-                        app.canvas.onNodeMoved = originalOnNodeMoved;
-                    }
-                });
-
-                // 为节点本身添加移动监听（兼容性处理）
-                const nodeOriginalOnNodeMoved = assistant.node.onNodeMoved;
-                assistant.node.onNodeMoved = function () {
-                    const ret = nodeOriginalOnNodeMoved?.apply(this, arguments);
-                    updatePosition();
-                    return ret;
-                };
-
-                // 添加节点自身移动清理函数
-                assistant._eventCleanupFunctions.push(() => {
-                    if (assistant.node && nodeOriginalOnNodeMoved) {
-                        assistant.node.onNodeMoved = nodeOriginalOnNodeMoved;
-                    }
-                });
-            }
-
-            // 监听画布缩放
-            const originalDSModified = app.canvas.ds.onModified;
-            app.canvas.ds.onModified = function (...args) {
-                if (originalDSModified) {
-                    originalDSModified.apply(this, args);
-                }
-                // 缩放时直接更新
-                updatePosition();
-            };
-
-            // 添加画布缩放清理函数
-            assistant._eventCleanupFunctions.push(() => {
-                if (app.canvas?.ds) {
-                    app.canvas.ds.onModified = originalDSModified;
-                }
-            });
+        const canvas = app.canvas;
+        const node = assistant.node;
+        if (canvas && node) {
+            assistant._eventCleanupFunctions.push(
+                listenAfter(canvas, 'onDrawBackground', updatePosition),
+                listenAfter(canvas, 'onNodeMoved', moved => {
+                    if (moved?.id === node.id) updatePosition();
+                }),
+                listenAfter(node, 'onNodeMoved', updatePosition),
+                listenAfter(canvas.ds, 'onModified', updatePosition)
+            );
         }
 
         // 添加DOM元素清理函数
@@ -2111,28 +2034,10 @@ class ImageCaption {
 
         const node = assistant.node;
 
-        // 保存原始的 collapse 方法
-        const originalCollapse = node.collapse;
-
-        // 重写 collapse 方法
-        node.collapse = function () {
-            // 调用原始的 collapse 方法
-            originalCollapse.apply(this, arguments);
-
-            // 调用统一的可见性更新方法，而不是直接操作DOM
-            const imageCaptionInstance = window.imageCaptionInstance || imageCaption;
-            if (imageCaptionInstance && typeof imageCaptionInstance.updateAssistantVisibility === 'function') {
-                imageCaptionInstance.updateAssistantVisibility(assistant);
-            }
-        };
-
-        // 保存清理函数
-        assistant._eventCleanupFunctions.push(() => {
-            // 恢复原始的 collapse 方法
-            if (node.collapse !== originalCollapse) {
-                node.collapse = originalCollapse;
-            }
-        });
+        if (typeof node.collapse !== 'function') return;
+        assistant._eventCleanupFunctions.push(listenAfter(node, 'collapse', () => {
+            this.updateAssistantVisibility(assistant);
+        }));
     }
 
     /**
@@ -2141,34 +2046,11 @@ class ImageCaption {
     _setupCanvasScaleListener(assistant) {
         if (!assistant?.node || !app.canvas) return;
 
-        let lastScale = app.canvas.ds.scale;
-
-        // 使用类方法获取阈值，确保一致性
-        const threshold = this._getQualityThreshold();
-
-        // 直接检测缩放状态并更新UI可见性
-        const checkScaleAndUpdate = () => {
-            if (!assistant.element || !assistant.node || !app.canvas) return;
-
-            const currentScale = app.canvas.ds.scale;
-            const threshold = imageCaption._getQualityThreshold(); // 修复：使用全局实例的方法
-            const epsilon = 0.001; // 增加容差值
-
-            // 计算与上次缩放的差值
-            const scaleDiff = Math.abs(currentScale - lastScale);
-
-            // 更新上次缩放值
-            lastScale = currentScale;
-
-            // 判断当前画质状态（使用容差值）
-            const isCurrentlyLowQuality = currentScale <= threshold + epsilon;
-
-            // 无条件更新UI可见性，让_checkNodeAndCanvasState方法决定是否显示
-            this.updateAssistantVisibility(assistant);
+        const immediateUpdate = () => {
+            if (!assistant.isDestroyed && assistant.element && assistant.node && app.canvas?.ds) {
+                this.updateAssistantVisibility(assistant);
+            }
         };
-
-        // 确保立即响应
-        const immediateUpdate = checkScaleAndUpdate;
 
         // 监听画布的鼠标滚轮事件（缩放）
         const wheelHandler = (e) => {
@@ -2195,77 +2077,19 @@ class ImageCaption {
             canvas.addEventListener('touchmove', touchHandler, { passive: true });
         }
 
-        // 定期检查缩放变化
+        // 共享现有缩放通知，不重写宿主的 scale 属性描述符。
+        // 保留定时兜底，兼容直接赋值缩放、图像变化和子图切换。
+        const unsubscribe = listenAfter(app.canvas.ds, 'onModified', immediateUpdate);
         const scaleCheckInterval = setInterval(immediateUpdate, 50);
-
-        // 初始检查一次当前状态
-        immediateUpdate();
-
-        // 保存清理函数
         assistant._eventCleanupFunctions.push(() => {
+            unsubscribe();
             if (canvas) {
                 canvas.removeEventListener('wheel', wheelHandler);
                 canvas.removeEventListener('touchmove', touchHandler);
             }
             clearInterval(scaleCheckInterval);
         });
-
-        // 监听画布缩放事件（直接监听ds.scale变化）
-        const originalDSScale = Object.getOwnPropertyDescriptor(app.canvas.ds, 'scale');
-        if (originalDSScale && originalDSScale.set) {
-            const originalSetter = originalDSScale.set;
-
-            Object.defineProperty(app.canvas.ds, 'scale', {
-                get: originalDSScale.get,
-                set: function (value) {
-                    // 获取旧值
-                    const oldValue = this.scale;
-                    const threshold = imageCaption._getQualityThreshold();
-
-                    // 调用原始setter
-                    originalSetter.call(this, value);
-
-                    // 检测是否跨越了阈值边界
-                    const epsilon = 0.001;
-                    const crossedThreshold =
-                        (oldValue <= threshold + epsilon && value > threshold + epsilon) ||
-                        (oldValue > threshold + epsilon && value <= threshold + epsilon);
-
-                    if (crossedThreshold) {
-                        // 如果跨越了阈值，只记录一次日志
-                        // 使用静态变量记录上次跨越阈值的时间，避免短时间内重复输出
-                        const now = Date.now();
-                        if (!ImageCaption._lastThresholdCrossTime || now - ImageCaption._lastThresholdCrossTime > 500) {
-                            logger.log(`[图像小助手-缩放监听] 跨越阈值 | 旧值: ${oldValue.toFixed(4)} | 新值: ${value.toFixed(4)} | 阈值: ${threshold}`);
-                            ImageCaption._lastThresholdCrossTime = now;
-                        }
-                    }
-
-                    // 无论是否跨越阈值，都立即更新
-                    immediateUpdate();
-
-                    // 多次检查确保状态正确应用
-                    setTimeout(immediateUpdate, 10);
-                    setTimeout(immediateUpdate, 50);
-                    setTimeout(() => {
-                        // 更新所有已存在的图像小助手实例
-                        ImageCaption.instances.forEach((instance) => {
-                            if (instance && instance.node) {
-                                imageCaption.updateAssistantVisibility(instance);
-                            }
-                        });
-                    }, 100);
-                },
-                configurable: true
-            });
-
-            // 添加清理函数
-            assistant._eventCleanupFunctions.push(() => {
-                if (app.canvas && app.canvas.ds) {
-                    Object.defineProperty(app.canvas.ds, 'scale', originalDSScale);
-                }
-            });
-        }
+        immediateUpdate();
     }
 
     /**
@@ -2412,10 +2236,11 @@ class ImageCaption {
      * @param {object} assistant - 小助手实例
      */
     _cleanupSingleInstance(assistant) {
-        if (!assistant) return;
+        if (!assistant || assistant.isDestroyed) return;
 
         // 标记实例为已销毁
         assistant.isDestroyed = true;
+        this._cancelAnalysis(assistant);
 
         try {
             // 清理DOM元素
@@ -2427,7 +2252,7 @@ class ImageCaption {
             if (assistant._eventCleanupFunctions && Array.isArray(assistant._eventCleanupFunctions)) {
                 assistant._eventCleanupFunctions.forEach(cleanup => {
                     if (typeof cleanup === 'function') {
-                        cleanup();
+                        try { cleanup(); } catch (error) { logger.warn(`图像助手监听清理失败: ${error.message}`); }
                     }
                 });
                 assistant._eventCleanupFunctions = [];
@@ -2448,6 +2273,10 @@ class ImageCaption {
                 assistant._imageDetectionTimer = null;
             }
 
+            clearTimeout(assistant._autoCollapseTimer);
+            assistant.container?.destroy();
+            assistant.container = null;
+            assistant._initialNode = null;
             // 清理引用（node 属性为动态 getter，无需手动清理）
             assistant.element = null;
             assistant.innerContent = null;
@@ -2511,7 +2340,7 @@ class ImageCaption {
 
                 // 4. 检查当前选中的节点
                 if (app.canvas && app.canvas.selected_nodes) {
-                    app.canvas._imageCaptionSelectionHandler(app.canvas.selected_nodes);
+                    app.canvas._imageCaptionSelectionHandler?.(app.canvas.selected_nodes);
                 }
             } else {
                 // === 禁用图像反推功能 ===

@@ -25,14 +25,16 @@
       },
       "thinking_level": {
         "name": "Niveau de réflexion",
-        "tooltip": "Contrôle si le modèle réfléchit pour cet appel et à quelle intensité. « Par défaut » n'envoie aucun paramètre de réflexion et laisse le fournisseur/modèle décider ; « Désactivé » applique la logique d'extinction (paramètres de suppression et, si nécessaire, une consigne « ne réfléchis pas » dans le prompt) ; Faible / Moyen / Élevé / Très élevé sont traduits en reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., selon le « style de paramètres de réflexion » défini pour ce modèle dans le gestionnaire d'API. Les niveaux proposés dépendent des cases cochées dans « Gestionnaire d'API → clic droit sur le modèle → paramètres du modèle ».",
+        "tooltip": "« Par défaut » n’envoie aucun paramètre de réflexion et laisse le fournisseur et le modèle décider. « Désactivé » tente seulement de limiter la réflexion. Le style des paramètres de réflexion du modèle traduit Faible / Moyen / Élevé / Très élevé / max / ultra en paramètres de requête. Plusieurs niveaux peuvent utiliser les mêmes paramètres. Pour limiter les niveaux disponibles, faites un clic droit sur le modèle dans le gestionnaire d’API et choisissez « Éditer les paramètres ».",
         "options": {
           "默认（不干预）": "Par défaut (aucune intervention)",
           "关闭": "Désactivé",
           "低": "Faible",
           "中": "Moyen",
           "高": "Élevé",
-          "超高": "Très élevé"
+          "超高": "Très élevé",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -45,7 +47,7 @@
       },
       "seed": {
         "name": "Graine",
-        "tooltip": "La sortie est déterministe : une graine fixe donne toujours le même résultat. Passez-la en aléatoire/incrément pour forcer une réexécution (ComfyUI s'en sert pour décider de réutiliser le cache)."
+        "tooltip": "Réservée au cache, non envoyée au modèle. La modifier relance le traitement sans garantir une réponse identique."
       }
     },
     "outputs": {
@@ -73,7 +75,7 @@
       },
       "rule": {
         "name": "Règle",
-        "tooltip": "Règle préréglée pour cette légende ; la règle personnalisée ci-dessous n'est utilisée qu'en mode Personnalisé"
+        "tooltip": "Ignoré si la règle personnalisée est active."
       },
       "custom_rule": {
         "name": "Règle personnalisée",
@@ -89,7 +91,7 @@
       },
       "compress_mode": {
         "name": "Mode de compression",
-        "tooltip": "Comment compresser les images avant l'envoi à l'IA. Auto : taille/qualité selon le nombre d'images (1 -> 1024px, qualité 75 ; plus -> plus petit). Désactivé : envoyer l'original (plus net, plus lent et plus cher ; compression forcée si un côté dépasse 4096 ou si le volume est trop gros). Personnalisé : les deux réglages ci-dessous.",
+        "tooltip": "Auto : une image jusqu’à 1024 px, JPEG 75. Désactivé : dimensions d’origine, JPEG 95. Compression au-delà de 4096 px ou de la limite de données.",
         "options": {
           "自动（推荐）": "Auto (recommandé)",
           "关闭（原图）": "Désactivé (original)",
@@ -110,14 +112,16 @@
       },
       "thinking_level": {
         "name": "Niveau de réflexion",
-        "tooltip": "Contrôle si le modèle réfléchit pour cet appel et à quelle intensité. « Par défaut » n'envoie aucun paramètre de réflexion et laisse le fournisseur/modèle décider ; « Désactivé » applique la logique d'extinction (paramètres de suppression et, si nécessaire, une consigne « ne réfléchis pas » dans le prompt) ; Faible / Moyen / Élevé / Très élevé sont traduits en reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., selon le « style de paramètres de réflexion » défini pour ce modèle dans le gestionnaire d'API. Les niveaux proposés dépendent des cases cochées dans « Gestionnaire d'API → clic droit sur le modèle → paramètres du modèle ».",
+        "tooltip": "« Par défaut » n’envoie aucun paramètre de réflexion et laisse le fournisseur et le modèle décider. « Désactivé » tente seulement de limiter la réflexion. Le style des paramètres de réflexion du modèle traduit Faible / Moyen / Élevé / Très élevé / max / ultra en paramètres de requête. Plusieurs niveaux peuvent utiliser les mêmes paramètres. Pour limiter les niveaux disponibles, faites un clic droit sur le modèle dans le gestionnaire d’API et choisissez « Éditer les paramètres ». Le mode minimal n’envoie aucun paramètre de réflexion.",
         "options": {
           "默认（不干预）": "Par défaut (aucune intervention)",
           "关闭": "Désactivé",
           "低": "Faible",
           "中": "Moyen",
           "高": "Élevé",
-          "超高": "Très élevé"
+          "超高": "Très élevé",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -126,7 +130,7 @@
       },
       "seed": {
         "name": "Graine",
-        "tooltip": "La sortie est déterministe : une graine fixe donne toujours le même résultat. Passez-la en aléatoire/incrément pour forcer une réexécution (ComfyUI s'en sert pour décider de réutiliser le cache)."
+        "tooltip": "Réservée au cache, non envoyée au modèle. La modifier relance le traitement sans garantir une réponse identique."
       },
       "image_1": {
         "name": "Image 2",
@@ -187,6 +191,16 @@
       "image_15": {
         "name": "Image 16",
         "tooltip": "Image n°16. Se connecter ajoute le port vide suivant en dessous."
+      },
+      "request_mode": {
+        "name": "Mode de requête",
+        "tooltip": "Nœud > modèle > global. JSON uniquement avec les API compatibles OpenAI. Le mode minimal envoie seulement le modèle et les messages, sans désactiver le raisonnement.",
+        "options": {
+          "跟随设置": "Hériter",
+          "标准（流式）": "Standard (flux)",
+          "标准（非流式）": "Standard (JSON)",
+          "精简（非流式）": "Minimal (JSON)"
+        }
       }
     },
     "outputs": {
@@ -196,11 +210,11 @@
       },
       "1": {
         "name": "Liste d'invites",
-        "tooltip": "Liste des légendes pour chaque image en lot"
+        "tooltip": "Un résultat par appel. Un lot sur une entrée est traité image par image."
       },
       "2": {
         "name": "Taille envoyée",
-        "tooltip": "Taille/poids réels envoyés à l'IA cette fois, ex. 1536x2304 -> 683x1024 (échelle 0.445x) 4KB ; « non compressé » si désactivé. Les coordonnées de la légende se réfèrent à cette taille."
+        "tooltip": "Dimensions initiales et envoyées, taille JPEG. Ne convertir que les coordonnées en pixels de l’image envoyée."
       }
     }
   },
@@ -226,14 +240,16 @@
       },
       "thinking_level": {
         "name": "Niveau de réflexion",
-        "tooltip": "Contrôle si le modèle réfléchit pour cet appel et à quelle intensité. « Par défaut » n'envoie aucun paramètre de réflexion et laisse le fournisseur/modèle décider ; « Désactivé » applique la logique d'extinction (paramètres de suppression et, si nécessaire, une consigne « ne réfléchis pas » dans le prompt) ; Faible / Moyen / Élevé / Très élevé sont traduits en reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., selon le « style de paramètres de réflexion » défini pour ce modèle dans le gestionnaire d'API. Les niveaux proposés dépendent des cases cochées dans « Gestionnaire d'API → clic droit sur le modèle → paramètres du modèle ».",
+        "tooltip": "« Par défaut » n’envoie aucun paramètre de réflexion et laisse le fournisseur et le modèle décider. « Désactivé » tente seulement de limiter la réflexion. Le style des paramètres de réflexion du modèle traduit Faible / Moyen / Élevé / Très élevé / max / ultra en paramètres de requête. Plusieurs niveaux peuvent utiliser les mêmes paramètres. Pour limiter les niveaux disponibles, faites un clic droit sur le modèle dans le gestionnaire d’API et choisissez « Éditer les paramètres ». Baidu Translate n’utilise pas de paramètres de réflexion.",
         "options": {
           "默认（不干预）": "Par défaut (aucune intervention)",
           "关闭": "Désactivé",
           "低": "Faible",
           "中": "Moyen",
           "高": "Élevé",
-          "超高": "Très élevé"
+          "超高": "Très élevé",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -242,7 +258,7 @@
       },
       "seed": {
         "name": "Graine",
-        "tooltip": "La sortie est déterministe : une graine fixe donne toujours le même résultat. Passez-la en aléatoire/incrément pour forcer une réexécution (ComfyUI s'en sert pour décider de réutiliser le cache)."
+        "tooltip": "Réservée au cache, non envoyée au modèle. La modifier relance le traitement sans garantir une réponse identique."
       }
     },
     "outputs": {
@@ -294,14 +310,16 @@
       },
       "thinking_level": {
         "name": "Niveau de réflexion",
-        "tooltip": "Contrôle si le modèle réfléchit pour cet appel et à quelle intensité. « Par défaut » n'envoie aucun paramètre de réflexion et laisse le fournisseur/modèle décider ; « Désactivé » applique la logique d'extinction (paramètres de suppression et, si nécessaire, une consigne « ne réfléchis pas » dans le prompt) ; Faible / Moyen / Élevé / Très élevé sont traduits en reasoning_effort, thinking.budget_tokens, thinkingConfig, etc., selon le « style de paramètres de réflexion » défini pour ce modèle dans le gestionnaire d'API. Les niveaux proposés dépendent des cases cochées dans « Gestionnaire d'API → clic droit sur le modèle → paramètres du modèle ».",
+        "tooltip": "« Par défaut » n’envoie aucun paramètre de réflexion et laisse le fournisseur et le modèle décider. « Désactivé » tente seulement de limiter la réflexion. Le style des paramètres de réflexion du modèle traduit Faible / Moyen / Élevé / Très élevé / max / ultra en paramètres de requête. Plusieurs niveaux peuvent utiliser les mêmes paramètres. Pour limiter les niveaux disponibles, faites un clic droit sur le modèle dans le gestionnaire d’API et choisissez « Éditer les paramètres ».",
         "options": {
           "默认（不干预）": "Par défaut (aucune intervention)",
           "关闭": "Désactivé",
           "低": "Faible",
           "中": "Moyen",
           "高": "Élevé",
-          "超高": "Très élevé"
+          "超高": "Très élevé",
+          "max": "max",
+          "ultra": "ultra"
         }
       },
       "ollama_auto_unload": {
@@ -314,17 +332,17 @@
       },
       "seed": {
         "name": "Graine",
-        "tooltip": "La sortie est déterministe : une graine fixe donne toujours le même résultat. Passez-la en aléatoire/incrément pour forcer une réexécution (ComfyUI s'en sert pour décider de réutiliser le cache)."
+        "tooltip": "Réservée au cache, non envoyée au modèle. La modifier relance le traitement sans garantir une réponse identique."
       },
       "video_frames": {
         "name": "Images",
-        "tooltip": "Lot IMAGE des images. Double compression : localement selon le nombre d'images (<=4 -> 1024/85, <=8 -> 896/80, plus -> 768/75), puis dans le service selon le nombre d'images (ex. 4-6 -> 768/70). Ce nœud n'a pas d'interrupteur de compression."
+        "tooltip": "Séquence d’images vidéo (lot IMAGE, [images,H,W,C]) pouvant provenir d’un nœud de séquence d’images. Une seule compression automatique est appliquée avant l’envoi en fonction du nombre d’images (par exemple, pour 4 à 6 images : côté le plus long de 768 px, qualité 70). La résolution de l’aperçu reste inchangée."
       }
     },
     "outputs": {
       "0": {
         "name": "Sortie rapide",
-        "tooltip": "Légende vidéo générée"
+        "tooltip": "Description générée par le modèle à partir de toutes les images vidéo échantillonnées lors de cette exécution."
       },
       "1": {
         "name": "Aperçu des images",
@@ -338,13 +356,13 @@
     "inputs": {
       "kontext": {
         "name": "Préréglage Kontext",
-        "tooltip": "Choisissez un préréglage Kontext ; le nœud recopie son prompt système et n'appelle aucun modèle."
+        "tooltip": "Choisissez un préréglage KonText pour obtenir son contenu avec le préfixe et le suffixe communs. Les anciens préréglages sont renvoyés tels quels."
       }
     },
     "outputs": {
       "0": {
         "name": "Prompt système",
-        "tooltip": "Le prompt système enregistré dans le préréglage choisi."
+        "tooltip": "Prompt système du préréglage KonText sélectionné, à utiliser dans les nœuds en aval."
       }
     }
   }

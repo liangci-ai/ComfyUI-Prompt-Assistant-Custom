@@ -3,6 +3,7 @@
  * 负责管理所有功能开关、按钮可见性、功能状态变更等
  */
 
+import { app } from '../../../../scripts/app.js';
 import { logger } from '../utils/logger.js';
 
 // 外部注入的 promptAssistant 实例
@@ -221,10 +222,12 @@ export function handleFeatureChange(featureName, value, oldValue) {
             PromptAssistant.instances.forEach((instance) => {
                 if (instance.element && instance.innerContent) {
                     // 清空现有按钮容器
-                    instance.innerContent.innerHTML = '';
+                    if (instance.container?.clearButtons) instance.container.clearButtons();
+                    else instance.innerContent.innerHTML = '';
                     instance.buttons = {};
                     // 重新创建所有按钮
                     promptAssistant.addFunctionButtons(instance);
+                    instance.container?.restoreOrder?.();
                 }
             });
             logger.debug(`功能重建 | 结果:完成 | 功能: ${featureName}`);
@@ -252,14 +255,14 @@ export function handleFeatureChange(featureName, value, oldValue) {
 
                 // 如果有当前选中的节点，立即处理
                 if (app.canvas && app.canvas.selected_nodes && Object.keys(app.canvas.selected_nodes).length > 0) {
-                    app.canvas._imageCaptionSelectionHandler(app.canvas.selected_nodes);
+                    app.canvas._imageCaptionSelectionHandler?.(app.canvas.selected_nodes);
                 }
             } else {
                 // 如果图像小助手尚未初始化，则初始化它
                 imageCaption.initialize().then(() => {
                     // 初始化完成后处理当前选中的节点
                     if (app.canvas && app.canvas.selected_nodes && Object.keys(app.canvas.selected_nodes).length > 0) {
-                        app.canvas._imageCaptionSelectionHandler(app.canvas.selected_nodes);
+                        app.canvas._imageCaptionSelectionHandler?.(app.canvas.selected_nodes);
                     }
                 });
             }
@@ -294,4 +297,4 @@ export function handleFeatureChange(featureName, value, oldValue) {
             }
         }
     }
-} 
+}
