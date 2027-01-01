@@ -6,6 +6,7 @@ import time
 import re
 from typing import Optional, Dict, Any, List
 import asyncio
+from .network_errors import network_error
 from ..utils.common import WARN_PREFIX, BAIDU_ERROR_CODE_MESSAGES, ProgressBar, log_complete, log_error, TASK_TRANSLATE
 
 class BaiduTranslateService:
@@ -106,16 +107,18 @@ class BaiduTranslateService:
                 # 处理翻译结果
                 if 'trans_result' in result and result['trans_result']:
                     translated_parts = [item['dst'] for item in result['trans_result']]
-                    return '\n'.join(translated_parts)
-                else:
-                    raise Exception("百度: 翻译结果为空")
+                    translated = '\n'.join(translated_parts)
+                    if translated.strip():
+                        return translated
+                raise Exception("百度: 翻译结果为空")
                     
-            except (httpx.HTTPError, asyncio.TimeoutError) as e:
+            except (httpx.HTTPError, asyncio.TimeoutError, OSError, json.JSONDecodeError) as e:
+                detail = network_error(e)
                 if attempt < retry_count - 1:
-                    print(f"\r{WARN_PREFIX} 百度翻译请求遇到网络错误，尝试重试 ({attempt+1}/{retry_count}): {e}")
+                    print(f"\r{WARN_PREFIX} 百度翻译请求遇到网络错误，尝试重试 ({attempt+1}/{retry_count}): {detail}")
                     await asyncio.sleep(1)
                 else:
-                    raise Exception(f"百度: 网络请求失败，请检查网络连接或稍后再试 ({type(e).__name__})")
+                    raise Exception(f"百度: {detail}") from None
             except Exception as e:
                 if attempt < retry_count - 1:
                     await asyncio.sleep(1)
@@ -227,10 +230,10 @@ class BaiduTranslateService:
             return {"success": False, "error": "任务被取消", "interrupted": True}
         
         except Exception as e:
-            # 输出错误日志
+            detail = f"百度: {network_error(e)}"
             if 'pbar' in locals() and pbar:
-                pbar.error(str(e))
-            return {"success": False, "error": str(e)}
+                pbar.error(detail)
+            return {"success": False, "error": detail}
     
     @staticmethod
     async def batch_translate(texts, from_lang='auto', to_lang='zh'):

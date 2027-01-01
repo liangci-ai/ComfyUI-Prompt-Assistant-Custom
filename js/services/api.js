@@ -3,6 +3,7 @@
  * 通过后端API代理调用第三方服务，保护API密钥安全
  */
 
+import { api } from '../../../../scripts/api.js';
 import { logger } from '../utils/logger.js';
 
 // 用于存储进行中的请求的AbortController
@@ -12,6 +13,7 @@ const runningRequests = new Map();
 // 自动获取当前插件的挂载点，消除硬编码路径
 // 通过解析当前脚本的 URL，提取出 extensions/ 后的目录名
 let apiBaseUrl = null;
+let versionRequest = null;
 
 function getDynamicApiBase() {
     if (apiBaseUrl) return apiBaseUrl;
@@ -81,6 +83,28 @@ class APIService {
         return getDynamicApiBase();
     }
 
+    // 同一次加载只查询一次；升级后遗留的全局版本变量不能作为数据源。
+    static getPluginVersion() {
+        if (!versionRequest) {
+            versionRequest = fetch(this.getApiUrl('/version'), { cache: 'no-store' })
+                .then(response => response.ok ? response.json() : null)
+                .then(data => {
+                    const version = data?.version;
+                    if (typeof version !== 'string' || !/^\d+(?:\.\d+){1,3}(?:[-+][\w.-]+)?$/.test(version)) {
+                        throw new Error('无法获取本地版本号');
+                    }
+                    window.PromptAssistant_Version = version; // 兼容外部读取，插件内部仅使用本请求结果
+                    return version;
+                })
+                .catch(error => {
+                    versionRequest = null;
+                    logger.debug(`[版本检查] ${error.message}`);
+                    return null;
+                });
+        }
+        return versionRequest;
+    }
+
     /**
      * 构建完整的API URL
      */
@@ -94,9 +118,10 @@ class APIService {
         // 如果 path 已经包含了 baseApi，则不再重复添加
         const fullPath = subPath.startsWith(baseApi) ? subPath : `${baseApi}${subPath}`;
 
-        const url = `${window.location.origin}${fullPath}`;
-        // logger.debug(`构建API URL: ${url}`);
-        return url;
+        // 原生 fetch 需要宿主的 /api 前缀和部署子路径；视频抽帧走 api.fetchApi，
+        // 由宿主自行加前缀，因此不改 getDynamicApiBase() 的返回值。
+        const route = typeof api.apiURL === 'function' ? api.apiURL(fullPath) : fullPath;
+        return new URL(route, window.location.origin).href;
     }
 
     /**
@@ -897,4 +922,4 @@ class APIService {
     }
 }
 
-export { APIService }; 
+export { APIService };

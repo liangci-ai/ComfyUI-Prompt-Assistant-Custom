@@ -8,7 +8,7 @@ import { logger } from '../utils/logger.js';
 import { FEATURES } from "../services/features.js";
 import { HistoryManager } from "./history.js";
 import { TagManager } from "./tag.js";
-import { HistoryCacheService, TagCacheService, TranslateCacheService, CACHE_CONFIG, CacheService } from "../services/cache.js";
+import { HistoryCacheService, TranslateCacheService } from "../services/cache.js";
 import { EventManager } from "../utils/eventManager.js";
 import { ResourceManager } from "../utils/resourceManager.js";
 import { UIToolkit } from "../utils/UIToolkit.js";
@@ -343,12 +343,7 @@ class PromptAssistant {
         if (this.initialized) return;
 
         try {
-            // 检查版本号
-            if (!window.PromptAssistant_Version) {
-                logger.error("初始化时未找到版本号！这可能导致UI显示异常");
-            } else {
-                logger.debug(`初始化时检测到版本号: ${window.PromptAssistant_Version}`);
-            }
+            void APIService.getPluginVersion();
 
             // 初始化事件管理器
             EventManager.init();
@@ -470,8 +465,7 @@ class PromptAssistant {
             } else {
                 // === 禁用所有服务 ===
 
-                // 1. 计数并清理所有实例
-                const instanceCount = PromptAssistant.instances.size;
+                // 1. 清理所有实例
                 this.cleanup(null, true);
 
                 // 2. 恢复原始节点选择事件监听
@@ -495,139 +489,21 @@ class PromptAssistant {
         }
     }
 
-    // ---资源管理功能---
-    /**
-     * 清理所有资源
-     */
-    cleanup(nodeId = null, silent = false) {
-        // 切换工作流、渲染模式、子图或关闭助手时只卸载 UI，不清除持久缓存。
-        if (window.PROMPT_ASSISTANT_WORKFLOW_SWITCHING || (nodeId === null && silent)) {
-            // 简化日志：工作流切换期间不逐条打印节点清理日志，避免高频刷屏
-            // 如需排查问题，可将下行改回 debug 单条输出
-            // if (nodeId !== null) { logger.debug(`[清理跳过] 正在切换工作流，仅清理提示词小助手UI，节点ID: ${nodeId}`); }
-
-            const keysToDelete = Array.from(PromptAssistant.instances.keys())
-                .filter(key => nodeId === null || key.startsWith(`${String(nodeId)}_`));
-
-            keysToDelete.forEach(key => {
-                const instance = PromptAssistant.getInstance(key);
-                if (instance) {
-                    this._cleanupInstance(instance, key, false); // false表示从实例集合中移除
-                }
-            });
-
-            // 如果是全局清理，清空实例集合
-            if (nodeId === null) {
-                PromptAssistant.instances.clear();
-            }
-            return;
+    // 节点删除也可能是撤销、重建或切换工作流的一部分。持久记录只由显式清除操作删除。
+    cleanup(nodeId = null, silent = false, removedNode = null) {
+        const id = nodeId === null ? null : String(nodeId);
+        let count = 0;
+        for (const [key, instance] of [...PromptAssistant.instances]) {
+            // 不拆分键：工作流、节点和输入名本身都可能包含下划线。
+            if (id !== null && key !== id && String(instance.nodeId) !== id) continue;
+            // 旧图的延迟 onRemoved 不能卸载新图中恰巧同号的节点。
+            if (removedNode && instance._initialNode && instance._initialNode !== removedNode) continue;
+            this._cleanupInstance(instance, key);
+            if (PromptAssistant.instances.get(key) === instance) PromptAssistant.instances.delete(key);
+            count++;
         }
-
-        // 检查Id是否有效
-        if (nodeId !== null && nodeId !== undefined) {
-            // 确保nodeId是字符串类型，便于后续比较
-            const searchId = String(nodeId);
-
-            // 获取所有匹配的实例键
-            // 逻辑：匹配精确键 (graphId_nodeId_inputId) 或者以 nodeId_ 开头的旧键，或者包含 _nodeId_ 的全量键
-            const keysToDelete = Array.from(PromptAssistant.instances.keys())
-                .filter(key => {
-                    // 1. 精确匹配（如果传入的是 assistantKey）
-                    if (key === searchId) return true;
-                    // 2. 匹配 nodeId (旧格式)
-                    if (key.startsWith(`${searchId}_`)) return true;
-                    // 3. 匹配带 graphId 前缀的格式 (graphId_nodeId_inputId)
-                    const parts = key.split('_');
-                    return parts.length >= 2 && parts[1] === searchId;
-                });
-
-            // 如果有实例需要清理
-            if (keysToDelete.length > 0) {
-                let historyCount = 0;
-                let tagCount = 0;
-                let instanceNames = [];
-
-                try {
-                    // 统计并清理历史记录
-                    const allHistory = HistoryCacheService.getAllHistory();
-                    historyCount = allHistory.filter(item => item.node_id === nodeId).length;
-                    HistoryCacheService.clearNodeHistory(nodeId);
-
-                    // 统计并清理标签缓存
-                    keysToDelete.forEach(key => {
-                        const instance = PromptAssistant.getInstance(key);
-                        if (instance && instance.inputId) {
-                            const tags = TagCacheService.getAllRawTags(nodeId, instance.inputId);
-                            tagCount += tags ? tags.length : 0;
-                            TagCacheService.clearCache(nodeId, instance.inputId);
-                            instanceNames.push(instance.inputId);
-                        }
-                    });
-
-                    // 清理实例
-                    keysToDelete.forEach(key => {
-                        const instance = PromptAssistant.getInstance(key);
-                        if (instance) {
-                            this._cleanupInstance(instance, key, true);
-                            PromptAssistant.instances.delete(key);
-                        }
-                    });
-
-                    if (!silent) {
-                        // 获取当前剩余的统计信息
-                        const remainingInstances = PromptAssistant.instances.size;
-                        // 获取标签缓存统计
-                        const tagStats = TagCacheService.getTagStats();
-                        const remainingTags = tagStats.total;
-                        const remainingHistory = HistoryCacheService.getAllHistory().length;
-
-                        logger.log(`[清理汇总] 节点ID: ${nodeId} | 清理实例: ${instanceNames.join(', ')} | 历史记录清理: ${historyCount}条 | 标签缓存清理: ${tagCount}个`);
-                    }
-                } catch (error) {
-                    logger.error(`[节点清理] 失败 | 节点ID: ${nodeId} | 错误: ${error.message}`);
-                }
-            }
-            return;
-        }
-
-        // 清理所有实例和历史
-        const beforeCleanupSize = PromptAssistant.instances.size;
-        if (beforeCleanupSize > 0) {
-            let totalHistoryCount = 0;
-            let totalTagCount = 0;
-            let allInstanceNames = [];
-
-            try {
-                // 统计并清理所有历史记录
-                const allHistory = HistoryCacheService.getAllHistory();
-                totalHistoryCount = allHistory.length;
-                HistoryCacheService.clearAllHistory();
-
-                // 统计标签缓存
-                const tagStats = TagCacheService.getTagStats();
-                totalTagCount = tagStats.total;
-
-                // 清理所有标签缓存
-                TagCacheService.clearAllTagCache();
-
-                // 清理所有实例
-                for (const [key, instance] of PromptAssistant.instances) {
-                    if (instance) {
-                        allInstanceNames.push(instance.inputId || key);
-                        this._cleanupInstance(instance, key, true);
-                    }
-                }
-
-                // 清空实例集合
-                PromptAssistant.instances.clear();
-
-                if (!silent) {
-                    logger.log(`[全局清理] 实例: ${allInstanceNames.join(', ')} | 历史: ${totalHistoryCount}条 | 标签: ${totalTagCount}个`);
-                    logger.log(`[剩余统计] 小助手实例: 0个 | 标签缓存: 0个 | 节点历史缓存: 0条`);
-                }
-            } catch (error) {
-                logger.error(`[全局清理] 失败 | 错误: ${error.message}`);
-            }
+        if (!silent && count && !window.PROMPT_ASSISTANT_WORKFLOW_SWITCHING) {
+            logger.debug(`[助手卸载] 实例: ${count}`);
         }
     }
 
@@ -1199,10 +1075,10 @@ class PromptAssistant {
             const initialValue = inputEl.value || '';
             // 如果初始值不为空，则直接添加到历史记录中，确保可以撤销回初始状态
             if (initialValue.trim()) {
-                HistoryCacheService.addHistoryAndUpdateUndoState(nodeId, inputId, initialValue, 'input');
-            } else {
-                HistoryCacheService.initUndoState(nodeId, inputId, initialValue);
+                HistoryCacheService.addHistory({ node_id: nodeId, input_id: inputId, content: initialValue, operation_type: 'input' });
             }
+            // 刷新后内容与最后一条相同时不会新增历史，但仍须恢复撤销位置。
+            HistoryCacheService.initUndoState(nodeId, inputId, initialValue);
             widget._undoStateInitialized = true;
         }
         // 初始化时立即更新撤销/重做按钮状态
@@ -2903,7 +2779,7 @@ class PromptAssistant {
     /**
      * 清理单个实例的资源
      */
-    _cleanupInstance(instance, instanceKey, skipRemove = false) {
+    _cleanupInstance(instance, instanceKey) {
         try {
             // 检查实例是否有效
             if (!instance || instance.isDestroyed) {
@@ -3035,8 +2911,8 @@ class PromptAssistant {
                 }
             }
 
-            // 7. 从实例集合中移除（除非明确指定跳过）
-            if (!skipRemove && instanceKey && PromptAssistant.instances.get(instanceKey) === instance) {
+            // 7. 仅移除当前实例
+            if (instanceKey && PromptAssistant.instances.get(instanceKey) === instance) {
                 try {
                     PromptAssistant.instances.delete(instanceKey);
                 } catch (err) {

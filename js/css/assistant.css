@@ -87,7 +87,7 @@
 }
 
 /* 显示/隐藏辅助类 */
-.assistant-show {
+:where(.assistant-container-common).assistant-show {
     display: flex !important;
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
 }
@@ -97,7 +97,7 @@
    ========================================================================== */
 
 /* 悬停检测区域 */
-.assistant-hover-area {
+:where(.assistant-container-common) .assistant-hover-area {
     position: absolute;
     top: -10px;
     right: -10px;
@@ -110,7 +110,7 @@
 }
 
 /* 指示器图标 (折叠时显示) */
-.assistant-indicator {
+:where(.assistant-container-common) .assistant-indicator {
     position: absolute;
     width: 18px;
     height: 18px;
@@ -138,14 +138,14 @@
 /* 折叠状态容器尺寸为 28x28px，指示器 18x18px，居中偏移 = (28-18)/2 = 5px */
 
 /* 左上角布局：指示器在左上角 */
-.layout-top-left-h .assistant-indicator,
-.layout-top-left-v .assistant-indicator {
+:where(.assistant-container-common).layout-top-left-h .assistant-indicator,
+:where(.assistant-container-common).layout-top-left-v .assistant-indicator {
     top: 5px;
     left: 5px;
 }
 
 /* 中上布局：指示器水平居中，垂直靠上 */
-.layout-top-center-h .assistant-indicator {
+:where(.assistant-container-common).layout-top-center-h .assistant-indicator {
     top: 5px;
     left: 50%;
     margin-left: -9px;
@@ -153,49 +153,49 @@
 }
 
 /* 右上角布局：指示器在右上角 */
-.layout-top-right-h .assistant-indicator,
-.layout-top-right-v .assistant-indicator {
+:where(.assistant-container-common).layout-top-right-h .assistant-indicator,
+:where(.assistant-container-common).layout-top-right-v .assistant-indicator {
     top: 5px;
     right: 5px;
 }
 
 /* 右中布局：指示器垂直居中，水平靠右 */
-.layout-right-center-v .assistant-indicator {
+:where(.assistant-container-common).layout-right-center-v .assistant-indicator {
     top: 50%;
     right: 5px;
     margin-top: -9px;
 }
 
 /* 右下角布局：指示器在右下角 */
-.layout-bottom-right-h .assistant-indicator,
-.layout-bottom-right-v .assistant-indicator {
+:where(.assistant-container-common).layout-bottom-right-h .assistant-indicator,
+:where(.assistant-container-common).layout-bottom-right-v .assistant-indicator {
     bottom: 5px;
     right: 5px;
 }
 
 /* 中下布局：指示器水平居中，垂直靠下 */
-.layout-bottom-center-h .assistant-indicator {
+:where(.assistant-container-common).layout-bottom-center-h .assistant-indicator {
     bottom: 5px;
     left: 50%;
     margin-left: -9px;
 }
 
 /* 左下角布局：指示器在左下角 */
-.layout-bottom-left-h .assistant-indicator,
-.layout-bottom-left-v .assistant-indicator {
+:where(.assistant-container-common).layout-bottom-left-h .assistant-indicator,
+:where(.assistant-container-common).layout-bottom-left-v .assistant-indicator {
     bottom: 5px;
     left: 5px;
 }
 
 /* 左中布局：指示器垂直居中，水平靠上?*/
-.layout-left-center-v .assistant-indicator {
+:where(.assistant-container-common).layout-left-center-v .assistant-indicator {
     top: 50%;
     left: 5px;
     margin-top: -9px;
 }
 
 /* 内容区域 */
-.assistant-content {
+:where(.assistant-container-common) .assistant-content {
     display: flex;
     align-items: center;
     gap: 0;
@@ -218,11 +218,11 @@
 }
 
 /* 内容布局方向 */
-.assistant-content.flex-row {
+:where(.assistant-container-common) .assistant-content.flex-row {
     flex-direction: row;
 }
 
-.assistant-content.flex-col {
+:where(.assistant-container-common) .assistant-content.flex-col {
     flex-direction: column;
 }
 
@@ -230,44 +230,44 @@
 /* 注意：column-reverse 时主轴从下到上，flex-start 是底部，flex-end 是顶部 */
 
 /* 横向布局 - 左侧：内容左对齐 */
-.layout-top-left-h .assistant-content,
-.layout-bottom-left-h .assistant-content {
+:where(.assistant-container-common).layout-top-left-h .assistant-content,
+:where(.assistant-container-common).layout-bottom-left-h .assistant-content {
     justify-content: flex-start;
 }
 
 /* 横向布局 - 右侧：内容右对齐 */
-.layout-top-right-h .assistant-content,
-.layout-bottom-right-h .assistant-content {
+:where(.assistant-container-common).layout-top-right-h .assistant-content,
+:where(.assistant-container-common).layout-bottom-right-h .assistant-content {
     justify-content: flex-end;
 }
 
 /* 横向布局 - 居中：内容居中对齐 */
-.layout-top-center-h .assistant-content,
-.layout-bottom-center-h .assistant-content {
+:where(.assistant-container-common).layout-top-center-h .assistant-content,
+:where(.assistant-container-common).layout-bottom-center-h .assistant-content {
     justify-content: center;
 }
 
 /* 竖向布局 - 顶部 (column)：内容顶对齐 */
-.layout-top-left-v .assistant-content,
-.layout-top-right-v .assistant-content {
+:where(.assistant-container-common).layout-top-left-v .assistant-content,
+:where(.assistant-container-common).layout-top-right-v .assistant-content {
     justify-content: flex-start;
 }
 
 /* 竖向布局 - 底部：内容底对齐 */
 /* .assistant-content 使用 column 方向，flex-end 是底部 */
-.layout-bottom-left-v .assistant-content,
-.layout-bottom-right-v .assistant-content {
+:where(.assistant-container-common).layout-bottom-left-v .assistant-content,
+:where(.assistant-container-common).layout-bottom-right-v .assistant-content {
     justify-content: flex-end;
 }
 
 /* 竖向布局 - 垂直居中：内容居中对齐 */
-.layout-left-center-v .assistant-content,
-.layout-right-center-v .assistant-content {
+:where(.assistant-container-common).layout-left-center-v .assistant-content,
+:where(.assistant-container-common).layout-right-center-v .assistant-content {
     justify-content: center;
 }
 
 /* SVG 图标通用样式 */
-.svg-icon {
+:where(.assistant-container-common, .pa-settings-root, .pa-confirm-popup, .popup_container, .button-context-menu, .image-assistant-copy-dialog) .svg-icon {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -277,7 +277,7 @@
     z-index: 1;
 }
 
-.svg-icon svg {
+:where(.assistant-container-common, .pa-settings-root, .pa-confirm-popup, .popup_container, .button-context-menu, .image-assistant-copy-dialog) .svg-icon svg {
     width: 100%;
     height: 100%;
     fill: currentColor;
@@ -341,7 +341,7 @@
 }
 
 /* 激活状态 */
-.button-active {
+:where(.assistant-container-common) .button-active {
     opacity: 1;
     transform: scale(1.15);
     background-color: rgba(255, 255, 255, 0.1);
@@ -350,16 +350,16 @@
 }
 
 /* 处理中状态 */
-.button-processing {
+:where(.assistant-container-common) .button-processing {
     background-color: rgba(100, 100, 255, 0.15) !important;
     opacity: 1 !important;
     position: relative;
     z-index: 1;
-    animation: buttonBreathing 1.5s infinite ease-in-out;
+    animation: pa-buttonBreathing 1.5s infinite ease-in-out;
 }
 
 /* 禁用状态 */
-.button-disabled {
+:where(.assistant-container-common) .button-disabled {
     opacity: 0.4 !important;
     filter: grayscale(60%);
     cursor: not-allowed !important;
@@ -368,7 +368,7 @@
     color: var(--p-text-muted-color);
 }
 
-.button-disabled:hover {
+:where(.assistant-container-common) .button-disabled:hover {
     background-color: transparent !important;
     box-shadow: none !important;
 }
@@ -402,8 +402,8 @@
 }
 
 /* 垂直布局时分割线变成横线（宽高互换） */
-.assistant-content.flex-col .prompt-assistant-divider,
-.assistant-content.flex-col .image-assistant-divider {
+:where(.assistant-container-common) .assistant-content.flex-col .prompt-assistant-divider,
+:where(.assistant-container-common) .assistant-content.flex-col .image-assistant-divider {
     width: 10px;
     height: 1px;
     margin: 2px 0;
@@ -427,7 +427,7 @@
    ========================================================================== */
 
 /* 左上 */
-.layout-top-left-h {
+:where(.assistant-container-common).layout-top-left-h {
     top: 4px;
     left: 4px;
     transform-origin: top left;
@@ -435,7 +435,7 @@
     justify-content: flex-start;
 }
 
-.layout-top-left-v {
+:where(.assistant-container-common).layout-top-left-v {
     top: 4px;
     left: 4px;
     transform-origin: top left;
@@ -444,7 +444,7 @@
 }
 
 /* 中上 */
-.layout-top-center-h {
+:where(.assistant-container-common).layout-top-center-h {
     top: 4px;
     left: 50%;
     transform: translateX(-50%) scale(var(--assistant-scale, 1));
@@ -454,7 +454,7 @@
 }
 
 /* 右上 */
-.layout-top-right-h {
+:where(.assistant-container-common).layout-top-right-h {
     top: 4px;
     right: 4px;
     transform-origin: top right;
@@ -462,7 +462,7 @@
     justify-content: flex-end;
 }
 
-.layout-top-right-v {
+:where(.assistant-container-common).layout-top-right-v {
     top: 4px;
     right: 4px;
     transform-origin: top right;
@@ -471,7 +471,7 @@
 }
 
 /* 右中 */
-.layout-right-center-v {
+:where(.assistant-container-common).layout-right-center-v {
     top: 50%;
     right: 4px;
     transform: translateY(-50%) scale(var(--assistant-scale, 1));
@@ -481,7 +481,7 @@
 }
 
 /* 右下 */
-.layout-bottom-right-h {
+:where(.assistant-container-common).layout-bottom-right-h {
     bottom: 4px;
     right: 4px;
     transform-origin: bottom right;
@@ -489,7 +489,7 @@
     justify-content: flex-end;
 }
 
-.layout-bottom-right-v {
+:where(.assistant-container-common).layout-bottom-right-v {
     bottom: 4px;
     right: 4px;
     transform-origin: bottom right;
@@ -498,7 +498,7 @@
 }
 
 /* 中下 */
-.layout-bottom-center-h {
+:where(.assistant-container-common).layout-bottom-center-h {
     bottom: 4px;
     left: 50%;
     transform: translateX(-50%) scale(var(--assistant-scale, 1));
@@ -508,7 +508,7 @@
 }
 
 /* 左下 */
-.layout-bottom-left-h {
+:where(.assistant-container-common).layout-bottom-left-h {
     bottom: 4px;
     left: 4px;
     transform-origin: bottom left;
@@ -516,7 +516,7 @@
     justify-content: flex-start;
 }
 
-.layout-bottom-left-v {
+:where(.assistant-container-common).layout-bottom-left-v {
     bottom: 4px;
     left: 4px;
     transform-origin: bottom left;
@@ -525,7 +525,7 @@
 }
 
 /* 左中 */
-.layout-left-center-v {
+:where(.assistant-container-common).layout-left-center-v {
     top: 50%;
     left: 4px;
     transform: translateY(-50%) scale(var(--assistant-scale, 1));
@@ -543,7 +543,7 @@
    6. 状态提示 (Status Tips)
    ========================================================================== */
 
-.statustip {
+.pa-status-tip {
     position: absolute;
     padding: 4px 8px;
     border-radius: 8px;
@@ -564,39 +564,39 @@
     will-change: transform, opacity;
 }
 
-.statustip.success {
+.pa-status-tip.success {
     color: color-mix(in srgb, var(--p-inputtext-color, #fff), rgb(18, 255, 18) 40%) !important;
     background-color: color-mix(in srgb, var(--p-content-background, #1e1e1e), rgb(4, 58, 4) 30%);
 }
 
-.statustip.error {
+.pa-status-tip.error {
     color: color-mix(in srgb, var(--p-inputtext-color, #fff), rgb(255, 0, 0) 60%) !important;
     background-color: color-mix(in srgb, var(--p-content-background, #1e1e1e), rgb(74, 12, 12) 30%);
 }
 
-.statustip.loading {
+.pa-status-tip.loading {
     color: color-mix(in srgb, var(--p-inputtext-color, #fff), rgb(249, 255, 69) 30%) !important;
     background-color: color-mix(in srgb, var(--p-content-background, #1e1e1e), rgb(114, 117, 22) 30%);
 }
 
-.statustip.info {
+.pa-status-tip.info {
     color: color-mix(in srgb, var(--p-inputtext-color, #fff), rgb(82, 70, 255) 60%) !important;
     background-color: color-mix(in srgb, var(--p-content-background, #1e1e1e), rgb(55, 8, 113) 30%);
 }
 
 /* 状态提示动画类 */
-.statustip-show {
-    animation: tipScaleIn 0.1s ease-out forwards !important;
+.pa-status-tip-show {
+    animation: pa-tipScaleIn 0.1s ease-out forwards !important;
 }
 
-.statustip-hide {
-    animation: tipFloatUp 0.4s ease-out forwards !important;
+.pa-status-tip-hide {
+    animation: pa-tipFloatUp 0.4s ease-out forwards !important;
 }
 
 /* ==========================================================================
    7. Sortable 拖拽样式
    ========================================================================== */
-.sortable-ghost {
+:where(.pa-settings-root, .tag_popup) .sortable-ghost {
     opacity: 0.4;
     background: rgba(255, 255, 255, 0.2);
 }
@@ -649,7 +649,7 @@
    ========================================================================== */
 
 /* 指示器入场动画 - 从小到大、淡入 */
-@keyframes indicatorAppear {
+@keyframes pa-indicatorAppear {
     0% {
         opacity: 0;
         transform: scale(0.3);
@@ -666,8 +666,8 @@
 }
 
 /* 指示器初始化 - 触发入场动画 */
-.assistant-indicator.indicator-init {
-    animation: indicatorAppear 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+:where(.assistant-container-common) .assistant-indicator.indicator-init {
+    animation: pa-indicatorAppear 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
 }
 
 /* ==========================================================================

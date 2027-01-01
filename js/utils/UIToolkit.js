@@ -270,7 +270,7 @@ class UIToolkit {
 
         // 创建提示元素
         const tipElement = document.createElement('div');
-        tipElement.className = `statustip ${type}`;
+        tipElement.className = `pa-status-tip ${type}`;
         tipElement.textContent = message;
         document.body.appendChild(tipElement);
 
@@ -286,7 +286,7 @@ class UIToolkit {
             tipElement.style.transform = 'translate(-50%, -100%) translateY(-8px)';
         }
 
-        tipElement.classList.add('statustip-show');
+        tipElement.classList.add('pa-status-tip-show');
 
         // 记录提示元素
         this.#statusTips.set(anchorElement, tipElement);
@@ -304,7 +304,7 @@ class UIToolkit {
         const existingTip = this.#statusTips.get(anchorElement);
         if (existingTip) {
             // 移除动画类
-            existingTip.classList.remove('statustip-show');
+            existingTip.classList.remove('pa-status-tip-show');
             // 立即移除元素
             existingTip.parentNode?.removeChild(existingTip);
             // 从管理器中移除记录
@@ -345,8 +345,8 @@ class UIToolkit {
         setTimeout(() => {
             // 检查提示是否仍然存在
             if (this.#statusTips.get(anchorElement) === tipElement) {
-                tipElement.classList.remove('statustip-show');
-                tipElement.classList.add('statustip-hide');
+                tipElement.classList.remove('pa-status-tip-show');
+                tipElement.classList.add('pa-status-tip-hide');
 
                 setTimeout(() => {
                     // 再次检查提示是否仍然存在
@@ -933,10 +933,10 @@ class UIToolkit {
         void inputEl.offsetWidth;
 
         // 添加动画类
-        inputEl.classList.add('input-highlight');
+        inputEl.classList.add('pa-input-highlight');
 
         // 动画结束后移除类
-        // 使用 200ms 匹配 CSS 中的动画时长 (common.css: L181)
+        // 使用 200ms 匹配 CSS 中的动画时长
         inputEl._highlightTimer = setTimeout(() => {
             this.removeHighlight(inputEl);
         }, 200);
@@ -951,7 +951,7 @@ class UIToolkit {
         if (!inputEl) return;
 
         // 移除动画类
-        inputEl.classList.remove('input-highlight');
+        inputEl.classList.remove('pa-input-highlight');
 
         // 清理定时器
         if (inputEl._highlightTimer) {

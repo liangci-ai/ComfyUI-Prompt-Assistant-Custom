@@ -1,6 +1,6 @@
 [project]
 name = "prompt-assistant"
-version = "2.4.0"
+version = "2.4.1"
 description = "【社区改版 / Community fork】ComfyUI 提示词小助手：基于 yawiii/ComfyUI-Prompt-Assistant 2.0.6，提供输出上限设置、思考参数预览和可选的 OpenAI Responses 协议。Translate and refine prompts, caption images and video frames, and manage prompt collections in ComfyUI."
 readme = "README.md"
 license = {text = "GNU General Public License v3"}

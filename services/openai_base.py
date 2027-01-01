@@ -11,6 +11,7 @@ import httpx
 from typing import Optional, Dict, Any, List, Callable
 from urllib.parse import urlsplit
 from .core import BaseAPIService, HTTPClientPool, notify_parameter_fallback
+from .network_errors import network_error, safe_detail
 from .ollama_utils import wait_before_ollama_unload
 from ..utils.common import (
     format_api_error, ProgressBar, log_complete, log_error,
@@ -476,7 +477,11 @@ class OpenAICompatibleService(BaseAPIService):
                     if is_gemini:
                         removed_keys.update(set(initial_payload.get('generationConfig', {})) - set(current_payload.get('generationConfig', {})))
                     removed_str = ", ".join(sorted(removed_keys)) if removed_keys else "无参数变动"
-                    print(f"\n{WARN_PREFIX} ⚠️ {last_failure_label}，触发Level-{retry_level}降级重试 | 服务:{provider_display_name} | 移除参数:[{removed_str}]", flush=True)
+                    try:
+                        print(f"\n{WARN_PREFIX} ⚠️ {last_failure_label}，触发Level-{retry_level}降级重试 | 服务:{provider_display_name} | 移除参数:[{removed_str}]", flush=True)
+                    except UnicodeEncodeError:
+                        # 旧版 Windows 控制台可能无法编码警告图标，不能因此中断降级。
+                        print(f"Parameter fallback: Level-{retry_level}", flush=True)
                     
                     # 关键修复：停止旧的进度条后再创建新的，防止线程泄漏
                     if pbar:
@@ -507,19 +512,19 @@ class OpenAICompatibleService(BaseAPIService):
                                     error_data = json.loads(error_text)
                                     detail = error_data.get('error') or error_data
                                     msg = (detail.get('message') or detail.get('detail')) if isinstance(detail, dict) else detail
-                                    msg = str(msg or f'HTTP {response.status_code}')[:500]
+                                    msg = str(msg or f'HTTP {response.status_code}')
                                 except:
-                                    msg = f'HTTP {response.status_code}: {error_text.decode("utf-8", errors="ignore")[:200]}'
+                                    msg = f'HTTP {response.status_code}: {error_text.decode("utf-8", errors="ignore")}'
                                 
                                 # 智能识别认证错误
                                 from ..utils.common import _is_auth_error
-                                auth_error = response.status_code == 401 or _is_auth_error(str(msg).lower())
+                                auth_error = response.status_code == 401 or _is_auth_error(msg[:500].lower())
                                 if auth_error:
                                     msg = "API Key无效或缺失"
                                 
                                 return {
                                     "success": False, 
-                                    "error": msg, 
+                                    "error": safe_detail(msg, api_key, fallback=f'HTTP {response.status_code}'),
                                     "status_code": response.status_code,
                                     "should_retry": response.status_code == 400 and not auth_error
                                 }
@@ -568,10 +573,10 @@ class OpenAICompatibleService(BaseAPIService):
                                     if not parsed:
                                         continue
                                     if parsed.get('error'):
-                                        stream_error = str(parsed['error'])[:500]
+                                        stream_error = str(parsed['error'])
                                         break  # Only parameter errors before any output qualify for retry.
                                     if parsed.get('stop_reason'):
-                                        return {'success': False, 'error': f"Responses 未完成输出：{parsed['stop_reason']}"}
+                                        return {'success': False, 'error': f"Responses 未完成输出：{safe_detail(parsed['stop_reason'], api_key)}"}
                                     text = parsed.get('content') or ''
                                     reasoning_content += parsed.get('reasoning') or ''
                                     if text:
@@ -595,7 +600,7 @@ class OpenAICompatibleService(BaseAPIService):
                                     except Exception as parse_err:
                                         if caption_policy:
                                             return {'success': False, 'error': 'Anthropic 流式数据损坏，未输出不完整的结果。'}
-                                        print(f"\n{WARN_PREFIX} Anthropic SSE 块解析异常: {parse_err}", flush=True)
+                                        print(f"\n{WARN_PREFIX} Anthropic SSE 块解析异常: {type(parse_err).__name__}", flush=True)
                                         continue
                                     if not parsed:
                                         continue
@@ -605,7 +610,7 @@ class OpenAICompatibleService(BaseAPIService):
                                     _reasoning = parsed.get('reasoning') or ''
                                     _content = parsed.get('content') or ''
                                     if parsed.get('stop_reason'):
-                                        return {'success': False, 'error': f"Anthropic 未完成输出：{parsed['stop_reason']}，请检查输出上限和服务商限制。"}
+                                        return {'success': False, 'error': f"Anthropic 未完成输出：{safe_detail(parsed['stop_reason'], api_key)}，请检查输出上限和服务商限制。"}
                                     completed = completed or parsed.get('complete', False)
                                     if _reasoning:
                                         reasoning_content += _reasoning
@@ -629,7 +634,7 @@ class OpenAICompatibleService(BaseAPIService):
                                     except Exception as parse_err:
                                         if caption_policy:
                                             return {'success': False, 'error': 'Gemini 流式数据损坏，未输出不完整的结果。'}
-                                        print(f"\n{WARN_PREFIX} Gemini SSE 块解析异常: {parse_err}", flush=True)
+                                        print(f"\n{WARN_PREFIX} Gemini SSE 块解析异常: {type(parse_err).__name__}", flush=True)
                                         continue
                                     if not parsed:
                                         continue
@@ -639,7 +644,7 @@ class OpenAICompatibleService(BaseAPIService):
                                     _reasoning = parsed.get('reasoning') or ''
                                     _content = parsed.get('content') or ''
                                     if parsed.get('stop_reason'):
-                                        return {'success': False, 'error': f"Gemini 未完成输出：{parsed['stop_reason']}，请检查输出上限和服务商限制。"}
+                                        return {'success': False, 'error': f"Gemini 未完成输出：{safe_detail(parsed['stop_reason'], api_key)}，请检查输出上限和服务商限制。"}
                                     completed = completed or parsed.get('complete', False)
                                     if _reasoning:
                                         reasoning_content += _reasoning
@@ -665,7 +670,7 @@ class OpenAICompatibleService(BaseAPIService):
                                     if chunk.get('error'):
                                         err = chunk['error']
                                         if isinstance(err, dict):
-                                            stream_error = err.get('message', str(err))
+                                            stream_error = str(err.get('message') or err)
                                         else:
                                             stream_error = str(err)
                                         break  # 立即中止流读取
@@ -715,7 +720,7 @@ class OpenAICompatibleService(BaseAPIService):
                                     if caption_policy:
                                         return {'success': False, 'error': '响应数据结构异常，未输出不完整的结果。'}
                                     # 其他异常：记录警告后继续，避免因单块错误中断整个流
-                                    print(f"\n{WARN_PREFIX} SSE 块解析异常: {chunk_err}", flush=True)
+                                    print(f"\n{WARN_PREFIX} SSE 块解析异常: {type(chunk_err).__name__}", flush=True)
                                     continue
                             
                             # 如果流中检测到错误，动态判断是否应该触发降级重试
@@ -728,7 +733,7 @@ class OpenAICompatibleService(BaseAPIService):
                                     "unrecognized", "unexpected", "disallowed",
                                     "does not support"
                                 ]
-                                stream_error_lower = stream_error.lower()
+                                stream_error_lower = str(stream_error).lower()
                                 from ..utils.common import _is_auth_error
                                 is_retryable_stream_error = not _is_auth_error(stream_error_lower) and any(
                                     kw in stream_error_lower
@@ -736,7 +741,7 @@ class OpenAICompatibleService(BaseAPIService):
                                 )
                                 return {
                                     "success": False,
-                                    "error": stream_error,
+                                    "error": safe_detail(stream_error, api_key),
                                     "status_code": 200,  # HTTP层面成功，业务层面失败
                                     "should_retry": is_retryable_stream_error and not (full_content or reasoning_content)
                                 }
@@ -798,18 +803,9 @@ class OpenAICompatibleService(BaseAPIService):
                 try:
                     result = await _do_stream_request()
                 except Exception as req_err:
-                    # 网络层面的异常（非HTTP响应）
-                    
-                    # 特别处理编码错误 (UnicodeEncodeError)
-                    if isinstance(req_err, UnicodeEncodeError):
-                        error_detail = "网络请求编码异常: 检测到非法字符 (\u2026 或其他非 ASCII 字符)。请检查服务商配置中的 API Key 或 URL 是否包含多余的省略号、引号或空格。"
-                        if 'pbar' in locals() and pbar:
-                            pbar.error(error_detail)
-                        return {"success": False, "error": error_detail}
-                    
-                    if 'pbar' in locals() and pbar:
-                        pbar.error(f"网络请求异常: {req_err}")
-                    return {"success": False, "error": f"网络请求异常: {req_err}"}
+                    error_detail = network_error(req_err, ollama=ollama_compatible)
+                    pbar.error(error_detail)
+                    return {"success": False, "error": error_detail}
 
                 # 检查结果
                 if result["success"]:
@@ -848,9 +844,14 @@ class OpenAICompatibleService(BaseAPIService):
             return {"success": False, "error": "任务被取消", "interrupted": True}
                     
         except Exception as e:
+            # 客户端初始化也可能因代理、证书或 URL 配置失败。
+            if isinstance(e, (httpx.HTTPError, httpx.InvalidURL, OSError)):
+                detail = network_error(e, ollama=ollama_compatible)
+            else:
+                detail = safe_detail(format_api_error(e, provider_display_name), api_key)
             if 'pbar' in locals() and pbar:
-                pbar.error(format_api_error(e, provider_display_name))
-            return {"success": False, "error": format_api_error(e, provider_display_name)}
+                pbar.error(detail)
+            return {"success": False, "error": detail}
     
     @staticmethod
     async def _unload_ollama_model(model: str, provider_config: Dict[str, Any]):
@@ -893,7 +894,7 @@ class OpenAICompatibleService(BaseAPIService):
                 
         except Exception as e:
             from ..utils.common import WARN_PREFIX
-            print(f"{WARN_PREFIX} Ollama模型释放失败（不影响结果） | 模型:{model} | 错误:{str(e)[:50]}")
+            print(f"{WARN_PREFIX} Ollama模型释放失败（不影响结果） | 模型:{model} | 错误:{network_error(e, ollama=True)}")
     
     @classmethod
     def get_provider_display_name(cls, provider: str) -> str:

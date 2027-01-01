@@ -530,5 +530,9 @@
   "填入示例": "Insert example",
   "键名使用中文档位或 max、ultra。仅允许当前协议的思考字段；未填写的档位不发送。": "Use Chinese level names or max and ultra as keys. Only thinking fields allowed by the current protocol are accepted. No parameters are sent for levels left blank.",
   "思考预算达到或超过输出上限": "Thinking budget meets or exceeds the output limit",
-  "原风格不适用于当前协议，暂用自动，保留原设置。": "The original style isn’t compatible with this protocol. Auto is used temporarily, and your original setting is preserved."
+  "原风格不适用于当前协议，暂用自动，保留原设置。": "The original style isn’t compatible with this protocol. Auto is used temporarily, and your original setting is preserved.",
+  "文件已更改，请刷新后重试": "The file has changed. Refresh and try again.",
+  "标签数据无效，请检查 CSV 文件": "Invalid tag data. Check the CSV file.",
+  "正在加载或保存标签，请稍后重试": "Tags are loading or saving. Try again shortly.",
+  "此位置已存在同名标签或分类": "A tag or category with this name already exists here."
 }

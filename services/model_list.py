@@ -6,12 +6,7 @@ import httpx
 from urllib.parse import urlsplit
 from typing import Dict, List
 
-# 导入统一的日志前缀
-try:
-    from ..utils.common import ERROR_PREFIX
-except ImportError:
-    # 如果导入失败,使用默认值
-    ERROR_PREFIX = "✨-错误"
+from .network_errors import network_error, safe_detail
 
 # --- 智谱AI预定义模型列表 ---
 ZHIPU_MODELS = [
@@ -111,11 +106,7 @@ def get_models_from_service(base_url: str, api_key: str, service_type: str) -> D
             return _fetch_openai_compatible_models(base_url, api_key)
             
     except Exception as e:
-        print(f"{ERROR_PREFIX} 获取模型列表异常: {str(e)}")
-        return {
-            "success": False,
-            "error": f"获取失败: {str(e)}"
-        }
+        return {"success": False, "error": f"获取模型列表失败：{network_error(e)}"}
 
 
 def _fetch_openai_compatible_models(base_url: str, api_key: str, *, url=None) -> Dict:
@@ -171,22 +162,8 @@ def _fetch_openai_compatible_models(base_url: str, api_key: str, *, url=None) ->
             }
         }
         
-    except httpx.TimeoutException:
-        return {
-            "success": False,
-            "error": "请求超时,请检查网络连接"
-        }
-    except httpx.ConnectError:
-        return {
-            "success": False,
-            "error": "无法连接到服务,请检查Base URL"
-        }
     except Exception as e:
-        print(f"{ERROR_PREFIX} 获取OpenAI兼容模型失败: {str(e)}")
-        return {
-            "success": False,
-            "error": f"获取模型列表失败: {str(e)}"
-        }
+        return {"success": False, "error": f"获取模型列表失败：{network_error(e)}"}
 
 
 def _fetch_ollama_models(base_url: str) -> Dict:
@@ -218,7 +195,7 @@ def _fetch_ollama_models(base_url: str) -> Dict:
                 "error": "Ollama服务未启动或Base URL错误"
             }
         elif response.status_code == 400:
-            error_detail = response.text[:500] if response.text else "无响应体"
+            error_detail = safe_detail(response.text, fallback="无响应体")
             return {
                 "success": False,
                 "error": f"Ollama返回400错误。详情: {error_detail}"
@@ -231,7 +208,7 @@ def _fetch_ollama_models(base_url: str) -> Dict:
         elif response.status_code != 200:
             return {
                 "success": False,
-                "error": f"Ollama返回错误 (HTTP {response.status_code}): {response.text[:200]}"
+                "error": f"Ollama返回错误 (HTTP {response.status_code}): {safe_detail(response.text)[:200]}"
             }
         
         data = response.json()
@@ -254,25 +231,8 @@ def _fetch_ollama_models(base_url: str) -> Dict:
             }
         }
         
-    except httpx.TimeoutException:
-        return {
-            "success": False,
-            "error": "请求超时,Ollama可能未启动"
-        }
-    except httpx.ConnectError as e:
-        print(f"{ERROR_PREFIX} 无法连接到Ollama服务: {str(e)}")
-        return {
-            "success": False,
-            "error": "无法连接到Ollama服务"
-        }
     except Exception as e:
-        print(f"{ERROR_PREFIX} 获取Ollama模型失败: {str(e)}")
-        import traceback
-        traceback.print_exc()
-        return {
-            "success": False,
-            "error": f"获取Ollama模型失败: {str(e)}"
-        }
+        return {"success": False, "error": f"获取 Ollama 模型列表失败：{network_error(e, ollama=True)}"}
 
 
 def _get_zhipu_models() -> Dict:

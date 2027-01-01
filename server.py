@@ -1,11 +1,13 @@
 from aiohttp import web
 from server import PromptServer
-from .config_manager import config_manager
+from .project_version import VERSION
+from .config_manager import CsvConflictError, config_manager
 from .services.baidu import BaiduTranslateService
 from .services.llm import LLMService
 from .services.vlm import VisionService
 from .services.model_list import get_models_from_service
 import base64
+import csv
 import json
 import traceback
 import asyncio
@@ -68,6 +70,11 @@ def get_result_text(result):
     if 'text' in result and isinstance(result['text'], str):
         return result['text']
     return ''
+
+@PromptServer.instance.routes.get(f'{API_PREFIX}/version')
+async def get_plugin_version(request):
+    return web.json_response({'version': VERSION}, headers={'Cache-Control': 'no-store'})
+
 
 # ---流式进度设置API---
 
@@ -881,74 +888,80 @@ async def update_user_tags_config(request):
 
 # ---CSV标签系统API---
 
+def _csv_response(data, status=200):
+    return web.json_response(data, status=status, headers={'Cache-Control': 'no-store'})
+
+
+def _csv_error(error):
+    if isinstance(error, CsvConflictError):
+        status, code, message = 409, 'CSV_CONFLICT', str(error)
+    elif isinstance(error, FileNotFoundError):
+        status, code, message = 404, 'CSV_NOT_FOUND', 'CSV 文件不存在，请刷新后重试'
+    elif isinstance(error, (ValueError, csv.Error, RecursionError)):
+        status, code, message = 400, 'CSV_INVALID', str(error)
+    else:
+        print(f"{ERROR_PREFIX} CSV 标签读写失败 | 错误:{error}")
+        status, code, message = 500, 'CSV_IO_ERROR', 'CSV 标签读写失败，请检查文件及访问权限'
+    return _csv_response({'success': False, 'error': message, 'code': code}, status)
+
+
 @PromptServer.instance.routes.get(f'{API_PREFIX}/config/tags_files')
 async def get_tags_files(request):
     """获取tags目录下所有CSV文件列表"""
     try:
         files = config_manager.list_tags_files()
-        return web.json_response({"success": True, "files": files})
+        return _csv_response({"success": True, "files": files})
     except Exception as e:
-        print(f"{ERROR_PREFIX} 获取标签文件列表失败 | 错误:{str(e)}")
-        return web.json_response({"success": False, "error": str(e)}, status=500)
+        return _csv_error(e)
 
 @PromptServer.instance.routes.get(f'{API_PREFIX}/config/tags_csv/{{filename}}')
 async def get_tags_csv(request):
     """加载指定CSV标签文件"""
     try:
         filename = request.match_info.get('filename')
-        if not filename or not filename.endswith('.csv'):
-            return web.json_response({"success": False, "error": "无效的文件名"}, status=400)
-        
-        tags_data = config_manager.load_tags_csv(filename)
-        return web.json_response({"success": True, "data": tags_data})
+        tags_data, version = await asyncio.to_thread(config_manager.load_tags_csv_snapshot, filename)
+        return _csv_response({"success": True, "data": tags_data, "version": version})
     except Exception as e:
-        print(f"{ERROR_PREFIX} 加载CSV标签文件失败 | 错误:{str(e)}")
-        return web.json_response({"success": False, "error": str(e)}, status=500)
+        return _csv_error(e)
 
 @PromptServer.instance.routes.post(f'{API_PREFIX}/config/tags_csv/{{filename}}')
 async def save_tags_csv(request):
     """保存标签数据到指定CSV文件"""
     try:
         filename = request.match_info.get('filename')
-        if not filename or not filename.endswith('.csv'):
-            return web.json_response({"success": False, "error": "无效的文件名"}, status=400)
-        
         data = await request.json()
-        tags_data = data.get('data', {})
-        
-        success = config_manager.save_tags_csv(filename, tags_data)
-        if success:
-            print(f"{PREFIX} CSV标签文件保存成功 | 文件:{filename}")
-            return web.json_response({"success": True})
-        else:
-            return web.json_response({"success": False, "error": "保存失败"}, status=500)
+        if not isinstance(data, dict) or not isinstance(data.get('data'), dict):
+            raise ValueError('缺少有效的 CSV 标签数据')
+        version = await asyncio.to_thread(
+            config_manager.save_tags_csv_snapshot, filename, data['data'], data.get('version')
+        )
+        return _csv_response({"success": True, "version": version})
     except Exception as e:
-        print(f"{ERROR_PREFIX} 保存CSV标签文件失败 | 错误:{str(e)}")
-        return web.json_response({"success": False, "error": str(e)}, status=500)
+        return _csv_error(e)
 
 @PromptServer.instance.routes.get(f'{API_PREFIX}/config/tags_selection')
 async def get_tags_selection(request):
     """获取用户选择的标签文件"""
     try:
         selection = config_manager.get_tags_selection()
-        return web.json_response({"success": True, "selection": selection})
+        return _csv_response({"success": True, "selection": selection})
     except Exception as e:
-        print(f"{ERROR_PREFIX} 获取标签选择失败 | 错误:{str(e)}")
-        return web.json_response({"success": False, "error": str(e)}, status=500)
+        return _csv_error(e)
 
 @PromptServer.instance.routes.post(f'{API_PREFIX}/config/tags_selection')
 async def save_tags_selection(request):
     """保存用户选择的标签文件"""
     try:
         data = await request.json()
+        if not isinstance(data, dict) or data.get('selected_file') not in config_manager.list_tags_files():
+            raise ValueError('无效的 CSV 文件选择')
         success = config_manager.save_tags_selection(data)
         if success:
-            return web.json_response({"success": True})
+            return _csv_response({"success": True})
         else:
-            return web.json_response({"success": False, "error": "保存失败"}, status=500)
+            return _csv_response({"success": False, "error": "保存失败"}, status=500)
     except Exception as e:
-        print(f"{ERROR_PREFIX} 保存标签选择失败 | 错误:{str(e)}")
-        return web.json_response({"success": False, "error": str(e)}, status=500)
+        return _csv_error(e)
 
 @PromptServer.instance.routes.get(f'{API_PREFIX}/config/favorites')
 async def get_favorites(request):

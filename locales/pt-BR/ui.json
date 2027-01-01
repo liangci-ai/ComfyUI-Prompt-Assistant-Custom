@@ -530,5 +530,9 @@
   "填入示例": "Inserir exemplo",
   "键名使用中文档位或 max、ultra。仅允许当前协议的思考字段；未填写的档位不发送。": "Use como chaves os nomes dos níveis em chinês ou os valores max e ultra. Só são aceitos os campos de raciocínio permitidos pelo protocolo atual. Nenhum parâmetro é enviado para os níveis deixados em branco.",
   "思考预算达到或超过输出上限": "O orçamento de raciocínio atingiu ou ultrapassou o limite de saída",
-  "原风格不适用于当前协议，暂用自动，保留原设置。": "O estilo original é incompatível com o protocolo atual. O modo automático é usado temporariamente e a configuração original é mantida."
+  "原风格不适用于当前协议，暂用自动，保留原设置。": "O estilo original é incompatível com o protocolo atual. O modo automático é usado temporariamente e a configuração original é mantida.",
+  "文件已更改，请刷新后重试": "O arquivo foi alterado. Atualize a página e tente novamente.",
+  "标签数据无效，请检查 CSV 文件": "Dados de tags inválidos. Verifique o arquivo CSV.",
+  "正在加载或保存标签，请稍后重试": "As tags estão sendo carregadas ou salvas. Tente novamente em instantes.",
+  "此位置已存在同名标签或分类": "Já existe uma tag ou categoria com esse nome aqui."
 }

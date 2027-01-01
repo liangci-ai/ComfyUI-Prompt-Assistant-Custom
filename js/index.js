@@ -17,7 +17,7 @@ import { nodeHelpTranslator } from './modules/nodeHelpTranslator.js';
 import { nodeMountService, RENDER_MODE } from './services/NodeMountService.js';
 import { tUI } from "./utils/uiI18n.js";
 import './node/captionFrame.js'; // 导入视频手动抽帧功能
-import './node/imageCaptionDynamicInputs.js'; // 图像反推：动态多图输入端口
+import './node/imageCaptionDynamicInputs.js'; // 原版旧工作流导入；动态端口由原生 Autogrow 管理
 import { installThinkingLevelDynamicOptions } from './node/thinkingLevelOptions.js'; // 思考档位随模型动态裁剪
 
 
@@ -78,7 +78,7 @@ app.registerExtension({
             // 初始化自动翻译拦截器（独立于提示词小助手）
 
 
-            // 初始化提示词小助手（内部会处理版本号检查和总开关状态）
+            // 初始化提示词小助手（版本查询不阻塞启动）
             await promptAssistant.initialize();
 
             // 初始化图像小助手（只初始化一次）
@@ -413,7 +413,7 @@ app.registerExtension({
             // 添加工作流加载监听，只标记切换状态，不做特殊处理
             const origLoadGraphData = app.loadGraphData;
             app.loadGraphData = async function (data) {
-                // 设置工作流切换标记，避免删除缓存
+                // 切换期间减少重复的卸载通知和日志
                 window.PROMPT_ASSISTANT_WORKFLOW_SWITCHING = true;
 
                 // 简化日志：仅在工作流ID变化时打印一次
@@ -533,11 +533,11 @@ app.registerExtension({
 
         // 执行清理并标记状态
         if (node._promptAssistantInitialized || !node._promptAssistantCleaned) {
-            promptAssistant.cleanup(nodeId, false);
+            promptAssistant.cleanup(nodeId, false, node);
             node._promptAssistantCleaned = true;
         }
         if (node._imageCaptionInitialized || !node._imageCaptionCleaned) {
-            imageCaption.cleanup(nodeId, false);
+            imageCaption.cleanup(nodeId, false, node);
             node._imageCaptionCleaned = true;
         }
     },

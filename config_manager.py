@@ -1,9 +1,17 @@
 import os
 import json
 import csv
+import hashlib
+import io
+import threading
 import tempfile
 from copy import deepcopy
 import folder_paths
+
+
+class CsvConflictError(Exception):
+    """编辑所基于的 CSV 版本缺失或已失效。"""
+
 
 class ConfigManager:
     def __init__(self):
@@ -325,138 +333,143 @@ class ConfigManager:
 
 
 
-    def list_tags_files(self) -> list:
-        """列出tags目录下所有CSV文件"""
-        try:
-            files = []
-            for filename in os.listdir(self.tags_dir):
-                if filename.endswith(".csv"):
-                    files.append(filename)
-            return sorted(files)
-        except Exception as e:
-            self._log(f"列出标签文件失败: {str(e)}")
-            return []
+    # 同一 ComfyUI 实例内，检查磁盘版本与替换目标文件必须作为一个操作执行。
+    _csv_lock = threading.Lock()
 
-    def load_tags_csv(self, filename: str) -> dict:
-        """加载CSV标签文件，返回嵌套字典结构"""
-        csv_path = os.path.join(self.tags_dir, filename)
-        if not os.path.exists(csv_path):
-            self._log(f"CSV文件不存在: {filename}")
-            return {}
-        
-        # 尝试多种编码，优先尝试 utf-8-sig (Excel默认UTF-8)，然后是 gbk (Excel默认ANSI)，最后是 utf-8
-        encodings = ['utf-8-sig', 'gbk', 'gb18030', 'utf-8']
-        
-        for encoding in encodings:
+    def _tags_csv_path(self, filename: str) -> str:
+        if (not isinstance(filename, str) or not filename.endswith('.csv')
+                or any(c in filename for c in ('/', '\\', ':', '\0'))):
+            raise ValueError("无效的 CSV 文件名")
+        path = os.path.join(self.tags_dir, filename)
+        if os.path.islink(path):
+            raise ValueError("不能读写 CSV 符号链接")
+        return path
+
+    def list_tags_files(self) -> list:
+        """列出 tags 目录下可编辑的 CSV 文件。"""
+        with os.scandir(self.tags_dir) as entries:
+            return sorted(entry.name for entry in entries
+                          if entry.name.endswith('.csv') and entry.is_file(follow_symlinks=False))
+
+    @staticmethod
+    def _parse_tags_csv(raw: bytes) -> dict:
+        # 从同一份快照尝试 Excel 常见编码，避免读到一半切换文件版本。
+        for encoding in ('utf-8-sig', 'gbk', 'gb18030'):
             try:
-                result = {}
-                with open(csv_path, "r", encoding=encoding, newline="") as f:
-                    reader = csv.reader(f)
-                    try:
-                        header = next(reader, None)  # 跳过表头
-                    except StopIteration:
-                        return {} # 空文件
-                    
-                    for row in reader:
-                        # 过滤无效行
-                        if not row or not any(cell.strip() for cell in row):
-                            continue
-                            
-                        # 至少需要两列：标签名, 标签值
-                        if len(row) < 2:
-                            continue
-                        
-                        tag_name = row[0].strip()
-                        tag_value = row[1].strip()
-                        
-                        if not tag_name:
-                            continue
-                            
-                        # 分类路径：从第3列开始，过滤空值
-                        categories = [c.strip() for c in row[2:] if c.strip()]
-                        
-                        # 构建嵌套结构
-                        current = result
-                        for cat in categories:
-                            if cat not in current or not isinstance(current[cat], dict):
-                                current[cat] = {}
-                            current = current[cat]
-                        
-                        # 处理空分类占位符：只创建分类结构，不添加标签
-                        if tag_name == "__empty__" or tag_name == "__placeholder__":
-                            continue
-                        
-                        # 添加标签
-                        current[tag_name] = tag_value
-                
-                return result
+                text = raw.decode(encoding)
+                break
             except UnicodeDecodeError:
                 continue
-            except Exception as e:
-                self._log(f"加载CSV标签失败 ({encoding}): {str(e)}")
+        else:
+            raise ValueError("CSV 文件编码无效")
+
+        reader = csv.reader(io.StringIO(text, newline=''), strict=True)
+        header = next(reader, None)
+        if not header or len(header) < 2 or not all(c.strip() for c in header[:2]) or '\0' in text:
+            raise ValueError("CSV 表头缺失或文件损坏")
+
+        result = {}
+        for row in reader:
+            if not any(cell.strip() for cell in row):
                 continue
-        
-        self._log(f"无法加载CSV文件: {filename}，尝试了所有编码均失败")
-        return {}
+            if len(row) < 2 or not row[0].strip():
+                raise ValueError(f"CSV 第 {reader.line_num} 行缺少标签名或标签值列")
+            name, value = row[0].strip(), row[1].strip()
+            current = result
+            for category in (cell.strip() for cell in row[2:] if cell.strip()):
+                current = current.setdefault(category, {})
+                if not isinstance(current, dict):
+                    raise ValueError(f"CSV 第 {reader.line_num} 行分类与标签重名")
+            if name in ('__empty__', '__placeholder__'):
+                if value:
+                    raise ValueError(f"CSV 第 {reader.line_num} 行占位符不能用作标签名")
+                continue
+            if name in current:
+                raise ValueError(f"CSV 第 {reader.line_num} 行存在重名标签或分类")
+            current[name] = value
+        return result
+
+    @staticmethod
+    def _encode_tags_csv(tags: dict) -> bytes:
+        if not isinstance(tags, dict):
+            raise ValueError("CSV 标签必须是对象")
+        rows = []
+
+        def extract_tags(obj, path):
+            if not obj and path:
+                rows.append(['__empty__', ''] + path)
+            for key, value in obj.items():
+                if not isinstance(key, str) or not key or key != key.strip():
+                    raise ValueError("标签名和分类名不能为空或带有首尾空白")
+                if isinstance(value, dict):
+                    extract_tags(value, path + [key])
+                elif isinstance(value, str):
+                    if key in ('__empty__', '__placeholder__') or value != value.strip():
+                        raise ValueError("不能使用占位符标签名或带有首尾空白的标签值")
+                    rows.append([key, value] + path)
+                else:
+                    raise ValueError("标签值必须是字符串或分类对象")
+
+        extract_tags(tags, [])
+        header = ['标签名', '标签值']
+        numerals = '一二三四五六七八九十'
+        for i in range(max((len(row) - 2 for row in rows), default=0)):
+            suffix = numerals[i] if i < len(numerals) else str(i + 1)
+            header.append(f'{suffix}级分类')
+        buf = io.StringIO(newline='')
+        writer = csv.writer(buf)
+        writer.writerow(header)
+        for row in rows:
+            writer.writerow(row + [''] * (len(header) - len(row)))
+        return buf.getvalue().encode('utf-8-sig')
+
+    def load_tags_csv_snapshot(self, filename: str) -> tuple:
+        """数据和版本始终取自同一份原始字节，读取失败不能视作空标签。"""
+        with self._csv_lock, open(self._tags_csv_path(filename), 'rb') as f:
+            raw = f.read()
+        return self._parse_tags_csv(raw), hashlib.sha256(raw).hexdigest()
+
+    def load_tags_csv(self, filename: str) -> dict:
+        return self.load_tags_csv_snapshot(filename)[0]
+
+    def save_tags_csv_snapshot(self, filename: str, tags: dict, version: str) -> str:
+        """仅允许提交加载该数据时所获得的版本；不接受旧页面无版本写入。"""
+        if not isinstance(version, str) or not version:
+            raise CsvConflictError("缺少 CSV 版本，请刷新页面后重试")
+        return self._write_tags_csv(filename, tags, version)
+
+    def _write_tags_csv(self, filename: str, tags: dict, version=None) -> str:
+        path = self._tags_csv_path(filename)
+        raw = self._encode_tags_csv(tags)
+        # 包括 CSV 字段长度上限在内，保证新文件可被同一读取器无损读回。
+        if self._parse_tags_csv(raw) != tags:
+            raise ValueError("CSV 标签数据无法无损保存")
+        new_version = hashlib.sha256(raw).hexdigest()
+        tmp = tempfile.NamedTemporaryFile(dir=self.tags_dir, suffix='.tmp', delete=False)
+        try:
+            with tmp:
+                tmp.write(raw)
+                tmp.flush()
+                os.fsync(tmp.fileno())
+            with self._csv_lock:
+                if version is not None:
+                    try:
+                        with open(path, 'rb') as current:
+                            actual = hashlib.sha256(current.read()).hexdigest()
+                    except FileNotFoundError:
+                        raise CsvConflictError("CSV 文件已删除，请刷新后重试") from None
+                    if actual != version:
+                        raise CsvConflictError("CSV 文件已被修改，本次未保存，请刷新后重试")
+                os.replace(tmp.name, path)
+            return new_version
+        finally:
+            if os.path.exists(tmp.name):
+                os.unlink(tmp.name)
 
     def save_tags_csv(self, filename: str, tags: dict) -> bool:
-        """保存标签数据到CSV文件"""
-        csv_path = os.path.join(self.tags_dir, filename)
-        
+        """保留本地 Python 调用的创建/保存接口；Web 路由仅使用带版本的接口。"""
         try:
-            rows = []
-            max_depth = 0
-            
-            def extract_tags(obj, path: list):
-                nonlocal max_depth
-                # 确保 obj 是字典类型
-                if not isinstance(obj, dict):
-                    return
-                
-                # 如果是空分类（空字典），添加占位行
-                if len(obj) == 0 and path:
-                    # 使用 __empty__ 作为占位符标记空分类
-                    rows.append(["__empty__", ""] + path)
-                    max_depth = max(max_depth, len(path))
-                    return
-                
-                for key, value in obj.items():
-                    if isinstance(value, str):
-                        rows.append([key, value] + path)
-                        max_depth = max(max_depth, len(path))
-                    elif isinstance(value, dict):
-                        extract_tags(value, path + [key])
-            
-            # 提取所有标签
-            extract_tags(tags, [])
-            
-            if not rows:
-                self._log(f"保存CSV标签: 数据为空")
-                # 如果数据为空，写入只含表头的文件或保持现状？
-                # 通常为了防止误删，如果 tags 为空暂不操作或清空文件。
-                # 这里选择写入表头：
-                with open(csv_path, "w", encoding="utf-8-sig", newline="") as f:
-                    writer = csv.writer(f)
-                    writer.writerow(["标签名", "标签值"])
-                return True
-
-            # 动态构建表头
-            header = ["标签名", "标签值"]
-            for i in range(max_depth):
-                num_zh = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
-                suffix = num_zh[i] if i < len(num_zh) else str(i + 1)
-                header.append(f"{suffix}级分类")
-            
-            with open(csv_path, "w", encoding="utf-8-sig", newline="") as f:
-                writer = csv.writer(f)
-                writer.writerow(header)
-                for row in rows:
-                    # 补齐长度以匹配表头
-                    while len(row) < len(header):
-                        row.append("")
-                    # 确保 row 长度不超过表头（防御性）
-                    writer.writerow(row[:len(header)])
-            
+            self._write_tags_csv(filename, tags)
             return True
         except Exception as e:
             self._log(f"保存CSV标签失败: {str(e)}")
@@ -475,13 +488,7 @@ class ConfigManager:
 
     def save_tags_selection(self, selection: dict) -> bool:
         """保存用户选择的标签文件"""
-        try:
-            with open(self.tags_selection_path, "w", encoding="utf-8") as f:
-                json.dump(selection, f, ensure_ascii=False, indent=2)
-            return True
-        except Exception as e:
-            self._log(f"保存标签选择失败: {str(e)}")
-            return False
+        return self._atomic_write_json(self.tags_selection_path, selection)
 
     def get_favorites(self) -> dict:
         """获取收藏列表"""

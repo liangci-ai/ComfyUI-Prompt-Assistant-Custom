@@ -530,5 +530,9 @@
   "填入示例": "Örnek ekle",
   "键名使用中文档位或 max、ultra。仅允许当前协议的思考字段；未填写的档位不发送。": "Anahtar olarak Çince seviye adlarını veya max ve ultra değerlerini kullanın. Yalnızca geçerli protokolün izin verdiği düşünme alanları kullanılabilir. Boş bırakılan seviyeler için parametre gönderilmez.",
   "思考预算达到或超过输出上限": "Düşünme bütçesi çıktı sınırına ulaştı veya sınırı aştı",
-  "原风格不适用于当前协议，暂用自动，保留原设置。": "Önceki stil geçerli protokolle uyumlu değil. Geçici olarak otomatik mod kullanılıyor. Önceki ayarınız korunuyor."
+  "原风格不适用于当前协议，暂用自动，保留原设置。": "Önceki stil geçerli protokolle uyumlu değil. Geçici olarak otomatik mod kullanılıyor. Önceki ayarınız korunuyor.",
+  "文件已更改，请刷新后重试": "Dosya değişti. Sayfayı yenileyip tekrar deneyin.",
+  "标签数据无效，请检查 CSV 文件": "Etiket verileri geçersiz. CSV dosyasını kontrol edin.",
+  "正在加载或保存标签，请稍后重试": "Etiketler yükleniyor veya kaydediliyor. Biraz sonra tekrar deneyin.",
+  "此位置已存在同名标签或分类": "Burada aynı adlı bir etiket veya kategori zaten var."
 }

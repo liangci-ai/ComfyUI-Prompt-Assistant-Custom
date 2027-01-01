@@ -6,6 +6,7 @@ from typing import Any, Callable, Dict, Optional
 import httpx
 
 from .core import HTTPClientPool, notify_parameter_fallback
+from .network_errors import network_error, safe_detail
 from .ollama_utils import (
     build_ollama_final_answer_retry_payload,
     collect_ollama_message_parts,
@@ -33,18 +34,18 @@ class OllamaNativeAdapter:
     ) -> Dict[str, Any]:
         start_time = time.perf_counter()
 
-        client = HTTPClientPool.get_client(
-            provider="ollama_native",
-            base_url=native_base,
-            timeout=timeout,
-            verify_ssl=True,
-            limits=httpx.Limits(max_keepalive_connections=5, max_connections=10),
-        )
-        if caption_policy:
-            caption_policy.request_start = time.perf_counter()
-            caption_policy.client_time = caption_policy.request_start - start_time
-
         try:
+            client = HTTPClientPool.get_client(
+                provider="ollama_native",
+                base_url=native_base,
+                timeout=timeout,
+                verify_ssl=True,
+                limits=httpx.Limits(max_keepalive_connections=5, max_connections=10),
+            )
+            if caption_policy:
+                caption_policy.request_start = time.perf_counter()
+                caption_policy.client_time = caption_policy.request_start - start_time
+
             async def request_once(current_payload: Dict[str, Any]) -> Dict[str, Any]:
                 if cancel_event is not None and cancel_event.is_set():
                     raise asyncio.CancelledError()
@@ -212,19 +213,21 @@ class OllamaNativeAdapter:
 
                 if result.get('success') and 'think' in payload and 'think' not in request_payload:
                     notify_parameter_fallback({'think'})
-                if not result.get("success") and not getattr(pbar, "_closed", False):
-                    pbar.error(result.get("error", "Unknown Ollama error"))
+                # 先按原始信息判断 think 降级，再脱敏展示，避免改变重试条件。
+                if not result.get("success"):
+                    result["error"] = safe_detail(result.get("error"), fallback="Ollama 未返回错误详情")
+                    if not getattr(pbar, "_closed", False):
+                        pbar.error(result["error"])
                 return result
             except asyncio.CancelledError:
                 pbar.cancel(f"任务被中断 | 服务:{provider_label}")
                 return {"success": False, "error": "任务被中断", "interrupted": True}
-            except Exception as req_err:
-                if pbar:
-                    pbar.error(f"{provider_label} 请求异常: {req_err}")
-                return {"success": False, "error": f"{provider_label} 请求异常: {req_err}"}
             finally:
                 if not monitor_task.done():
                     monitor_task.cancel()
                 await asyncio.gather(monitor_task, return_exceptions=True)
-        finally:
-            pass
+        except Exception as req_err:
+            detail = f"{provider_label}：{network_error(req_err, ollama=True)}"
+            if pbar:
+                pbar.error(detail)
+            return {"success": False, "error": detail}

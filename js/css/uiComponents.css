@@ -2,7 +2,7 @@
  * 设置界面样式
  * 
  * 样式分类说明:
- * 1. 全局基础样式 - CSS 变量、Z-index 层级管理
+ * 1. 插件基础样式 - CSS 变量、Z-index 层级管理
  * 2. 设置弹窗通用样式 - 所有设置模块共用的弹窗、表单、按钮等样式
  * 3. API 配置管理器专属样式 - API 配置界面的标签页、服务卡片等组件
  * 4. 标签管理器专属样式 - 标签管理界面的拖拽、手风琴等组件
@@ -10,22 +10,22 @@
  */
 
 /* ===================================================
-   1. 全局基础样式
+   1. 插件基础样式
    =================================================== */
 
-/* ---Z-index 层级管理--- */
-/* 层级规划：
- * - ComfyUI 系统弹窗：基于 1700 基准（reka-ui Dialog + useModalLiftedZIndex，叠层时 +1）；
- *   历史版本曾更高，这里只做参考，本插件层级始终明显高于它
- * - 本插件遮罩层：10199
- * - 本插件弹窗基础层级：10200
- * - 下拉菜单：10205
- * - 右键菜单：10215
- * - 多选列表框：10220
- * - 确认气泡框：10225
- * - Tooltip：10230（最上层）
- */
-:root {
+/* 这里的 z-index 只做静态兜底，实际打开时由 getLayerZIndex 按宿主及父层计算。 */
+/* 浮层独立挂到 body，不能依赖设置弹窗继承；说明页从 iframe 元素读取主题。
+ * 仅为小助手自己的入口补齐 token，不能写入 :root、body 或宿主的 .p-dialog。 */
+:where(
+    .pa-settings-root, .pa-settings-overlay, .promptwidget-settings-row,
+    .pa-dropdown, .pa-dropdown-panel, .pa-confirm-popup, .pa-context-menu, .pa-tooltip,
+    .pa-multi-listbox-overlay, .pa-multi-listbox, .pa-select-button-group,
+    .assistant-container-common, .button-context-menu, .pa-status-tip,
+    .popup_container:is(.tag_popup, :has(> .popup_title_bar)), .tag_tooltip, .tag_context_menu,
+    .caption-frame-dialog, .image-assistant-copy-dialog, .image-assistant-streaming-overlay,
+    .node-streaming-text-container, .pa-usage-guide, .pa-help-translate-btn-container,
+    .pa-help-streaming-container, .pa-streaming-trans-text, .pa-trans-text
+) {
     --settings-modal-z-index: 10200;
     --settings-overlay-z-index: 10199;
     --settings-dropdown-z-index: 10205;
@@ -39,8 +39,7 @@
      * ScrollPanel 组件，因此运行时不会注入 --p-dialog-* 与 --p-scrollpanel-* 变量。
      * 插件直接引用这些变量会得到无效值，导致 background-color / border / box-shadow
      * 计算失败 —— 表现为自绘弹窗背景透明、边框消失。
-     * 这里改用 ComfyUI 自带且跟随明暗主题切换的变量补全；若运行时重新注入了同名变量，
-     * 以注入值为准。
+     * 这里改用 ComfyUI 自带且跟随明暗主题切换的变量补全。
      */
     --pa-dialog-background: var(--base-background, var(--comfy-menu-bg, #222222));
     --pa-dialog-border-color: var(--border-default, #4e4e4e);
@@ -61,8 +60,7 @@
      * 插件自绘控件（下拉框、列表框、右键菜单、气泡、输入框）大量引用 PrimeVue 组件级变量，
      * 这些变量同样只在对应 PrimeVue 组件真正被挂载时才注入。新版 ComfyUI 前端已改用自研弹窗，
      * 一旦没有组件注入这些变量，控件就会出现背景透明、边框消失、文字变色等异常。
-     * 统一映射到 ComfyUI 自带且跟随明暗主题切换的 token；运行时若真的注入了同名变量，
-     * 后注入的样式表会覆盖这里的兜底值。
+     * 统一映射到 ComfyUI 自带且跟随明暗主题切换的 token。
      */
     --p-text-color: var(--fg-color, var(--base-foreground, #e5e5e5));
     --p-text-muted-color: var(--muted-foreground, #8a8a8a);
@@ -147,7 +145,8 @@
     --p-select-option-focus-background: var(--p-list-option-focus-background);
 
     /* 语义色 */
-    --p-red-400: var(--color-red-400, #f87171);    --p-red-500: var(--color-red-500, #ef4444);
+    --p-red-400: var(--color-red-400, #f87171);
+    --p-red-500: var(--color-red-500, #ef4444);
     --p-red-600: var(--color-red-600, #dc2626);
     --p-green-400: var(--color-green-400, #4ade80);
     --p-green-500: var(--color-green-500, #22c55e);
@@ -164,7 +163,7 @@
    =================================================== */
 
 /* ---遮罩层样式--- */
-.settings-modal-overlay {
+.pa-settings-overlay {
     position: fixed;
     top: 0;
     left: 0;
@@ -181,28 +180,28 @@
     pointer-events: auto;
 }
 
-.settings-modal-overlay.overlay-show {
+.pa-settings-overlay.overlay-show {
     opacity: 1;
     visibility: visible;
 }
 
-.settings-modal-overlay.overlay-hide {
+.pa-settings-overlay.overlay-hide {
     opacity: 0;
     visibility: hidden;
 }
 
 /* 设置面板容器 */
-.settings-panel {
+:where(.pa-settings-root) .settings-panel {
     padding: 1rem;
 }
 
 /* 设置项组 */
-.settings-group {
+:where(.pa-settings-root) .settings-group {
     margin-bottom: 1.5rem;
 }
 
 /* 设置项标题 */
-.settings-title {
+:where(.pa-settings-root) .settings-title {
     font-size: 1rem;
     font-weight: 600;
     margin-bottom: 0.5rem;
@@ -210,7 +209,7 @@
 }
 
 /* 服务申请链接容器样式 */
-.settings-service-links {
+:where(.pa-settings-root) .settings-service-links {
     display: inline-flex;
     align-items: center;
     background-color: var(--p-button-secondary-background);
@@ -220,14 +219,14 @@
 
 
 /* 服务申请前缀文本样式（与链接字号一致） */
-.settings-service-prefix {
+:where(.pa-settings-root) .settings-service-prefix {
     color: var(--p-button-text-primary-color);
     font-size: 14px;
     padding: 2px 4px;
 }
 
 /* 服务申请链接样式 */
-.settings-service-link {
+:where(.pa-settings-root) .settings-service-link {
     display: inline-block;
     padding: 4px 4px;
     color: var(--p-button-text-primary-color) !important;
@@ -237,13 +236,13 @@
     transition: color 0.2s ease;
 }
 
-.settings-service-link:hover {
+:where(.pa-settings-root) .settings-service-link:hover {
     color: var(--p-button-text-primary-color) !important;
     text-decoration: none !important;
 }
 
 /* 服务链接分隔符 */
-.settings-service-separator {
+:where(.pa-settings-root) .settings-service-separator {
     color: var(--p-button-text-primary-color);
     opacity: 0.5;
     padding: 0 2px;
@@ -251,21 +250,21 @@
 }
 
 /* 设置项内容 */
-.settings-content {
+:where(.pa-settings-root) .settings-content {
     display: flex;
     flex-direction: column;
     gap: 0.5rem;
 }
 
 /* 按钮组样式 */
-.button-group {
+:where(.pa-settings-root, .pa-confirm-popup) .button-group {
     display: flex;
     gap: 0.5rem;
     margin-top: 0.5rem;
 }
 
 /* ---设置弹窗样式--- */
-.settings-modal {
+.pa-settings-root {
     position: fixed;
     top: 50%;
     left: 50%;
@@ -309,7 +308,7 @@
 
 /* ---二次确认对话框独立样式--- */
 /* 适用于各种需要二次确认的场景:删除、修改、更新等 */
-.settings-modal.confirm-dialog {
+.pa-settings-root.confirm-dialog {
     /* 使用 max-width 而不是 width,让对话框根据内容自适应宽度 */
     width: fit-content;
     max-width: min(90vw, 600px);
@@ -320,62 +319,62 @@
 }
 
 /* 确认对话框内容样式 */
-.confirm-dialog-content {
+:where(.pa-settings-root, .pa-confirm-popup) .confirm-dialog-content {
     text-align: center;
     padding: 2rem 1rem;
 }
 
-.confirm-dialog-content-simple {
+:where(.pa-settings-root, .pa-confirm-popup) .confirm-dialog-content-simple {
     text-align: center;
     padding: 1rem;
 }
 
-.confirm-dialog-icon {
+:where(.pa-settings-root, .pa-confirm-popup) .confirm-dialog-icon {
     font-size: 48px;
     color: var(--p-orange-500);
     margin-bottom: 1rem;
 }
 
-.confirm-dialog-message {
+:where(.pa-settings-root, .pa-confirm-popup) .confirm-dialog-message {
     margin: 0 0 0.5rem 0;
     font-size: 1.1rem;
     font-weight: 500;
 }
 
-.confirm-dialog-message-simple {
+:where(.pa-settings-root, .pa-confirm-popup) .confirm-dialog-message-simple {
     margin: 0;
     font-size: 1rem;
     color: var(--p-text-color);
 }
 
-.confirm-dialog-warning {
+:where(.pa-settings-root, .pa-confirm-popup) .confirm-dialog-warning {
     margin: 0;
     font-size: 0.9rem;
     color: var(--p-text-muted-color);
 }
 
 /* 弹窗显示动画类 */
-.settings-modal.modal-show {
+.pa-settings-root.modal-show {
     opacity: 1;
     visibility: visible;
     transform: translate(-50%, -50%) scale(1);
 }
 
 /* 弹窗隐藏动画类 */
-.settings-modal.modal-hide {
+.pa-settings-root.modal-hide {
     opacity: 0;
     visibility: hidden;
     transform: translate(-50%, -50%) scale(0.8);
 }
 
 /* 拖动时的状态 */
-.settings-modal.dragging {
+.pa-settings-root.dragging {
     transition: none;
     cursor: move;
 }
 
 /* 标题栏样式 */
-.settings-modal .p-dialog-header {
+.pa-settings-root .p-dialog-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -388,7 +387,7 @@
     user-select: none;
 }
 
-.settings-modal .p-dialog-content {
+.pa-settings-root .p-dialog-content {
     padding: 10px 40px;
     position: relative;
     /* 作为二维码的定位参照，避免被外层裁剪 */
@@ -403,24 +402,24 @@
 }
 
 /* 自定义滚动条样式 */
-.settings-modal .p-dialog-content::-webkit-scrollbar {
+.pa-settings-root .p-dialog-content::-webkit-scrollbar {
     width: 10px;
 }
 
-.settings-modal .p-dialog-content::-webkit-scrollbar-track {
+.pa-settings-root .p-dialog-content::-webkit-scrollbar-track {
     background: transparent;
 }
 
-.settings-modal .p-dialog-content::-webkit-scrollbar-thumb {
+.pa-settings-root .p-dialog-content::-webkit-scrollbar-thumb {
     background: var(--p-scrollpanel-bar-background);
     border-radius: 4px;
 }
 
-.settings-modal .p-dialog-content::-webkit-scrollbar-thumb:hover {
+.pa-settings-root .p-dialog-content::-webkit-scrollbar-thumb:hover {
     background: var(--p-scrollpanel-bar-background);
 }
 
-.settings-modal .p-dialog-footer {
+.pa-settings-root .p-dialog-footer {
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -433,13 +432,13 @@
 }
 
 /* 表单部分样式 */
-.settings-form-section {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-section {
     /* margin-bottom: 2rem; */
     /* padding-bottom: 0.5rem; */
     /* border-bottom: 1px solid var(--p-dialog-border-color); */
 }
 
-.settings-form-section.baidu-translate-section {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-section.baidu-translate-section {
     margin-bottom: 0;
     padding-bottom: 0;
     border-bottom: none;
@@ -450,7 +449,7 @@
     /* border: 1px solid var(--p-dialog-border-color); */
 }
 
-.settings-form-section-title {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-section-title {
     font-size: 16px;
     font-weight: 600;
     margin: 0 0 1rem 0;
@@ -458,50 +457,50 @@
 }
 
 /* 表单组样式 */
-.settings-form-group {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group {
     margin-bottom: 1rem;
 }
 
 /* 水平布局的表单组 */
-.settings-form-group.horizontal {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group.horizontal {
     display: flex;
     gap: 1rem;
     align-items: flex-start;
 }
 
-.settings-form-group.horizontal>* {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group.horizontal>* {
     flex: 1;
     min-width: 0;
     /* 防止flex项溢出 */
 }
 
 /* 调整水平布局中标签的样式 */
-.settings-form-group.horizontal .settings-form-label {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group.horizontal .settings-form-label {
     margin-bottom: 0.5rem;
 }
 
 /* 调整下拉选择器在水平布局中的样式 */
-.settings-form-group.horizontal .p-dropdown,
-.settings-form-group.horizontal .p-inputtext {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group.horizontal .p-dropdown,
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group.horizontal .p-inputtext {
     width: 100%;
     min-width: 0;
 }
 
 /* 确保下拉选择器的容器不会被挤压 */
-.settings-form-group.horizontal .p-dropdown-container {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group.horizontal .p-dropdown-container {
     min-width: 150px;
 }
 
 /* 确保输入框容器不会被挤压 */
-.settings-form-group.horizontal .p-input-wrapper {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group.horizontal .p-input-wrapper {
     min-width: 150px;
 }
 
-.settings-form-group:last-child {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group:last-child {
     margin-bottom: 0;
 }
 
-.settings-form-label {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-label {
     display: block;
     margin-bottom: 0.5rem;
     font-weight: 500;
@@ -509,12 +508,12 @@
 }
 
 /* ---浮动标签输入框样式 (PrimeVue FloatLabel variant="on")--- */
-.float-label-container {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container {
     position: relative;
     width: 100%;
 }
 
-.float-label-container label {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container label {
     position: absolute;
     left: 8px;
     margin: 0;
@@ -536,7 +535,7 @@
     z-index: 1;
 }
 
-.float-label-container > input {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container > input {
     display: block;
     box-sizing: border-box;
     width: 100%;
@@ -556,24 +555,24 @@
     box-shadow: var(--p-inputtext-shadow);
 }
 
-.float-label-container > input:focus {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container > input:focus {
     outline: none;
     border-color: var(--p-inputtext-focus-border-color);
     box-shadow: var(--p-inputtext-focus-ring-shadow);
 }
 
-.float-label-container > input:hover:not(:focus):not(:disabled) {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container > input:hover:not(:focus):not(:disabled) {
     border-color: var(--p-inputtext-hover-border-color);
 }
 
-.api-config-dialog-v2 .float-label-container > input[readonly] {
+:where(.pa-settings-root).api-config-dialog-v2 .float-label-container > input[readonly] {
     border-style: dashed;
     cursor: text;
 }
 
 /* 浮动状态 - 当输入框有值或获得焦点时 */
-.float-label-container input:focus~label,
-.float-label-container input:not(:placeholder-shown)~label {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container input:focus~label,
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container input:not(:placeholder-shown)~label {
     top: 0;
     transform: translateY(-50%);
     font-size: 0.75rem;
@@ -612,7 +611,7 @@
 }
 
 /* ---浮动标签 textarea 样式--- */
-.float-label-container textarea {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container textarea {
     width: 100%;
     padding: 0.75rem;
     font-size: 1rem;
@@ -624,25 +623,25 @@
     box-shadow: var(--p-inputtext-shadow);
 }
 
-.float-label-container textarea:focus {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container textarea:focus {
     outline: none;
     border-color: var(--p-inputtext-focus-border-color);
     box-shadow: var(--p-inputtext-focus-ring-shadow);
 }
 
-.float-label-container textarea:hover:not(:focus) {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container textarea:hover:not(:focus) {
     border-color: var(--p-inputtext-hover-border-color);
 }
 
 /* textarea 的标签初始位置（因为 textarea 高度不固定，使用固定的 top 值） */
-.float-label-container textarea~label {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container textarea~label {
     top: 1rem;
     transform: translateY(0);
 }
 
 /* 浮动状态 - 当 textarea 有值或获得焦点时 */
-.float-label-container textarea:focus~label,
-.float-label-container textarea:not(:placeholder-shown)~label {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container textarea:focus~label,
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container textarea:not(:placeholder-shown)~label {
     top: 0;
     transform: translateY(-50%);
     font-size: 0.75rem;
@@ -658,7 +657,7 @@
 
 /* ---浮动标签 dropdown 样式--- */
 /* dropdown 的标签默认浮动状态（因为 dropdown 总是有值） */
-.float-label-container .pa-dropdown~label {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container .pa-dropdown~label {
     top: 0;
     transform: translateY(-50%);
     font-size: 0.75rem;
@@ -667,12 +666,12 @@
 }
 
 /* dropdown 获得焦点时的标签样式 */
-.float-label-container .pa-dropdown.p-focus~label {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container .pa-dropdown.p-focus~label {
     color: var(--p-inputtext-focus-border-color);
 }
 
 /* 优化关闭按钮悬停效果 */
-.settings-modal .p-dialog-header-icon.p-dialog-header-close {
+.pa-settings-root .p-dialog-header-icon.p-dialog-header-close {
     width: 2rem;
     height: 2rem;
     border-radius: 50%;
@@ -687,13 +686,13 @@
     cursor: pointer;
 }
 
-.settings-modal .p-dialog-header-icon.p-dialog-header-close:hover {
+.pa-settings-root .p-dialog-header-icon.p-dialog-header-close:hover {
     background-color: var(--p-button-text-secondary-hover-background);
     ;
 
 }
 
-.settings-modal .p-dialog-header-icon.p-dialog-header-close .pi-times {
+.pa-settings-root .p-dialog-header-icon.p-dialog-header-close .pi-times {
     font-size: 1rem;
 
 }
@@ -902,7 +901,7 @@
 }
 
 /* ComboBox 浮动标签：输入框有值或聚焦时上浮 */
-.float-label-container .pa-combobox~label {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container .pa-combobox~label {
     top: 0;
     transform: translateY(-50%);
     font-size: 0.75rem;
@@ -910,24 +909,24 @@
     font-weight: 500;
 }
 
-.float-label-container .pa-combobox.p-focus~label {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .float-label-container .pa-combobox.p-focus~label {
     color: var(--p-inputtext-focus-border-color);
 }
 
 /* 水平表单布局中的宽度适配 */
-.settings-form-group.horizontal .pa-dropdown,
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group.horizontal .pa-dropdown,
 .pa-settings-root .settings-form-group.horizontal .p-inputtext {
     width: 100%;
     min-width: 0;
 }
 
-.settings-form-group.horizontal .pa-dropdown-container {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group.horizontal .pa-dropdown-container {
     min-width: 150px;
 }
 
 
 /* 选择器控件样式 */
-.settings-modal .p-dropdown:not(.pa-dropdown) {
+.pa-settings-root .p-dropdown:not(.pa-dropdown) {
     display: inline-flex;
     align-items: center;
     position: relative;
@@ -942,15 +941,15 @@
     height: 2.5rem;
 }
 
-.settings-modal .p-dropdown:not(.pa-dropdown):hover {
+.pa-settings-root .p-dropdown:not(.pa-dropdown):hover {
     border-color: var(--p-form-field-hover-border-color);
 }
 
-.settings-modal .p-dropdown:not(.pa-dropdown).p-focus {
+.pa-settings-root .p-dropdown:not(.pa-dropdown).p-focus {
     border-color: var(--p-primary-color);
 }
 
-.settings-modal .p-dropdown-label:not(.pa-dropdown-label) {
+.pa-settings-root .p-dropdown-label:not(.pa-dropdown-label) {
     flex: 1 1 auto;
     padding: var(--p-select-padding-y) var(--p-select-padding-x);
     padding-right: 0;
@@ -965,7 +964,7 @@
     cursor: pointer;
 }
 
-.settings-modal .p-dropdown-trigger:not(.pa-dropdown-trigger) {
+.pa-settings-root .p-dropdown-trigger:not(.pa-dropdown-trigger) {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -976,8 +975,8 @@
 }
 
 /* 下拉面板动画相关样式（排除小助手下拉） */
-.settings-modal .p-dropdown-panel:not(.pa-dropdown-panel),
-.settings-modal-dropdown-panel:not(.pa-dropdown-panel) {
+.pa-settings-root .p-dropdown-panel:not(.pa-dropdown-panel),
+:where(.pa-settings-root) .settings-modal-dropdown-panel:not(.pa-dropdown-panel) {
     z-index: var(--settings-dropdown-z-index);
     background: var(--p-dialog-background);
     border: 1px solid var(--p-select-overlay-border-color);
@@ -988,22 +987,22 @@
         opacity 0.12s cubic-bezier(0, 0, 0.2, 1);
 }
 
-.settings-modal .p-dropdown-panel:not(.pa-dropdown-panel).p-hidden,
-.settings-modal-dropdown-panel:not(.pa-dropdown-panel).p-hidden {
+.pa-settings-root .p-dropdown-panel:not(.pa-dropdown-panel).p-hidden,
+:where(.pa-settings-root) .settings-modal-dropdown-panel:not(.pa-dropdown-panel).p-hidden {
     opacity: 0;
     transform: scaleY(0.8);
     pointer-events: none;
 }
 
-.settings-modal .p-dropdown-panel:not(.pa-dropdown-panel).p-enter-active,
-.settings-modal-dropdown-panel:not(.pa-dropdown-panel).p-enter-active {
+.pa-settings-root .p-dropdown-panel:not(.pa-dropdown-panel).p-enter-active,
+:where(.pa-settings-root) .settings-modal-dropdown-panel:not(.pa-dropdown-panel).p-enter-active {
     opacity: 1;
     transform: scaleY(1);
     pointer-events: auto;
 }
 
-.settings-modal .p-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-items,
-.settings-modal-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-items {
+.pa-settings-root .p-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-items,
+:where(.pa-settings-root) .settings-modal-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-items {
     padding: var(--p-list-padding, 0.5rem 0);
     list-style: none;
     margin: 0;
@@ -1012,8 +1011,8 @@
     gap: var(--p-select-list-gap);
 }
 
-.settings-modal .p-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-item,
-.settings-modal-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-item {
+.pa-settings-root .p-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-item,
+:where(.pa-settings-root) .settings-modal-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-item {
     padding: var(--p-list-item-padding, 0.75rem 1rem);
     margin: 0;
     cursor: pointer;
@@ -1022,31 +1021,31 @@
     color: var(--p-list-item-color);
 }
 
-.settings-modal .p-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-item:hover,
-.settings-modal-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-item:hover {
+.pa-settings-root .p-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-item:hover,
+:where(.pa-settings-root) .settings-modal-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-item:hover {
     background-color: var(--p-select-option-focus-background);
     color: var(--p-select-option-focus-color);
 }
 
-.settings-modal .p-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-item.p-highlight,
-.settings-modal-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-item.p-highlight {
+.pa-settings-root .p-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-item.p-highlight,
+:where(.pa-settings-root) .settings-modal-dropdown-panel:not(.pa-dropdown-panel) .p-dropdown-item.p-highlight {
     background-color: var(--p-select-option-selected-background);
     color: var(--p-select-option-selected-color);
 }
 
 /* 响应式布局媒体查询 */
 @media screen and (max-width: 640px) {
-    .settings-modal {
+    .pa-settings-root {
         width: 95vw;
         min-width: 320px;
         margin: 0.5rem;
     }
 
-    .settings-form-group {
+    :where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group {
         margin-bottom: 0.75rem;
     }
 
-    .settings-form-section {
+    :where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-section {
         margin-bottom: 1.5rem;
         padding-bottom: 1rem;
     }
@@ -1057,12 +1056,12 @@
    =================================================== */
 
 /* ---标签页容器--- */
-.api-config-tabs {
+:where(.pa-settings-root) .api-config-tabs {
     width: 100%;
 }
 
 /* ---标签页头部--- */
-.tab-header {
+:where(.pa-settings-root) .tab-header {
     display: flex;
     gap: 8px;
     border-bottom: 2px solid var(--p-divider-color);
@@ -1073,7 +1072,7 @@
 }
 
 /* ---标签按钮--- */
-.tab-button {
+:where(.pa-settings-root) .tab-button {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -1088,27 +1087,27 @@
     flex-shrink: 0;
 }
 
-.tab-button.active {
+:where(.pa-settings-root) .tab-button.active {
     background: var(--p-primary-500);
 }
 
-.tab-button:hover:not(.active) {
+:where(.pa-settings-root) .tab-button:hover:not(.active) {
     background: var(--p-list-option-focus-background);
 
 }
 
 
 
-.tab-button.active .tab-title {
+:where(.pa-settings-root) .tab-button.active .tab-title {
     color: var(--p-button-primary-color);
 }
 
-.tab-button.active .tab-subtitle {
+:where(.pa-settings-root) .tab-button.active .tab-subtitle {
     color: color-mix(in srgb, var(--p-button-primary-color), transparent 30%);
 }
 
 /* ---标签标题--- */
-.tab-title {
+:where(.pa-settings-root) .tab-title {
     font-size: 16px;
     font-weight: 500;
     color: var(--p-text-color);
@@ -1117,7 +1116,7 @@
 }
 
 /* ---标签副标题--- */
-.tab-subtitle {
+:where(.pa-settings-root) .tab-subtitle {
     font-size: 12px;
     color: color-mix(in srgb, var(--p-text-muted-color), transparent 30%);
     margin-top: 2px;
@@ -1128,7 +1127,7 @@
 }
 
 /* ---新增服务标签按钮--- */
-.service-tab-add {
+:where(.pa-settings-root) .service-tab-add {
     padding: 8px 16px;
     border: 1px dashed var(--p-divider-color);
     background: transparent;
@@ -1140,29 +1139,29 @@
     flex-shrink: 0;
 }
 
-.service-tab-add:hover {
+:where(.pa-settings-root) .service-tab-add:hover {
     border-color: var(--p-primary-500);
     color: var(--p-primary-500);
     background: var(--p-list-option-focus-background);
 }
 
 /* ---标签内容容器--- */
-.tab-content {
+:where(.pa-settings-root) .tab-content {
     width: 100%;
 }
 
 /* ---标签页面板--- */
-.tab-pane {
+:where(.pa-settings-root) .tab-pane {
     padding: 16px;
     display: none;
 }
 
-.tab-pane.active {
+:where(.pa-settings-root) .tab-pane.active {
     display: block;
 }
 
 /* ---服务卡片--- */
-.service-card {
+:where(.pa-settings-root) .service-card {
     border: 1px solid var(--p-divider-color);
     border-radius: 8px;
     padding: 6px 20px 20px 20px;
@@ -1170,18 +1169,18 @@
 }
 
 /* 标签页容器通用样式 */
-.tab-pane {
+:where(.pa-settings-root) .tab-pane {
     padding: 16px;
     display: none;
 }
 
-.tab-pane.active .service-sub-tabs .service-tab-button:first-child {
+:where(.pa-settings-root) .tab-pane.active .service-sub-tabs .service-tab-button:first-child {
     background: var(--p-primary-500);
     color: white;
 }
 
 /* 服务商二级标签导航 */
-.service-sub-tabs {
+:where(.pa-settings-root) .service-sub-tabs {
     display: flex;
     gap: 8px;
     border-bottom: 2px solid var(--p-divider-color);
@@ -1191,7 +1190,7 @@
 }
 
 /* 服务商二级标签按钮 */
-.service-tab-button {
+:where(.pa-settings-root) .service-tab-button {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
@@ -1204,27 +1203,27 @@
     transition: all 0.2s;
 }
 
-.service-tab-button:hover:not(.active) {
+:where(.pa-settings-root) .service-tab-button:hover:not(.active) {
     background: var(--p-surface-100);
 }
 
-.service-tab-button.active {
+:where(.pa-settings-root) .service-tab-button.active {
     background: var(--p-primary-500);
     color: white;
 }
 
-.service-tab-title {
+:where(.pa-settings-root) .service-tab-title {
     font-size: 14px;
     font-weight: 500;
     color: var(--p-text-color);
     white-space: nowrap;
 }
 
-.service-tab-button.active .service-tab-title {
+:where(.pa-settings-root) .service-tab-button.active .service-tab-title {
     color: white;
 }
 
-.service-tab-subtitle {
+:where(.pa-settings-root) .service-tab-subtitle {
     font-size: 12px;
     color: var(--p-text-muted-color);
     margin-top: 2px;
@@ -1234,12 +1233,12 @@
     max-width: 150px;
 }
 
-.service-tab-button.active .service-tab-subtitle {
+:where(.pa-settings-root) .service-tab-button.active .service-tab-subtitle {
     color: rgba(255, 255, 255, 0.8);
 }
 
 /* 新增服务标签按钮 */
-.service-tab-add {
+:where(.pa-settings-root) .service-tab-add {
     padding: 8px 16px;
     border: 1px dashed var(--p-divider-color);
     background: transparent;
@@ -1250,38 +1249,38 @@
     transition: all 0.2s;
 }
 
-.service-tab-add:hover {
+:where(.pa-settings-root) .service-tab-add:hover {
     border-color: var(--p-primary-500);
     color: var(--p-primary-500);
 }
 
 /* 空状态提示 */
-.empty-state-hint {
+:where(.pa-settings-root) .empty-state-hint {
     text-align: center;
     padding: 60px 20px;
     color: var(--p-text-muted-color);
 }
 
-.empty-state-hint-small {
+:where(.pa-settings-root) .empty-state-hint-small {
     text-align: center;
     padding: 40px;
     color: var(--p-text-muted-color);
 }
 
-.service-card-header {
+:where(.pa-settings-root) .service-card-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
     margin-bottom: 12px;
 }
 
-.service-card-title {
+:where(.pa-settings-root) .service-card-title {
     margin: 0;
     color: var(--p-text-color);
     font-size: 16px;
 }
 
-.service-card-delete-btn {
+:where(.pa-settings-root) .service-card-delete-btn {
     padding: 4px 8px;
     border: none;
     background: none;
@@ -1291,43 +1290,43 @@
 }
 
 /* ---简化版服务配置项--- */
-.service-setting-item {
+:where(.pa-settings-root) .service-setting-item {
     display: inline-flex;
     align-items: center;
     gap: 8px;
     margin-left: 16px;
 }
 
-.service-setting-item:first-child {
+:where(.pa-settings-root) .service-setting-item:first-child {
     margin-left: 0;
 }
 
-.service-setting-label-wrapper {
+:where(.pa-settings-root) .service-setting-label-wrapper {
     display: flex;
     align-items: center;
     gap: 4px;
 }
 
-.service-setting-label {
+:where(.pa-settings-root) .service-setting-label {
     font-size: 14px;
     font-weight: 500;
     color: var(--p-text-color);
     white-space: nowrap;
 }
 
-.service-setting-info-icon {
+:where(.pa-settings-root) .service-setting-info-icon {
     cursor: help;
     font-size: 16px;
     color: var(--p-text-muted-color);
     transition: color 0.2s ease;
 }
 
-.service-setting-info-icon:hover {
+:where(.pa-settings-root) .service-setting-info-icon:hover {
     color: var(--p-primary-500);
 }
 
 /* 配置项容器 - 右对齐 */
-.service-settings-inline {
+:where(.pa-settings-root) .service-settings-inline {
     display: flex;
     justify-content: flex-end;
     align-items: center;
@@ -1340,7 +1339,7 @@
 
 /* ---开关控件（简化版）--- */
 
-.switch-wrapper {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .switch-wrapper {
     position: relative;
     display: inline-block;
     width: 44px;
@@ -1349,13 +1348,13 @@
     flex-shrink: 0;
 }
 
-.switch-wrapper input {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .switch-wrapper input {
     opacity: 0;
     width: 0;
     height: 0;
 }
 
-.switch-slider {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .switch-slider {
     position: absolute;
     cursor: pointer;
     top: 0;
@@ -1371,18 +1370,18 @@
     box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
 }
 
-.switch-slider.checked {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .switch-slider.checked {
     /* 打开态：主题色高亮（--p-primary-500 的原兜底在旧写法里是空值 → 之前和关闭态一样） */
     background-color: var(--p-primary-500, #4a9eff);
     border-color: var(--p-primary-500, #4a9eff);
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--p-primary-500, #4a9eff), transparent 78%);
 }
 
-.switch-slider:hover {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .switch-slider:hover {
     filter: brightness(1.08);
 }
 
-.switch-button {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .switch-button {
     position: absolute;
     content: "";
     height: 18px;
@@ -1395,12 +1394,12 @@
     box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
-.switch-button.checked {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .switch-button.checked {
     left: 23px;
 }
 
 /* ---模型配置区域--- */
-.models-container {
+:where(.pa-settings-root) .models-container {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
@@ -1413,7 +1412,7 @@
 }
 
 /* ---模型标签--- */
-.model-tag {
+:where(.pa-settings-root) .model-tag {
     display: inline-flex;
     align-items: center;
     padding: 6px 10px;
@@ -1430,33 +1429,33 @@
     border: 1px solid var(--border-default, #4e4e4e);
 }
 
-.model-tag.default {
+:where(.pa-settings-root) .model-tag.default {
     background: var(--p-primary-500, #4a9eff);
     color: #ffffff;
     border-color: var(--p-primary-600, #3b8ee8);
 }
 
-.model-tag.selected {
+:where(.pa-settings-root) .model-tag.selected {
     border-color: var(--p-primary-500, #4a9eff);
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--p-primary-500, #4a9eff), transparent 65%);
 }
 
-.model-tag:hover {
+:where(.pa-settings-root) .model-tag:hover {
     transform: translateY(-2px);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
 }
 
-.model-tag-icon {
+:where(.pa-settings-root) .model-tag-icon {
     font-size: 12px;
     margin-right: 6px;
     opacity: 0.8;
 }
 
-.model-tag-name {
+:where(.pa-settings-root) .model-tag-name {
     margin-right: 6px;
 }
 
-.model-tag-badge {
+:where(.pa-settings-root) .model-tag-badge {
     font-size: 10px;
     padding: 2px 4px;
     background: rgba(255, 255, 255, 0.3);
@@ -1465,7 +1464,7 @@
 }
 
 /* ---模型删除按钮--- */
-.model-delete-btn {
+:where(.pa-settings-root) .model-delete-btn {
     background: none;
     border: none;
     color: var(--p-text-muted-color);
@@ -1477,59 +1476,59 @@
     transition: color 0.2s;
 }
 
-.model-tag.default .model-delete-btn {
+:where(.pa-settings-root) .model-tag.default .model-delete-btn {
     color: rgba(255, 255, 255, 0.8);
 }
 
-.model-delete-btn:hover {
+:where(.pa-settings-root) .model-delete-btn:hover {
     color: var(--p-red-500);
 }
 
 /* ---空状态提示--- */
-.empty-hint {
+:where(.pa-settings-root) .empty-hint {
     font-size: 12px;
     color: var(--p-text-muted-color);
     padding: 8px;
 }
 
 /* ---高级设置--- */
-.advanced-settings {
+:where(.pa-settings-root) .advanced-settings {
     margin-top: 12px;
     padding: 12px;
     background: #1a1a1a;
     border-radius: 4px;
 }
 
-.advanced-settings-title {
+:where(.pa-settings-root) .advanced-settings-title {
     font-size: 13px;
     font-weight: 500;
     color: #fff;
 }
 
-.advanced-settings-hint {
+:where(.pa-settings-root) .advanced-settings-hint {
     font-size: 12px;
     color: #999;
 }
 
-.settings-inputs {
+:where(.pa-settings-root) .settings-inputs {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 12px;
     opacity: 0.5;
 }
 
-.settings-inputs.enabled {
+:where(.pa-settings-root) .settings-inputs.enabled {
     opacity: 1;
 }
 
-.advanced-input-group label {
+:where(.pa-settings-root) .advanced-input-group label {
     display: block;
     font-size: 12px;
     color: #ccc;
     margin-bottom: 4px;
 }
 
-.advanced-input-group input {
+:where(.pa-settings-root) .advanced-input-group input {
     width: 100%;
     padding: 6px 8px;
     background: #2a2a2a;
@@ -1554,13 +1553,13 @@
     overflow: hidden;
 }
 
-.model-listbox-search {
+:where(.pa-settings-root) .model-listbox-search {
     padding: 12px;
     border-bottom: 1px solid var(--p-divider-color);
     background: var(--p-surface-50);
 }
 
-.model-listbox-search input {
+:where(.pa-settings-root) .model-listbox-search input {
     width: 100%;
     padding: 8px 12px;
     border: 1px solid var(--p-divider-color);
@@ -1570,13 +1569,13 @@
     font-size: 14px;
 }
 
-.model-list-container {
+:where(.pa-settings-root) .model-list-container {
     flex: 1;
     overflow-y: auto;
     padding: 4px;
 }
 
-.model-list-item {
+:where(.pa-settings-root) .model-list-item {
     padding: 10px 12px;
     cursor: pointer;
     border-radius: 4px;
@@ -1585,39 +1584,39 @@
     color: var(--p-text-color);
 }
 
-.model-list-item:hover {
+:where(.pa-settings-root) .model-list-item:hover {
     background: var(--p-primary-100);
 }
 
-.model-list-empty {
+:where(.pa-settings-root) .model-list-empty {
     text-align: center;
     padding: 24px;
     color: var(--p-text-muted-color);
     font-size: 13px;
 }
 
-.model-list-error {
+:where(.pa-settings-root) .model-list-error {
     text-align: center;
     padding: 40px 20px;
 }
 
-.model-list-error-icon {
+:where(.pa-settings-root) .model-list-error-icon {
     font-size: 48px;
     margin-bottom: 16px;
 }
 
-.model-list-error-title {
+:where(.pa-settings-root) .model-list-error-title {
     font-size: 14px;
     color: var(--p-text-color);
     margin-bottom: 8px;
 }
 
-.model-list-error-detail {
+:where(.pa-settings-root) .model-list-error-detail {
     font-size: 13px;
     color: var(--p-red-500);
 }
 
-.model-listbox-overlay {
+:where(.pa-settings-root) .model-listbox-overlay {
     position: fixed;
     top: 0;
     left: 0;
@@ -1627,7 +1626,7 @@
 }
 
 /* ---新增服务对话框--- */
-.add-service-dialog {
+:where(.pa-settings-root) .add-service-dialog {
     position: fixed;
     top: 0;
     left: 0;
@@ -1640,7 +1639,7 @@
     z-index: 10220;
 }
 
-.add-service-dialog-content {
+:where(.pa-settings-root) .add-service-dialog-content {
     background: var(--p-content-background);
     border-radius: 8px;
     padding: 24px;
@@ -1649,31 +1648,31 @@
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 
-.add-service-dialog-title {
+:where(.pa-settings-root) .add-service-dialog-title {
     margin: 0 0 20px 0;
     color: var(--p-text-color);
 }
 
-.add-service-dialog-buttons {
+:where(.pa-settings-root) .add-service-dialog-buttons {
     display: flex;
     gap: 12px;
     justify-content: flex-end;
     margin-top: 20px;
 }
 
-.add-service-dialog-btn {
+:where(.pa-settings-root) .add-service-dialog-btn {
     padding: 8px 16px;
     border-radius: 4px;
     cursor: pointer;
 }
 
-.add-service-dialog-btn.cancel {
+:where(.pa-settings-root) .add-service-dialog-btn.cancel {
     border: 1px solid var(--p-divider-color);
     background: var(--p-content-background);
     color: var(--p-text-color);
 }
 
-.add-service-dialog-btn.create {
+:where(.pa-settings-root) .add-service-dialog-btn.create {
     border: none;
     background: var(--p-primary-500);
     color: white;
@@ -1684,67 +1683,67 @@
    =================================================== */
 
 /* ---拖拽排序相关样式--- */
-.tags-manager-container .tag_accordion.dragging,
-.tags-manager-container .tag_item.dragging {
+:where(.pa-settings-root) .tags-manager-container .tag_accordion.dragging,
+:where(.pa-settings-root) .tags-manager-container .tag_item.dragging {
     opacity: 0.7;
     box-shadow: 0 0 10px rgba(0, 0, 0, 0.3);
     z-index: 100;
 }
 
-.tags-manager-container .tag_accordion.drag-over-top {
+:where(.pa-settings-root) .tags-manager-container .tag_accordion.drag-over-top {
     border-top: 3px solid var(--p-primary-500) !important;
     margin-top: -1px;
 }
 
-.tags-manager-container .tag_accordion.drag-over-bottom {
+:where(.pa-settings-root) .tags-manager-container .tag_accordion.drag-over-bottom {
     border-bottom: 3px solid var(--p-primary-500) !important;
     margin-bottom: -1px;
 }
 
-.tags-manager-container .tag_item.drag-over-left {
+:where(.pa-settings-root) .tags-manager-container .tag_item.drag-over-left {
     border-left: 3px solid var(--p-primary-500) !important;
     margin-left: -1px;
 }
 
-.tags-manager-container .tag_item.drag-over-right {
+:where(.pa-settings-root) .tags-manager-container .tag_item.drag-over-right {
     border-right: 3px solid var(--p-primary-500) !important;
     margin-right: -1px;
 }
 
 /* 标签管理界面特有样式 */
-.tags-manager-container {
+:where(.pa-settings-root) .tags-manager-container {
     width: 100%;
     display: flex;
     flex-direction: column;
     gap: 12px;
 }
 
-.tags-scroll-container {
+:where(.pa-settings-root) .tags-scroll-container {
     min-height: 300px;
 }
 
-.tags-manager-container .tag_item {
+:where(.pa-settings-root) .tags-manager-container .tag_item {
     cursor: grab;
     user-select: none;
 }
 
-.tags-manager-container .tag_item:active {
+:where(.pa-settings-root) .tags-manager-container .tag_item:active {
     cursor: grabbing;
 }
 
-.tags-manager-container .tag_accordion {
+:where(.pa-settings-root) .tags-manager-container .tag_accordion {
     cursor: grab;
     user-select: none;
     border: 1px solid transparent;
     transition: all 0.2s ease;
 }
 
-.tags-manager-container .tag_accordion:active {
+:where(.pa-settings-root) .tags-manager-container .tag_accordion:active {
     cursor: grabbing;
 }
 
 /* 标签配置管理器样式 */
-.tags-config-container {
+:where(.pa-settings-root) .tags-config-container {
     width: 800px;
     height: 600px;
     overflow: hidden;
@@ -1752,7 +1751,7 @@
     flex-direction: column;
 }
 
-.tags-config-form {
+:where(.pa-settings-root) .tags-config-form {
     display: flex;
     flex-direction: column;
     flex: 1;
@@ -1760,25 +1759,25 @@
 }
 
 /* 标签管理弹窗大小 */
-.tags-config-dialog {
+:where(.pa-settings-root).tags-config-dialog {
     width: 760px;
     height: 600px;
 }
 
-.tag-management-section {
+:where(.pa-settings-root, .tag_popup) .tag-management-section {
     flex: 1;
     display: flex;
     flex-direction: column;
     overflow: hidden;
 }
 
-.tags-action-container {
+:where(.pa-settings-root) .tags-action-container {
     display: flex;
     gap: 8px;
     background: transparent;
 }
 
-.tags-scroll-container {
+:where(.pa-settings-root) .tags-scroll-container {
     flex: 1;
     overflow-y: hidden;
     overflow-x: hidden;
@@ -1790,13 +1789,13 @@
     margin-bottom: 10px;
 }
 
-.settings-action-btn {
+:where(.pa-settings-root) .settings-action-btn {
     margin: 0 4px;
 }
 
 /* 删除按钮样式 */
 
-.tag_delete_button {
+:where(.pa-settings-root, .tag_popup) .tag_delete_button {
     background: none;
     border: none;
     color: var(--p-button-text-secondary-color);
@@ -1819,7 +1818,7 @@
     /* 确保padding不会影响整体大小 */
 }
 
-.tag_delete_button.small {
+:where(.pa-settings-root, .tag_popup) .tag_delete_button.small {
     width: 20px;
     height: 20px;
     min-width: 20px;
@@ -1831,13 +1830,13 @@
     /* 确保padding不会影响整体大小 */
 }
 
-.tag_delete_button:hover {
+:where(.pa-settings-root, .tag_popup) .tag_delete_button:hover {
     background: rgba(255, 100, 100, 0.2);
     color: rgba(255, 100, 100, 1);
     opacity: 1;
 }
 
-.tag_delete_icon {
+:where(.pa-settings-root, .tag_popup) .tag_delete_icon {
     width: 14px;
     height: 14px;
     min-width: 14px;
@@ -1850,7 +1849,7 @@
     /* 确保图标显示为块级元素 */
 }
 
-.tag_delete_icon.small {
+:where(.pa-settings-root, .tag_popup) .tag_delete_icon.small {
     width: 12px;
     height: 12px;
     min-width: 12px;
@@ -1860,7 +1859,7 @@
 }
 
 /* 编辑按钮样式 */
-.tag_edit_button {
+:where(.pa-settings-root, .tag_popup) .tag_edit_button {
     background: none;
     border: none;
     color: var(--p-text-muted-color);
@@ -1883,7 +1882,7 @@
     /* 确保padding不会影响整体大小 */
 }
 
-.tag_edit_button.small {
+:where(.pa-settings-root, .tag_popup) .tag_edit_button.small {
     width: 20px;
     height: 20px;
     min-width: 20px;
@@ -1895,13 +1894,13 @@
     /* 确保padding不会影响整体大小 */
 }
 
-.tag_edit_button:hover {
+:where(.pa-settings-root, .tag_popup) .tag_edit_button:hover {
     background: rgba(255, 255, 255, 0.1);
     color: rgb(207, 215, 211);
     opacity: 1;
 }
 
-.tag_edit_icon {
+:where(.pa-settings-root, .tag_popup) .tag_edit_icon {
     color: var(--p-button-text-secondary-color);
     font-size: 12px;
     width: 12px;
@@ -1912,12 +1911,12 @@
     transition: color 0.2s ease;
 }
 
-.tag_edit_icon.small {
+:where(.pa-settings-root, .tag_popup) .tag_edit_icon.small {
     width: 10px;
     height: 10px;
 }
 
-.tag_action_icon {
+:where(.pa-settings-root, .tag_popup) .tag_action_icon {
     font-size: 14px;
     width: 14px;
     /* 添加固定宽度 */
@@ -1935,7 +1934,7 @@
     justify-content: center;
 }
 
-.tag_action_icon.small {
+:where(.pa-settings-root, .tag_popup) .tag_action_icon.small {
     font-size: 12px;
     width: 12px;
     /* 添加固定宽度 */
@@ -1948,7 +1947,7 @@
 }
 
 /* 确保图标在按钮中居中显示 */
-.tag_accordion_icon {
+:where(.pa-settings-root, .tag_popup) .tag_accordion_icon {
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -1960,7 +1959,7 @@
     /* 确保容器有足够的宽度容纳所有图标 */
 }
 
-.tag_accordion_icon .accordion_arrow_icon {
+:where(.pa-settings-root, .tag_popup) .tag_accordion_icon .accordion_arrow_icon {
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1977,17 +1976,17 @@
     cursor: pointer;
 }
 
-.tag_accordion_icon .accordion_arrow_icon:hover {
+:where(.pa-settings-root, .tag_popup) .tag_accordion_icon .accordion_arrow_icon:hover {
     background: rgba(255, 255, 255, 0.1);
     opacity: 1;
 }
 
-.tag_accordion_icon .accordion_arrow_icon.rotate-180 {
+:where(.pa-settings-root, .tag_popup) .tag_accordion_icon .accordion_arrow_icon.rotate-180 {
     transform: rotate(180deg);
 }
 
 /* 调整图标容器内部布局 */
-.tag_accordion_header {
+:where(.pa-settings-root, .tag_popup) .tag_accordion_header {
     padding: 4px 14px;
     background-color: color-mix(in srgb, var(--comfy-menu-secondary-bg), transparent 60%);
     cursor: pointer;
@@ -2001,7 +2000,7 @@
     /* 确保标题栏有足够的高度 */
 }
 
-.tag_accordion_title {
+:where(.pa-settings-root, .tag_popup) .tag_accordion_title {
     flex: 1;
     font-size: 12px;
     color: var(--p-text-muted-color);
@@ -2016,7 +2015,7 @@
     /* 保持单行 */
 }
 
-.tags_container {
+:where(.pa-settings-root, .tag_popup) .tags_container {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
@@ -2026,7 +2025,7 @@
 }
 
 /* 使用popup.css中定义的标签样式，只修改cursor为grab */
-.tags-manager-container .tag_item {
+:where(.pa-settings-root) .tags-manager-container .tag_item {
     position: relative;
     display: flex;
     align-items: center;
@@ -2034,11 +2033,11 @@
     cursor: grab;
 }
 
-.tags-manager-container .tag_item:active {
+:where(.pa-settings-root) .tags-manager-container .tag_item:active {
     cursor: grabbing;
 }
 
-.tags-manager-container .tag_accordion {
+:where(.pa-settings-root) .tags-manager-container .tag_accordion {
     position: relative;
     margin-bottom: 8px;
     border: 1px solid transparent;
@@ -2049,31 +2048,31 @@
     user-select: none;
 }
 
-.tags-manager-container .tag_accordion:hover {
+:where(.pa-settings-root) .tags-manager-container .tag_accordion:hover {
     border-color: color-mix(in srgb, var(--comfy-menu-secondary-bg), transparent 60%);
 }
 
-.tags-manager-container .tag_accordion_header {
+:where(.pa-settings-root) .tags-manager-container .tag_accordion_header {
     cursor: grab;
     /* 只有标题部分可拖动 */
 }
 
-.tags-manager-container .tag_accordion_header:active {
+:where(.pa-settings-root) .tags-manager-container .tag_accordion_header:active {
     cursor: grabbing;
     /* 拖动时显示抓取光标 */
 }
 
 /* 拖拽状态样式 */
-.tags-manager-container .tag_accordion.dragging,
-.tags-manager-container .tag_item.dragging {
+:where(.pa-settings-root) .tags-manager-container .tag_accordion.dragging,
+:where(.pa-settings-root) .tags-manager-container .tag_item.dragging {
     opacity: 0.5;
     box-shadow: 0 0 8px rgba(0, 0, 0, 0.2);
     z-index: 10;
 }
 
 /* 新增拖拽动画样式 */
-.tags-manager-container .tag-dragging,
-.tags-manager-container .category-dragging {
+:where(.pa-settings-root) .tags-manager-container .tag-dragging,
+:where(.pa-settings-root) .tags-manager-container .category-dragging {
     opacity: 0.6 !important;
     /* 移除缩放效果 */
     /* transform: scale(1.02); */
@@ -2082,43 +2081,43 @@
 }
 
 /* 拖拽过程中的目标位置指示器 */
-.tag-ghost,
-.category-ghost {
+:where(.pa-settings-root, .tag_popup) .tag-ghost,
+:where(.pa-settings-root, .tag_popup) .category-ghost {
     opacity: 0.3;
     background-color: color-mix(in srgb, var(--p-primary-500), transparent 85%) !important;
     border: 1px dashed var(--p-primary-500) !important;
 }
 
 /* 被选中的元素样式 */
-.tag-chosen,
-.category-chosen {
+:where(.pa-settings-root, .tag_popup) .tag-chosen,
+:where(.pa-settings-root, .tag_popup) .category-chosen {
     background-color: color-mix(in srgb, var(--p-primary-500), transparent 90%);
     border-color: var(--p-primary-500) !important;
 }
 
 /* 拖拽时的样式 */
-.tag-drag,
-.category-drag {
+:where(.pa-settings-root, .tag_popup) .tag-drag,
+:where(.pa-settings-root, .tag_popup) .category-drag {
     opacity: 0.8;
 }
 
 /* 添加元素移动的过渡动画 */
-.tags-manager-container .tag_accordion,
-.tags-manager-container .tag_item {
+:where(.pa-settings-root) .tags-manager-container .tag_accordion,
+:where(.pa-settings-root) .tags-manager-container .tag_item {
     /* 移除transform过渡效果 */
     transition: opacity 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 /* 拖拽排序时的位置指示 */
-.sortable-fallback {
+:where(.pa-settings-root, .tag_popup) .sortable-fallback {
     opacity: 0 !important;
 }
 
-.sortable-ghost {
+:where(.pa-settings-root, .tag_popup) .sortable-ghost {
     position: relative;
 }
 
-.sortable-ghost::after {
+:where(.pa-settings-root, .tag_popup) .sortable-ghost::after {
     content: '';
     position: absolute;
     top: 0;
@@ -2131,36 +2130,36 @@
     border-radius: 4px;
 }
 
-.tags-manager-container .tag_accordion.drag-over-top {
+:where(.pa-settings-root) .tags-manager-container .tag_accordion.drag-over-top {
     border-top: 2px solid var(--p-primary-500);
 }
 
-.tags-manager-container .tag_accordion.drag-over-bottom {
+:where(.pa-settings-root) .tags-manager-container .tag_accordion.drag-over-bottom {
     border-bottom: 2px solid var(--p-primary-500);
 }
 
-.tags-manager-container .tag_item.drag-over-left {
+:where(.pa-settings-root) .tags-manager-container .tag_item.drag-over-left {
     border-left: 2px solid var(--p-primary-500);
 }
 
-.tags-manager-container .tag_item.drag-over-right {
+:where(.pa-settings-root) .tags-manager-container .tag_item.drag-over-right {
     border-right: 2px solid var(--p-primary-500);
 }
 
 /* tooltip处理 */
-.has-tooltip {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .has-tooltip {
     position: relative;
 }
 
 /* 标签容器布局 */
-.tags-manager-container {
+:where(.pa-settings-root) .tags-manager-container {
     display: flex;
     flex-direction: column;
     gap: 10px;
 }
 
 /* 弹窗表单内容样式 */
-.dialog-form-content {
+:where(.pa-settings-root, .pa-confirm-popup) .dialog-form-content {
     padding: 1.5rem;
     display: flex;
     flex-direction: column;
@@ -2168,28 +2167,28 @@
     flex: 1;
 }
 
-.dialog-form-content .settings-form-group {
+:where(.pa-settings-root, .pa-confirm-popup) .dialog-form-content .settings-form-group {
     margin-bottom: 4rem;
 }
 
-.dialog-form-content .settings-form-group:last-child {
+:where(.pa-settings-root, .pa-confirm-popup) .dialog-form-content .settings-form-group:last-child {
     margin-bottom: 0;
 }
 
 /* 确保下拉框和输入框有合适的宽度和间距 */
-.dialog-form-content .p-dropdown,
-.dialog-form-content .p-inputtext {
+:where(.pa-settings-root, .pa-confirm-popup) .dialog-form-content .p-dropdown,
+:where(.pa-settings-root, .pa-confirm-popup) .dialog-form-content .p-inputtext {
     width: 100%;
     box-sizing: border-box;
 }
 
 /* 规则配置表单样式 */
-.rules-config-form {
+:where(.pa-settings-root) .rules-config-form {
     max-height: 70vh;
     overflow: auto;
 }
 
-.settings-form-textarea {
+:where(.pa-settings-root, .pa-confirm-popup) .settings-form-textarea {
     width: 100%;
     min-height: 150px;
     height: calc(100% - 30px);
@@ -2204,7 +2203,7 @@
 }
 
 /* API配置表单样式 */
-.api-config-form {
+:where(.pa-settings-root) .api-config-form {
     width: 100%;
     display: flex;
     flex-direction: column;
@@ -2212,7 +2211,7 @@
 }
 
 /* 刷新按钮样式 */
-.settings-refresh-button {
+:where(.pa-settings-root) .settings-refresh-button {
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -2226,11 +2225,11 @@
     transition: all 0.2s ease;
 }
 
-.settings-refresh-button:hover {
+:where(.pa-settings-root) .settings-refresh-button:hover {
     background-color: color-mix(in srgb, var(--p-message-info-color), transparent 90%);
 }
 
-.refresh-icon {
+:where(.pa-settings-root) .refresh-icon {
     width: 16px;
     height: 16px;
     margin-right: 4px;
@@ -2238,51 +2237,51 @@
 }
 
 /* 表单分组的间距 */
-.settings-form-section {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-section {
     margin-bottom: 10px;
 }
 
 /* 表单输入组件的样式 */
-.settings-form-group {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group {
     margin-bottom: 26px;
 }
 
 /* 水平布局组的样式 */
-.settings-form-group.horizontal {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group.horizontal {
     display: flex;
     flex-wrap: wrap;
     gap: 16px;
 }
 
-.settings-form-group.horizontal>div {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-group.horizontal>div {
     flex: 1;
     min-width: 200px;
 }
 
 /* 添加标签管理部分的样式 */
-.tag-management-section {
+:where(.pa-settings-root, .tag_popup) .tag-management-section {
     width: 100%;
     max-width: 100%;
     overflow: hidden;
 }
 
-.tags-config-container {
+:where(.pa-settings-root) .tags-config-container {
     width: 100%;
     max-width: 100%;
 }
 
-.tags-config-form {
+:where(.pa-settings-root) .tags-config-form {
     width: 100%;
     max-width: 100%;
 }
 
-.tags-manager-container {
+:where(.pa-settings-root) .tags-manager-container {
     width: 100%;
     max-width: 100%;
     overflow: hidden;
 }
 
-.tags-scroll-container {
+:where(.pa-settings-root) .tags-scroll-container {
     width: 100%;
     max-width: 100%;
     max-height: 500px;
@@ -2291,14 +2290,14 @@
 }
 
 /* 确保标签手风琴适配宽度 */
-.tag_accordion {
+:where(.pa-settings-root, .tag_popup) .tag_accordion {
     width: 100%;
     max-width: 100%;
     overflow: hidden;
 }
 
 /* 确保标签项目不会导致容器溢出 */
-.tags_container {
+:where(.pa-settings-root, .tag_popup) .tags_container {
     width: 100%;
     max-width: 100%;
     display: flex;
@@ -2306,7 +2305,7 @@
     gap: 8px;
 }
 
-.tag_item {
+:where(.pa-settings-root, .tag_popup) .tag_item {
     max-width: calc(100% - 16px);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -2314,18 +2313,18 @@
 }
 
 /* 修复弹窗样式，确保内容不会溢出 */
-.settings-dialog {
+:where(.pa-settings-root) .settings-dialog {
     max-width: 90vw;
     width: 600px;
 }
 
-.settings-dialog-content {
+:where(.pa-settings-root) .settings-dialog-content {
     width: 100%;
     max-width: 100%;
     overflow: hidden;
 }
 
-.settings-form-section {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-section {
     width: 100%;
     max-width: 100%;
     overflow: hidden;
@@ -2337,7 +2336,7 @@
    =================================================== */
 
 /* ---提示词列表样式--- */
-.prompt-list-container {
+:where(.pa-settings-root) .prompt-list-container {
     border: 1px solid var(--p-dialog-border-color);
     border-radius: 4px;
     overflow: hidden;
@@ -2350,20 +2349,20 @@
 }
 
 /* 反推规则配置列表特定高度 */
-.vision-prompt-list-container {
+:where(.pa-settings-root) .vision-prompt-list-container {
     height: 300px;
     min-height: 300px;
     max-height: 300px;
 }
 
 /* 视频反推规则配置列表固定高度 */
-.video-prompt-list-container {
+:where(.pa-settings-root) .video-prompt-list-container {
     height: 300px;
     min-height: 300px;
     max-height: 300px;
 }
 
-.prompt-list-header {
+:where(.pa-settings-root) .prompt-list-header {
     display: flex;
     background-color: var(--p-button-secondary-background);
     border-bottom: 1px solid var(--p-dialog-border-color);
@@ -2374,40 +2373,40 @@
 }
 
 /* 移除表头单元格的竖向分割线 */
-.prompt-list-header .prompt-list-cell {
+:where(.pa-settings-root) .prompt-list-header .prompt-list-cell {
     border-right: none;
 }
 
-.prompt-scroll-list {
+:where(.pa-settings-root) .prompt-scroll-list {
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
 }
 
-.prompt-list-row {
+:where(.pa-settings-root) .prompt-list-row {
     display: flex;
     border-bottom: 1px solid var(--p-dialog-border-color);
     transition: background-color 0.2s ease;
     cursor: move;
 }
 
-.prompt-list-row:hover {
+:where(.pa-settings-root) .prompt-list-row:hover {
     background-color: var(--p-select-option-focus-background);
 }
 
-.prompt-list-row:last-child {
+:where(.pa-settings-root) .prompt-list-row:last-child {
     border-bottom: none;
 }
 
-.prompt-list-row.sortable-ghost {
+:where(.pa-settings-root) .prompt-list-row.sortable-ghost {
     opacity: 0.4;
 }
 
-.prompt-list-row.sortable-chosen {
+:where(.pa-settings-root) .prompt-list-row.sortable-chosen {
     background-color: var(--p-select-option-selected-background);
 }
 
-.prompt-list-cell {
+:where(.pa-settings-root) .prompt-list-cell {
     padding: 8px 12px;
     border-right: 1px solid var(--p-dialog-border-color);
     overflow: hidden;
@@ -2416,29 +2415,29 @@
     position: relative;
 }
 
-.prompt-list-cell:last-child {
+:where(.pa-settings-root) .prompt-list-cell:last-child {
     border-right: none;
 }
 
-.prompt-list-cell.status-cell {
+:where(.pa-settings-root) .prompt-list-cell.status-cell {
     width: 80px;
     flex-shrink: 0;
     text-align: center;
     cursor: pointer;
 }
 
-.prompt-list-cell.name-cell {
+:where(.pa-settings-root) .prompt-list-cell.name-cell {
     width: 150px;
     flex-shrink: 0;
     min-width: 100px;
 }
 
-.prompt-list-cell.content-cell {
+:where(.pa-settings-root) .prompt-list-cell.content-cell {
     flex: 1;
     min-width: 200px;
 }
 
-.prompt-list-cell.action-cell {
+:where(.pa-settings-root) .prompt-list-cell.action-cell {
     width: 100px;
     flex-shrink: 0;
     text-align: center;
@@ -2446,7 +2445,7 @@
 }
 
 /* 列宽调整手柄 */
-.column-resizer {
+:where(.pa-settings-root) .column-resizer {
     position: absolute;
     top: 0;
     right: -2px;
@@ -2458,81 +2457,77 @@
     transition: background-color 0.2s ease;
 }
 
-.column-resizer:hover {
+:where(.pa-settings-root) .column-resizer:hover {
     background: var(--p-primary-500);
     opacity: 0.8;
 }
 
-.column-resizer.resizing {
+:where(.pa-settings-root) .column-resizer.resizing {
     background: var(--p-primary-500);
     opacity: 1;
 }
 
 /* 确保列单元格有相对定位以支持绝对定位的调整手柄 */
-.prompt-list-cell {
+:where(.pa-settings-root) .prompt-list-cell {
     position: relative;
 }
 
-/* 拖拽时的全局样式 */
-body.column-resizing {
-    cursor: col-resize !important;
-    user-select: none !important;
-}
-
-body.column-resizing * {
+/* 拖拽时不改变画布或其他插件的光标、文本选择。 */
+body.column-resizing .pa-settings-root,
+body.column-resizing .pa-settings-root * {
     cursor: col-resize !important;
     user-select: none !important;
 }
 
 /* 拖拽排序样式 */
-.sortable-drag {
+:where(.pa-settings-root, .tag_popup) .sortable-drag {
     opacity: 0.8;
     transform: rotate(2deg);
     box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
 }
 
-.prompt-list-row.sortable-ghost {
+:where(.pa-settings-root) .prompt-list-row.sortable-ghost {
     opacity: 0.4;
     background: var(--p-primary-100);
 }
 
-.prompt-list-row.sortable-chosen {
+:where(.pa-settings-root) .prompt-list-row.sortable-chosen {
     background: var(--p-select-option-selected-background);
     border: 1px solid var(--p-primary-500);
 }
 
 /* 状态图标样式优化 */
-.status-cell .active-status {
+:where(.pa-settings-root) .status-cell .active-status {
     color: var(--p-green-500);
     cursor: pointer;
     transition: color 0.2s ease;
 }
 
-.status-cell .inactive-status {
+:where(.pa-settings-root) .status-cell .inactive-status {
     color: var(--p-surface-400);
     cursor: pointer;
     transition: color 0.2s ease;
 }
 
-.status-cell:hover .active-status {
+:where(.pa-settings-root) .status-cell:hover .active-status {
     color: var(--p-green-600);
 }
 
-.status-cell:hover .inactive-status {
+:where(.pa-settings-root) .status-cell:hover .inactive-status {
     color: var(--p-primary-500);
 }
 
 /* 状态图标样式 */
-.active-status {
+:where(.pa-settings-root) .active-status {
     color: var(--p-message-success-color);
 }
 
-.inactive-status {
+:where(.pa-settings-root) .inactive-status {
     color: var(--p-message-warn-color);
 }
 
 /* 操作按钮样式 */
-.prompt-action-btn {
+:where(.pa-settings-root) .prompt-action-btn {
     background: transparent;
     border: none;
     padding: 4px 6px;
@@ -2543,46 +2538,46 @@ body.column-resizing * {
     color: var(--p-button-text-secondary-color);
 }
 
-.prompt-action-btn:hover {
+:where(.pa-settings-root) .prompt-action-btn:hover {
     background-color: var(--p-button-secondary-background);
 }
 
-.prompt-action-btn.toggle-btn:hover {
+:where(.pa-settings-root) .prompt-action-btn.toggle-btn:hover {
     color: var(--p-message-info-color);
 }
 
-.prompt-action-btn.edit-btn:hover {
+:where(.pa-settings-root) .prompt-action-btn.edit-btn:hover {
     color: var(--p-message-warn-color);
 }
 
-.prompt-action-btn.delete-btn:hover {
+:where(.pa-settings-root) .prompt-action-btn.delete-btn:hover {
     color: var(--p-message-error-color);
 }
 
 /* 规则配置对话框样式 */
-.rules-config-form {
+:where(.pa-settings-root) .rules-config-form {
     max-height: 70vh;
     overflow-y: auto;
 }
 
-.settings-modal.prompt-edit-dialog {
+.pa-settings-root.prompt-edit-dialog {
     max-height: 90vh;
     display: flex;
     flex-direction: column;
 }
 
-.rules-config-content {
+:where(.pa-settings-root) .rules-config-content {
     padding: 20px;
     flex: 1;
     display: flex;
     flex-direction: column;
 }
 
-.rules-section {
+:where(.pa-settings-root) .rules-section {
     margin-bottom: 30px;
 }
 
-.rules-section h3 {
+:where(.pa-settings-root) .rules-section h3 {
     margin: 0 0 15px 0;
     color: var(--p-dialog-header-color);
     font-size: 16px;
@@ -2590,22 +2585,22 @@ body.column-resizing * {
 }
 
 /* 标签页样式 */
-.settings-modal .popup_tabs_container {
+.pa-settings-root .popup_tabs_container {
     margin-bottom: 10px;
 }
 
-.settings-modal .popup_tabs_scroll {
+.pa-settings-root .popup_tabs_scroll {
     overflow-x: hidden;
     overflow-y: hidden;
 }
 
-.settings-modal .popup_tabs {
+.pa-settings-root .popup_tabs {
     display: flex;
     border-bottom: 1px solid var(--p-dialog-border-color);
     min-width: max-content;
 }
 
-.settings-modal .popup_tab {
+.pa-settings-root .popup_tab {
     padding: 8px 16px;
     background: var(--p-button-secondary-background);
     border: 1px solid var(--p-dialog-border-color);
@@ -2619,7 +2614,7 @@ body.column-resizing * {
     transition: background-color 0.2s ease;
 }
 
-.settings-modal .popup_tab.active {
+.pa-settings-root .popup_tab.active {
     background: var(--p-dialog-background);
     border-bottom: 1px solid var(--p-dialog-background);
     margin-bottom: -1px;
@@ -2627,24 +2622,24 @@ body.column-resizing * {
     color: var(--p-dialog-header-color);
 }
 
-.settings-modal .popup_tab:hover {
+.pa-settings-root .popup_tab:hover {
     background: var(--p-select-option-focus-background);
 }
 
-.settings-modal .popup_tab.active:hover {
+.pa-settings-root .popup_tab.active:hover {
     background: var(--p-dialog-background);
 }
 
-.settings-modal .popup_tab_content {
+.pa-settings-root .popup_tab_content {
     display: none;
 }
 
-.settings-modal .popup_tab_content.active {
+.pa-settings-root .popup_tab_content.active {
     display: block;
 }
 
 /* 对话框按钮样式 */
-.dialog-buttons {
+:where(.pa-settings-root) .dialog-buttons {
     display: flex;
     justify-content: flex-end;
     gap: 10px;
@@ -2653,7 +2648,7 @@ body.column-resizing * {
     border-top: 1px solid var(--p-dialog-border-color);
 }
 
-.dialog-btn {
+:where(.pa-settings-root) .dialog-btn {
     padding: 8px 16px;
     border: none;
     border-radius: 4px;
@@ -2662,21 +2657,21 @@ body.column-resizing * {
     transition: background-color 0.2s ease;
 }
 
-.dialog-btn.primary {
+:where(.pa-settings-root) .dialog-btn.primary {
     background: var(--p-button-primary-background);
     color: var(--p-button-primary-color);
 }
 
-.dialog-btn.primary:hover {
+:where(.pa-settings-root) .dialog-btn.primary:hover {
     background: var(--p-button-primary-hover-background);
 }
 
-.dialog-btn.secondary {
+:where(.pa-settings-root) .dialog-btn.secondary {
     background: var(--p-button-secondary-background);
     color: var(--p-button-secondary-color);
 }
 
-.dialog-btn.secondary:hover {
+:where(.pa-settings-root) .dialog-btn.secondary:hover {
     background: var(--p-button-secondary-hover-background);
 }
 
@@ -2806,7 +2801,7 @@ body.column-resizing * {
 }
 
 /* Model output limit: two compact rows, with six additional exact limits on demand. */
-.model-params-form .pa-token-field { width: 162px; max-width: 100%; }
+:where(.pa-confirm-popup) .model-params-form .pa-token-field { width: 162px; max-width: 100%; }
 .pa-token-field:has(input:disabled) { opacity: .58; }
 .pa-token-presets {
     display: grid;
@@ -3187,41 +3182,41 @@ body.column-resizing * {
    =================================================== */
 
 /* ---分体按钮容器--- */
-.p-splitbutton-compact {
+:where(.pa-help-translate-btn-container) .p-splitbutton-compact {
     font-size: 0.85rem;
 }
 
 /* ---分体按钮通用样式--- */
-.p-splitbutton-compact .p-button {
+:where(.pa-help-translate-btn-container) .p-splitbutton-compact .p-button {
     padding: 0.25rem 0.5rem;
     white-space: nowrap;
 }
 
 /* ---分体按钮 Primary 主题--- */
-.p-splitbutton-compact.p-splitbutton-primary .p-button {
+:where(.pa-help-translate-btn-container) .p-splitbutton-compact.p-splitbutton-primary .p-button {
     background: var(--p-button-primary-background);
     color: var(--p-button-primary-color);
     border-color: var(--p-button-primary-border-color);
 }
 
-.p-splitbutton-compact.p-splitbutton-primary .p-button:hover:not(:disabled) {
+:where(.pa-help-translate-btn-container) .p-splitbutton-compact.p-splitbutton-primary .p-button:hover:not(:disabled) {
     background: var(--p-button-primary-hover-background);
     color: var(--p-button-primary-hover-color);
     border-color: var(--p-button-primary-hover-border-color);
 }
 
 /* ---下拉触发按钮--- */
-.p-splitbutton-compact .p-splitbutton-menubutton {
+:where(.pa-help-translate-btn-container) .p-splitbutton-compact .p-splitbutton-menubutton {
     width: 23px;
     padding: 0.25rem 0.3rem;
 }
 
 /* ---按钮文本和图标--- */
-.p-splitbutton-compact .p-button-label {
+:where(.pa-help-translate-btn-container) .p-splitbutton-compact .p-button-label {
     font-size: 0.85rem;
 }
 
-.p-splitbutton-compact .p-button-icon {
+:where(.pa-help-translate-btn-container) .p-splitbutton-compact .p-button-icon {
     font-size: 10px;
 }
 
@@ -3273,7 +3268,7 @@ body.column-resizing * {
     padding: 8px 13px;
     font-size: 13px;
     line-height: 1.55;
-    color: var(--pa-tooltip-color, var(--p-text-color, #f2f2f2));
+    color: var(--pa-tooltip-color, #f2f2f2);
     max-width: 320px;
     word-wrap: break-word;
     white-space: normal;
@@ -3336,6 +3331,14 @@ body.column-resizing * {
 /* ===================================================
    多选 Listbox 组件样式
    =================================================== */
+
+/* 遮罩也必须显式恢复 pointer-events，否则会继承 Reka 的 body 禁用状态。 */
+.pa-multi-listbox-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: auto;
+    z-index: var(--settings-multi-listbox-z-index);
+}
 
 /* ---Listbox 容器--- */
 .pa-multi-listbox {
@@ -3514,13 +3517,13 @@ body.column-resizing * {
    =================================================== */
 
 /* API 管理器主窗口 - 设置最小高度以适应内容 */
-.settings-modal.api-config-dialog-v2 {
+.pa-settings-root.api-config-dialog-v2 {
     min-width: min(800px, 94vw);
     min-height: min(760px, 90vh);
 }
 
 /* 调整通知区域位置到最底部 */
-.api-config-dialog-v2 .p-dialog-notice {
+:where(.pa-settings-root).api-config-dialog-v2 .p-dialog-notice {
     order: 10;
     padding: 0;
     margin-top: auto;
@@ -3528,7 +3531,7 @@ body.column-resizing * {
 }
 
 /* 警告信息样式 */
-.api-config-warning {
+:where(.pa-settings-root) .api-config-warning {
     font-size: 12px;
     color: var(--p-text-muted-color);
     padding: 10px 20px;
@@ -3543,14 +3546,14 @@ body.column-resizing * {
    =================================================== */
 
 /* ---规则配置标签页容器--- */
-.rules-config-tabs {
+:where(.pa-settings-root) .rules-config-tabs {
     display: flex;
     flex-direction: column;
     height: 100%;
 }
 
 /* ---标签页头部包装容器--- */
-.rules-config-tabs .tab-header-wrapper {
+:where(.pa-settings-root) .rules-config-tabs .tab-header-wrapper {
     display: flex;
     align-items: flex-end;
     justify-content: space-between;
@@ -3562,7 +3565,7 @@ body.column-resizing * {
 }
 
 /* ---调整规则配置中的标签头部样式--- */
-.rules-config-tabs .tab-header {
+:where(.pa-settings-root) .rules-config-tabs .tab-header {
     border-bottom: none;
     padding-bottom: 0;
     margin-bottom: 0;
@@ -3570,19 +3573,19 @@ body.column-resizing * {
 }
 
 /* ---添加按钮容器--- */
-.tab-header-actions {
+:where(.pa-settings-root) .tab-header-actions {
     display: flex;
     align-items: center;
     flex-shrink: 0;
 }
 
 /* ---标签添加按钮样式--- */
-.tab-add-button {
+:where(.pa-settings-root) .tab-add-button {
     white-space: nowrap;
 }
 
 /* ---规则面板提示信息--- */
-.rule-pane-notice {
+:where(.pa-settings-root) .rule-pane-notice {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -3595,25 +3598,25 @@ body.column-resizing * {
     color: var(--p-message-info-color);
 }
 
-.rule-pane-notice .pi {
+:where(.pa-settings-root) .rule-pane-notice .pi {
     font-size: 14px;
 }
 
 /* ---翻译规则行样式（无状态列）--- */
-.prompt-list-row.translate-row {
+:where(.pa-settings-root) .prompt-list-row.translate-row {
     display: flex;
     align-items: stretch;
 }
 
-.prompt-list-row.translate-row .name-cell {
+:where(.pa-settings-root) .prompt-list-row.translate-row .name-cell {
     flex: 0 0 120px;
 }
 
-.prompt-list-row.translate-row .content-cell {
+:where(.pa-settings-root) .prompt-list-row.translate-row .content-cell {
     flex: 1;
 }
 
-.prompt-list-row.translate-row .action-cell {
+:where(.pa-settings-root) .prompt-list-row.translate-row .action-cell {
     flex: 0 0 60px;
     justify-content: center;
 }
@@ -3623,7 +3626,7 @@ body.column-resizing * {
    =================================================== */
 
 /* CSV 选择器 */
-.popup_csv_selector {
+:where(.pa-settings-root, .tag_popup) .popup_csv_selector {
     padding: 4px 8px;
     border-radius: 4px;
     /* border: 0px solid var(--p-inputtext-border-color); */
@@ -3635,7 +3638,7 @@ body.column-resizing * {
     transition: border-color 0.2s;
 }
 
-.popup_csv_selector:hover {
+:where(.pa-settings-root, .tag_popup) .popup_csv_selector:hover {
     border-color: var(--p-primary-color);
 }
 
@@ -3650,7 +3653,7 @@ body.column-resizing * {
     min-width: 140px;
 }
 
-.tag_context_menu_item {
+:where(.tag_context_menu) .tag_context_menu_item {
     padding: 8px 16px;
     cursor: pointer;
     display: flex;
@@ -3661,16 +3664,16 @@ body.column-resizing * {
     transition: background-color 0.2s;
 }
 
-.tag_context_menu_item:hover {
+:where(.tag_context_menu) .tag_context_menu_item:hover {
     background-color: var(--p-list-option-focus-background);
 }
 
-.tag_context_menu_item i {
+:where(.tag_context_menu) .tag_context_menu_item i {
     font-size: 14px;
 }
 
 /* 收藏标签页空状态提示 */
-.empty_tip {
+:where(.pa-settings-root, .tag_popup) .empty_tip {
     padding: 24px;
     text-align: center;
     color: var(--p-text-muted-color);
@@ -3923,7 +3926,7 @@ th .pa-trans-text {
 
 /* 新版设置页不再为普通 .p-button 提供 PrimeVue 样式。只绘制插件自有按钮。 */
 .promptwidget-settings-value > .p-button,
-.api-config-dialog-v2 .settings-form-section .p-button,
+:where(.pa-settings-root).api-config-dialog-v2 .settings-form-section .p-button,
 :is(.pa-settings-root .p-dialog-footer, .pa-confirm-popup-footer, .pa-multi-listbox-footer) .p-button {
     display: inline-flex;
     align-items: center;
@@ -4008,7 +4011,7 @@ th .pa-trans-text {
 }
 
 /* ---设置面板：分组标题更像卡片标题--- */
-.settings-form-section-title {
+:where(.pa-settings-root, .pa-confirm-popup, .promptwidget-settings-row) .settings-form-section-title {
     letter-spacing: 0.02em;
     padding-bottom: 6px;
     border-bottom: 1px solid var(--p-dialog-border-color);
@@ -4016,7 +4019,7 @@ th .pa-trans-text {
 }
 
 /* ---设置面板：顶部标题栏--- */
-.settings-modal .p-dialog-header {
+.pa-settings-root .p-dialog-header {
     background: linear-gradient(
         180deg,
         color-mix(in srgb, var(--p-primary-500, #4a9eff), transparent 92%),
@@ -4026,7 +4029,7 @@ th .pa-trans-text {
     border-radius: var(--p-dialog-border-radius) var(--p-dialog-border-radius) 0 0;
 }
 
-.settings-modal .p-dialog-title {
+.pa-settings-root .p-dialog-title {
     display: inline-flex;
     align-items: center;
     gap: 10px;
@@ -4036,92 +4039,92 @@ th .pa-trans-text {
 }
 
 /* ---设置面板：底部按钮区--- */
-.settings-modal .p-dialog-footer {
+.pa-settings-root .p-dialog-footer {
     border-top: 1px solid var(--p-dialog-border-color);
     background: color-mix(in srgb, var(--secondary-background, #2b2b2b), transparent 40%);
     border-radius: 0 0 var(--p-dialog-border-radius) var(--p-dialog-border-radius);
 }
 
 /* ---API 管理器：服务卡片--- */
-.service-card {
+:where(.pa-settings-root) .service-card {
     background: color-mix(in srgb, var(--p-content-background, #222), var(--secondary-background, #2b2b2b) 45%);
     border: 1px solid var(--border-default, #4e4e4e);
     border-radius: 12px;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
 }
 
-.service-card-header {
+:where(.pa-settings-root) .service-card-header {
     padding-bottom: 8px;
     border-bottom: 1px solid var(--p-divider-color);
 }
 
 /* ---API 管理器：一级标签页--- */
-.api-config-tabs .tab-button {
+:where(.pa-settings-root) .api-config-tabs .tab-button {
     justify-content: center;
 }
 
-.api-config-tabs .tab-button:not(.active):not(:hover) {
+:where(.pa-settings-root) .api-config-tabs .tab-button:not(.active):not(:hover) {
     border-color: var(--p-dialog-border-color);
     background: var(--p-inputtext-background);
 }
 
-.api-config-tabs .tab-button:not(.active) .tab-subtitle {
+:where(.pa-settings-root) .api-config-tabs .tab-button:not(.active) .tab-subtitle {
     color: var(--p-text-muted-color);
 }
 
-.api-config-tabs .settings-form-section-title {
+:where(.pa-settings-root) .api-config-tabs .settings-form-section-title {
     color: var(--p-text-color);
 }
 
-.tab-header {
+:where(.pa-settings-root) .tab-header {
     gap: 10px;
     border-bottom: 1px solid var(--border-default, #4e4e4e);
     padding: 4px 0 10px 0;
 }
 
-.tab-button {
+:where(.pa-settings-root) .tab-button {
     border-radius: 10px;
     border: 1px solid transparent;
     transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
 }
 
-.tab-button:hover:not(.active) {
+:where(.pa-settings-root) .tab-button:hover:not(.active) {
     border-color: var(--border-default, #4e4e4e);
     background: var(--p-list-option-focus-background);
 }
 
-.tab-button.active {
+:where(.pa-settings-root) .tab-button.active {
     background: var(--p-primary-500, #4a9eff);
     border-color: var(--p-primary-500, #4a9eff);
     box-shadow: 0 2px 8px color-mix(in srgb, var(--p-primary-500, #4a9eff), transparent 70%);
 }
 
 /* ---API 管理器：服务商二级标签--- */
-.service-sub-tabs {
+:where(.pa-settings-root) .service-sub-tabs {
     gap: 8px;
     border-bottom: 1px solid var(--border-default, #4e4e4e);
 }
 
-.service-tab-button {
+:where(.pa-settings-root) .service-tab-button {
     border-radius: 10px;
     border: 1px solid var(--border-default, #4e4e4e);
     background: color-mix(in srgb, var(--secondary-background, #2b2b2b), transparent 30%);
     transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
 }
 
-.service-tab-button:hover:not(.active) {
+:where(.pa-settings-root) .service-tab-button:hover:not(.active) {
     background: var(--p-list-option-focus-background);
     border-color: var(--p-primary-500, #4a9eff);
 }
 
-.service-tab-button.active {
+:where(.pa-settings-root) .service-tab-button.active {
     background: var(--p-primary-500, #4a9eff);
     border-color: var(--p-primary-500, #4a9eff);
     box-shadow: 0 2px 8px color-mix(in srgb, var(--p-primary-500, #4a9eff), transparent 70%);
 }
 
 /* ---API 管理器：模型列表容器--- */
-.models-container {
+:where(.pa-settings-root) .models-container {
     gap: 10px;
     padding: 12px;
     background: color-mix(in srgb, var(--secondary-background, #2b2b2b), transparent 30%);
@@ -4131,7 +4134,7 @@ th .pa-trans-text {
 }
 
 /* ---API 管理器：开关配置行更清晰--- */
-.service-settings-inline {
+:where(.pa-settings-root) .service-settings-inline {
     gap: 6px;
     padding: 10px 12px;
     margin-top: 14px;
@@ -4141,18 +4144,18 @@ th .pa-trans-text {
     flex-wrap: wrap;
 }
 
-.service-setting-label {
+:where(.pa-settings-root) .service-setting-label {
     font-weight: 500;
 }
 
 /* ===================== 弹窗拖拽缩放 ===================== */
-.settings-modal.pa-dialog-sized {
+.pa-settings-root.pa-dialog-sized {
     min-width: 0;
     min-height: 0;
     max-height: none;
 }
 
-.settings-modal.pa-resizing {
+.pa-settings-root.pa-resizing {
     transition: none !important;
     user-select: none;
 }
@@ -4228,7 +4231,7 @@ th .pa-trans-text {
 }
 
 /* 右下角显式的缩放提示角标（视觉提示，不可交互，交互由 .pa-resize-se 负责） */
-.settings-modal.pa-dialog-sized::after {
+.pa-settings-root.pa-dialog-sized::after {
     content: "";
     position: absolute;
     right: 4px;
@@ -4295,15 +4298,15 @@ th .pa-trans-text {
     box-shadow: 0 0 0 2px color-mix(in srgb, var(--p-primary-500, #4a9eff), transparent 65%);
 }
 /* 用左/上定位（拖过缩放或拖动头部）时，关闭动画不要再按 -50% 平移，否则会跳一下 */
-.settings-modal.pa-dialog-positioned {
+.pa-settings-root.pa-dialog-positioned {
     transform: none;
 }
 
-.settings-modal.pa-dialog-positioned.modal-show {
+.pa-settings-root.pa-dialog-positioned.modal-show {
     transform: none;
 }
 
-.settings-modal.pa-dialog-positioned.modal-hide {
+.pa-settings-root.pa-dialog-positioned.modal-hide {
     transform: scale(0.8);
 }
 /* 模型参数气泡加入了「思考档位」后可能变高，超高时内部滚动而不是被截断 */
@@ -4350,7 +4353,7 @@ th .pa-trans-text {
     color: var(--p-text-color, #e5e5e5);
 }
 
-.model-params-form .pa-caption-policy {
+:where(.pa-confirm-popup) .model-params-form .pa-caption-policy {
     flex: 1 0 100%;
     min-width: 0;
     padding: 10px 12px;
@@ -4371,7 +4374,7 @@ th .pa-trans-text {
 .pa-caption-policy.is-minimal { border-color: var(--p-primary-500, #4a9eff); }
 .pa-caption-hint { margin-top: 6px; font-size: 12px; line-height: 1.5; white-space: normal; opacity: .84; }
 .pa-thinking-level-tag:disabled { opacity: .75; cursor: default; }
-.model-params-form .pa-thinking-style-select:disabled { opacity: .75; cursor: default; }
+:where(.pa-confirm-popup) .model-params-form .pa-thinking-style-select:disabled { opacity: .75; cursor: default; }
 .pa-confirm-popup-content:has(.model-params-form) .pa-confirm-popup-footer {
     position: sticky;
     bottom: 0;
@@ -4379,7 +4382,7 @@ th .pa-trans-text {
     padding-block: 8px;
     background: var(--p-dialog-background, var(--comfy-menu-bg, #18181b));
 }
-.model-params-form .pa-model-thinking-style { min-width: 0; }
+:where(.pa-confirm-popup) .model-params-form .pa-model-thinking-style { min-width: 0; }
 .pa-model-thinking-style .pa-model-thinking-levels-title { display: flex; align-items: center; gap: 7px; }
 .pa-model-thinking-style .pa-style-info, .pa-token-modes .pa-token-info {
     display: inline-grid; place-items: center; width: 20px; height: 20px;
@@ -4421,8 +4424,8 @@ th .pa-trans-text {
 }
 .pa-responses-stream small { opacity: .8; font-size: 12px; white-space: normal; }
 .pa-responses-stream input { accent-color: var(--p-primary-500, #4a9eff); }
-.model-params-form .pa-thinking-level-tag { padding-inline: 9px; }
-.model-params-form .pa-thinking-level-tag:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+:where(.pa-confirm-popup) .model-params-form .pa-thinking-level-tag { padding-inline: 9px; }
+:where(.pa-confirm-popup) .model-params-form .pa-thinking-level-tag:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /* Independent reading window: no full-screen wrapper, backdrop or canvas listener. */
 iframe.pa-usage-guide {

@@ -50,6 +50,13 @@ class ImageCaption {
 
     constructor() {
         this.initialized = false;
+        this._canvasAssistants = new Set();
+        this._frameId = null;
+        this._scheduleFrame = () => {
+            if (this._frameId === null && this._canvasAssistants.size) {
+                this._frameId = requestAnimationFrame(() => this._flushCanvas());
+            }
+        };
     }
 
     /**
@@ -124,7 +131,7 @@ class ImageCaption {
      * @param {object} node - LiteGraph节点对象
      * @returns {object} 返回检测结果对象
      */
-    _checkNodeAndCanvasState(node) {
+    _checkNodeAndCanvasState(node, threshold, vueContainer) {
         const result = {
             isValid: false,
             isCollapsed: false,
@@ -148,9 +155,9 @@ class ImageCaption {
         }
 
         // 检查是否处于低质量渲染状态
-        if (app.canvas) {
+        if (app.canvas?.ds) {
             // 获取低画质渲染阈值
-            const threshold = this._getQualityThreshold();
+            threshold ??= this._getQualityThreshold();
             const scale = app.canvas.ds.scale;
 
             // 添加一个较大的容差值，解决浮点数比较和阈值应用延迟问题
@@ -172,7 +179,7 @@ class ImageCaption {
 
         // --- 补充检测: Vue Node 2.0 DOM 检测 ---
         if (!result.hasValidImage && nodeMountService.isVueNodesMode()) {
-            const nodeContainer = document.querySelector(`[data-node-id="${node.id}"]`);
+            const nodeContainer = vueContainer || document.querySelector(`[data-node-id="${node.id}"]`);
             if (nodeContainer) {
                 const imgElement = nodeContainer.querySelector('img');
                 if (imgElement && imgElement.src && !imgElement.src.includes('error')) {
@@ -334,12 +341,15 @@ class ImageCaption {
             return;
         }
 
-        // 检查节点是否已被删除（只有在删除时才清理实例）
-        if (!app.canvas?.graph?._nodes_by_id?.[node.id]) {
-            // 节点已被删除，清理实例
-            this.cleanup(node.id);
+        // 延迟初始化回调到达时，当前视图可能已切换或同一 ID 已被新节点复用。
+        const graph = app.canvas?.graph;
+        const current = graph?._nodes_by_id?.[node.id];
+        if (current !== node) {
+            if (!current && (!node.graph || node.graph === graph)) this.cleanup(node.id, true, node);
             return;
         }
+        const existing = ImageCaption.getInstance(node.id);
+        if (existing && existing._initialNode !== node) this.cleanup(node.id, true, existing._initialNode);
 
         // 检查节点和画布状态
         const nodeState = this._checkNodeAndCanvasState(node);
@@ -426,6 +436,10 @@ class ImageCaption {
         Object.defineProperty(assistant, 'node', {
             get() {
                 if (this.isDestroyed) return null;
+                // 子图可能重用父图的 ID，不能把正在运行的助手交给另一张图的同号节点。
+                if (this._initialNode?.graph && this._initialNode.graph !== app.canvas?.graph) {
+                    return this._initialNode;
+                }
                 // 优先从当前画布 graph 动态获取
                 const graphNode = app.canvas?.graph?._nodes_by_id?.[this.nodeId];
                 if (graphNode) return graphNode;
@@ -447,14 +461,8 @@ class ImageCaption {
         // 添加到实例集合
         ImageCaption.addInstance(nodeId, assistant);
 
-        // 设置节点折叠状态监听
-        this._setupNodeCollapseListener(assistant);
-
-        // 设置画布缩放监听
-        this._setupCanvasScaleListener(assistant);
-
-        // 显示小助手
-        this.updateAssistantVisibility(assistant);
+        // 首次定位与后续画布变化共用同一个动画帧，避免挂载时闪现在错误位置。
+        this._observeCanvas(assistant);
 
         return assistant;
     }
@@ -539,18 +547,8 @@ class ImageCaption {
             // 我们遵循原始逻辑，将 Image Assistant 追加到 body
             containerEl.style.position = 'fixed';
             containerEl.style.zIndex = '1';
+            containerEl.style.display = 'none';
             document.body.appendChild(containerEl);
-
-            // 延迟设置位置
-            // 优化：使用 requestAnimationFrame 确保在下一次重绘前更新位置
-            requestAnimationFrame(() => {
-                if (assistant.isDestroyed || container.isDestroyed) return;
-                this._setupUIPosition(assistant);
-                if (container) container.updateDimensions();
-            });
-
-            // 折叠/展开设置由 container 处理
-            // 移除手动事件设置
 
             return containerEl;
 
@@ -1554,6 +1552,7 @@ class ImageCaption {
      */
     _checkAssistantActiveState(assistant) {
         if (!assistant || !assistant.buttons) return false;
+        if (assistant.isActive) return true;
 
         // 0. 检查是否正在切换弹窗（切换期间不允许折叠）
         if (PopupManager._isTransitioning) {
@@ -1594,21 +1593,17 @@ class ImageCaption {
 
         // 更新激活状态
         assistant.isActive = isActive;
+        clearTimeout(assistant._autoCollapseTimer);
+        this.updateAssistantVisibility(assistant);
 
-        // 如果激活，强制显示小助手
-        if (isActive) {
-            this.showAssistantUI(assistant);
-        } else {
-            // 如果不再激活，先更新可见性
-            this.updateAssistantVisibility(assistant);
-
+        if (!isActive) {
             // 然后手动触发自动折叠（如果小助手仍然可见且处于展开状态）
             if (assistant.element &&
                 assistant.element.style.display !== 'none' &&
                 !assistant.isCollapsed &&
                 !assistant.isTransitioning) {
                 // 延迟一点时间再触发折叠，让用户有时间看到结果
-                setTimeout(() => {
+                assistant._autoCollapseTimer = setTimeout(() => {
                     this.triggerAutoCollapse(assistant);
                 }, 1500); // 1.5秒后自动折叠，给用户足够时间查看结果
             }
@@ -1621,21 +1616,14 @@ class ImageCaption {
     showAssistantUI(assistant) {
         if (!assistant?.element) return;
 
-        // 避免重复显示
-        if (assistant.element.classList.contains('image-assistant-show')) {
-            // 确保元素可见
-            assistant.element.style.display = 'flex';
-            assistant.element.style.opacity = '1';
-            return;
-        }
-
-        // 直接显示，无动画过渡
-        assistant.element.style.opacity = '1';
-        assistant.element.style.display = 'flex';
+        const { style, classList } = assistant.element;
+        if (style.opacity !== '1') style.opacity = '1';
+        if (style.display !== 'flex') style.display = 'flex';
+        if (classList.contains('image-assistant-show')) return;
         assistant.element.classList.add('image-assistant-show');
 
         // 确保悬停区域可见（用于折叠状态下的交互）
-        if (assistant.isCollapsed && assistant.hoverArea) {
+        if (assistant.isCollapsed && assistant.hoverArea && assistant.hoverArea.style.display !== 'block') {
             assistant.hoverArea.style.display = 'block';
         }
 
@@ -1661,8 +1649,9 @@ class ImageCaption {
         }
 
         // 隐藏元素
-        assistant.element.style.display = 'none';
-        assistant.element.classList.remove('image-assistant-show');
+        const { style, classList } = assistant.element;
+        if (style.display !== 'none') style.display = 'none';
+        if (classList.contains('image-assistant-show')) classList.remove('image-assistant-show');
 
         // 重置状态
         assistant.isTransitioning = false;
@@ -1671,17 +1660,12 @@ class ImageCaption {
     /**
      * 更新小助手可见性
      */
-    updateAssistantVisibility(assistant) {
+    updateAssistantVisibility(assistant, threshold) {
         // 检查实例是否已销毁
         if (!assistant || assistant.isDestroyed) return;
 
         // 动态获取节点
         const node = assistant.node;
-
-        // 记录当前显示状态，用于检测变化
-        const wasVisible = assistant.element &&
-            assistant.element.style.display !== 'none' &&
-            assistant.element.classList.contains('image-assistant-show');
 
         // 检查总开关和图像反推功能开关状态
         if (!window.FEATURES || !window.FEATURES.enabled || !window.FEATURES.imageCaption) {
@@ -1699,24 +1683,15 @@ class ImageCaption {
         // 检查节点所属的 graph 是否为当前激活的 graph
         // 如果当前处在子图中，而节点在父图，则应隐藏
         // 注意：app.canvas.graph 是当前视图显示的 graph
-        if (app.canvas && app.canvas.graph && node.graph && node.graph !== app.canvas.graph) {
+        if (!assistant._inViewport || (node.graph && node.graph !== app.canvas?.graph)) {
             // 节点不在当前显示的 graph 中，强制隐藏
             // logger.debugSample(() => `[图像小助手] 节点不在当前视图中，强制隐藏 | ID: ${assistant.nodeId}`);
             this.hideAssistantUI(assistant);
             return;
         }
 
-        // 使用统一的状态检测方法
-        const nodeState = this._checkNodeAndCanvasState(assistant.node);
-
-        // 检查是否有按钮处于激活状态
-        const hasActiveButtons = this._checkAssistantActiveState(assistant);
-
-        // 确定新的可见性状态
-        let shouldBeVisible = true;
-
-        // 如果有激活的按钮，强制显示小助手（覆盖其他隐藏条件）
-        if (hasActiveButtons) {
+        // 仅在当前视图内允许激活的按钮覆盖缩放和折叠条件。
+        if (this._checkAssistantActiveState(assistant)) {
             this.showAssistantUI(assistant);
 
             // 如果当前是折叠状态，则展开
@@ -1727,62 +1702,14 @@ class ImageCaption {
             return;
         }
 
-        // 如果节点折叠或画布缩放过小，隐藏小助手但不清理实例
-        if (nodeState.isCollapsed || nodeState.isLowQuality) {
-            shouldBeVisible = false;
-        }
-
-        // 如果节点没有有效图像，隐藏小助手但不清理实例
-        if (!nodeState.hasValidImage) {
-            shouldBeVisible = false;
-
-            // ---异步图像检测逻辑 (针对性能优化)---
-            // 如果节点是支持的类型但暂时没图，启动一个内部轻量级探测器
-            if (!assistant._imageDetectionTimer) {
-                const detectImage = () => {
-                    // 检查实例是否已被清理或节点是否已不再图中
-                    if (assistant.isDestroyed || !assistant.node) {
-                        assistant._imageDetectionTimer = null;
-                        return;
-                    }
-
-                    const currentState = this._checkNodeAndCanvasState(assistant.node);
-                    if (currentState.hasValidImage) {
-                        logger.debug(() => `[图像小助手] 异步图像加载成功 | ID: ${assistant.nodeId}`);
-                        assistant._imageDetectionTimer = null;
-
-                        // 额外检查：如果 element 已经丢失（可能是 Vue 重新渲染），重新初始化
-                        const isVueMode = nodeMountService.isVueNodesMode();
-                        const nodeContainer = isVueMode ? document.querySelector(`[data-node-id="${assistant.nodeId}"]`) : null;
-                        const isElementPresent = isVueMode ? nodeContainer?.contains(assistant.element) : document.body.contains(assistant.element);
-
-                        if (!assistant.element || !isElementPresent) {
-                            this.checkAndSetupNode(assistant.node);
-                        } else {
-                            this.updateAssistantVisibility(assistant);
-                        }
-                    } else {
-                        // 继续等待，每秒检测一次 (开销极低)
-                        assistant._imageDetectionTimer = setTimeout(detectImage, 1000);
-                    }
-                };
-                assistant._imageDetectionTimer = setTimeout(detectImage, 1000);
-            }
-        } else {
-            // 已有图像，清理探测定时器
-            if (assistant._imageDetectionTimer) {
-                clearTimeout(assistant._imageDetectionTimer);
-                assistant._imageDetectionTimer = null;
-            }
-        }
-
         // 跳过正在过渡的实例，避免动画中断
         if (assistant.isTransitioning) {
             return;
         }
 
-        // 根据可见性状态更新UI
-        if (shouldBeVisible) {
+        // 异步图片加载和 Vue 重挂载由共享的低频刷新兜底，无需逐节点计时。
+        const vueContainer = assistant._renderMode === RENDER_MODE.VUE_NODES ? assistant.element.parentElement : null;
+        if (this._checkNodeAndCanvasState(node, threshold, vueContainer).isValid) {
             // 条件满足时显示小助手
             this.showAssistantUI(assistant);
         } else {
@@ -1864,232 +1791,181 @@ class ImageCaption {
         return button;
     }
 
-    /**
-     * 设置UI位置
-     * 支持 Vue node2.0 和 litegraph.js 两种渲染模式
-     */
-    _setupUIPosition(assistant) {
-        if (!assistant?.element || !assistant?.node) return;
-
-        const containerDiv = assistant.element;
-        const renderMode = nodeMountService.detectRenderMode();
-
-        // 保存渲染模式到assistant
-        assistant._renderMode = renderMode;
-
-        if (renderMode === RENDER_MODE.VUE_NODES) {
-            // Vue node2.0 模式：使用相对定位挂载到节点容器内
-            this._setupUIPositionVueNodes(assistant, containerDiv);
-        } else {
-            // litegraph.js 模式：使用fixed定位和画布坐标计算
-            this._setupUIPositionLitegraph(assistant, containerDiv);
+    // 一个 ImageCaption 管理当前画布的所有助手；最后一个实例离开时撤销全部订阅。
+    _observeCanvas(assistant) {
+        const node = assistant.node;
+        const schedule = this._scheduleFrame;
+        if (!this._canvasAssistants.size) {
+            this._bindCanvas(app.canvas);
+            window.addEventListener('resize', schedule);
+            // 兼容直接赋值缩放、图片异步加载、Vue 重挂载和未发事件的子图切换。
+            this._canvasTimer = setInterval(() => {
+                this._refreshVisibility = true;
+                schedule();
+            }, 500);
         }
-    }
-
-    /**
-     * Vue node2.0 模式下的定位逻辑
-     */
-    _setupUIPositionVueNodes(assistant, containerDiv) {
-        const containerInfo = nodeMountService.findImageNodeContainer(assistant.node);
-
-        if (!containerInfo || !containerInfo.container) {
-            logger.warn(`[图像小助手-Vue定位] 未找到节点容器 | ID: ${assistant.node.id}`);
-            // 降级到litegraph模式
-            this._setupUIPositionLitegraph(assistant, containerDiv);
-            return;
+        this._canvasAssistants.add(assistant);
+        assistant._eventCleanupFunctions.push(listenAfter(node, 'onNodeMoved', schedule));
+        if (typeof node?.collapse === 'function') {
+            assistant._eventCleanupFunctions.push(listenAfter(node, 'collapse', schedule));
         }
-
-        const { container: nodeContainer } = containerInfo;
-
-        // Vue模式：使用绝对定位，挂载到节点容器内（右侧对齐，无需上移避让由于左侧的ID）
-        containerDiv.style.position = 'absolute';
-        containerDiv.style.right = '6px';
-        containerDiv.style.bottom = '6px';
-        containerDiv.style.left = 'auto';
-        containerDiv.style.top = 'auto';
-        containerDiv.style.zIndex = '10';
-
-        // 移除fixed定位相关样式
-        containerDiv.style.transform = 'none';
-
-        // 添加Vue模式标记类
-        containerDiv.classList.add('vue-node-mode');
-
-        // 从document.body移除（如果之前挂载过）
-        if (containerDiv.parentElement === document.body) {
-            document.body.removeChild(containerDiv);
-        }
-
-        // 挂载到节点容器
-        nodeContainer.appendChild(containerDiv);
-
-        // 添加清理函数
-        assistant._eventCleanupFunctions = assistant._eventCleanupFunctions || [];
         assistant._eventCleanupFunctions.push(() => {
-            if (containerDiv && containerDiv.parentElement) {
-                containerDiv.parentElement.removeChild(containerDiv);
-            }
+            this._canvasAssistants.delete(assistant);
+            if (this._canvasAssistants.size) return;
+            clearInterval(this._canvasTimer);
+            window.removeEventListener('resize', schedule);
+            this._unbindCanvas?.();
+            this._unbindCanvas = null;
+            if (this._frameId !== null) cancelAnimationFrame(this._frameId);
+            this._frameId = null;
         });
-
-        logger.debug(`[图像小助手-Vue定位] 完成 | 节点ID: ${assistant.node.id}`);
+        schedule();
     }
 
-    /**
-     * litegraph.js 模式下的定位逻辑（原有逻辑）
-     */
-    _setupUIPositionLitegraph(assistant, containerDiv) {
-        // 更新位置的函数
-        const updatePosition = () => {
-            if (!assistant.element || !assistant.node) return;
+    _bindCanvas(canvas) {
+        const element = canvas?.canvas;
+        const ds = canvas?.ds;
+        if (this._boundCanvas === canvas && this._boundElement === element && this._boundDS === ds) return;
+        this._unbindCanvas?.();
+        this._boundCanvas = canvas;
+        this._boundElement = element;
+        this._boundDS = ds;
+        const schedule = this._scheduleFrame;
+        const cleanups = [
+            listenAfter(canvas, 'onDrawBackground', schedule),
+            listenAfter(canvas, 'onNodeMoved', schedule),
+            listenAfter(ds, 'onModified', schedule)
+        ];
+        element?.addEventListener('wheel', schedule, { passive: true });
+        element?.addEventListener('touchmove', schedule, { passive: true });
+        this._unbindCanvas = () => {
+            cleanups.forEach(cleanup => cleanup());
+            element?.removeEventListener('wheel', schedule);
+            element?.removeEventListener('touchmove', schedule);
+            this._boundCanvas = this._boundElement = this._boundDS = null;
+        };
+    }
 
+    _flushCanvas() {
+        this._frameId = null;
+        const canvas = app.canvas;
+        this._bindCanvas(canvas);
+        const graph = canvas?.graph;
+        const scale = canvas?.ds?.scale;
+        const threshold = this._getQualityThreshold();
+        const vue = nodeMountService.isVueNodesMode();
+        const refresh = this._refreshVisibility || this._lastScale !== scale || this._lastThreshold !== threshold;
+        this._refreshVisibility = false;
+        this._lastScale = scale;
+        this._lastThreshold = threshold;
+        const frame = { canvas, scale, vue, height: window.innerHeight, width: window.innerWidth, refresh };
+        for (const assistant of this._canvasAssistants) {
+            if (assistant.isDestroyed || !assistant.element) continue;
             try {
-                const canvas = app.canvas;
-                // 如果canvas未初始化，延迟重试
-                if (!canvas) {
-                    requestAnimationFrame(() => updatePosition());
-                    return;
+                const node = assistant.node;
+                if (!node || !window.FEATURES?.enabled || !window.FEATURES.imageCaption) {
+                    this.cleanup(assistant.nodeId);
+                    continue;
                 }
-
-                // 获取画布缩放比例
-                const scale = canvas.ds.scale;
-
-                // 获取节点边界
-                const [nodeX, nodeY, nodeWidth, nodeHeight] = assistant.node.getBounding();
-
-                // 计算内部偏移量（用于将小助手放在节点内部）
-                const INNER_OFFSET_X = 6; // 水平偏移量
-                const INNER_OFFSET_Y = 6; // 垂直偏移量
-
-                // 计算定位点位置（节点左下角）
-                const anchorX = nodeX + INNER_OFFSET_X;
-                const anchorY = nodeY + nodeHeight - INNER_OFFSET_Y;
-
-                // 获取画布元素的边界
-                const rect = canvas.canvas.getBoundingClientRect();
-
-                // 将定位点位置转换为屏幕坐标
-                const canvasPoint = canvas.convertOffsetToCanvas([anchorX, anchorY]);
-
-                if (!canvasPoint) return;
-
-                // 计算最终的屏幕坐标（考虑画布元素的位置）
-                const screenX = canvasPoint[0] + rect.left;
-                const screenY = canvasPoint[1] + rect.top;
-
-                // 设置容器位置，使其左下角与定位点对齐
-                containerDiv.style.left = `${screenX}px`;
-                containerDiv.style.bottom = `${window.innerHeight - screenY}px`;
-                containerDiv.style.right = 'auto';
-                containerDiv.style.top = 'auto';
-
-                // 应用缩放
-                containerDiv.style.setProperty('--assistant-scale', scale);
-
+                const wasVisible = assistant._inViewport;
+                const previousMode = assistant._renderMode;
+                const sameGraph = graph && (!node.graph || graph === node.graph) &&
+                    (!graph._nodes_by_id || graph._nodes_by_id[node.id] === node);
+                assistant._inViewport = !!sameGraph && scale > 0 && this._positionInViewport(assistant, node, frame);
+                if (!assistant._inViewport) {
+                    // 功能设置可能从外部将 display 改回 flex。
+                    if (wasVisible || assistant.element.style.display !== 'none') this.hideAssistantUI(assistant);
+                    continue;
+                }
+                const collapsed = !!node.flags?.collapsed;
+                const hasImage = !!node.imgs?.[node.imageIndex || 0];
+                if (refresh || !wasVisible || previousMode !== assistant._renderMode ||
+                    assistant._lastCollapsed !== collapsed || assistant._hadImage !== hasImage) {
+                    this.updateAssistantVisibility(assistant, threshold);
+                    assistant._lastCollapsed = collapsed;
+                    assistant._hadImage = hasImage;
+                }
             } catch (error) {
-                // 仅在首次出错时记录
+                // 一个插件节点的异常不应中断后续节点的定位。
+                assistant._inViewport = false;
+                this.hideAssistantUI(assistant);
                 if (!assistant._lastPositionError) {
                     logger.error(() => `更新小助手位置失败: ${error.message}`);
                     assistant._lastPositionError = Date.now();
                 }
             }
-        };
-
-        // 初始更新位置
-        updatePosition();
-
-        // 使用防抖函数优化位置更新
-        const debouncedUpdatePosition = EventManager.debounce(updatePosition, 16);
-
-        // 添加窗口resize事件监听
-        assistant._eventCleanupFunctions = assistant._eventCleanupFunctions || [];
-        const removeResizeListener = EventManager.addDOMListener(window, 'resize', debouncedUpdatePosition);
-        assistant._eventCleanupFunctions.push(removeResizeListener);
-
-        const canvas = app.canvas;
-        const node = assistant.node;
-        if (canvas && node) {
-            assistant._eventCleanupFunctions.push(
-                listenAfter(canvas, 'onDrawBackground', updatePosition),
-                listenAfter(canvas, 'onNodeMoved', moved => {
-                    if (moved?.id === node.id) updatePosition();
-                }),
-                listenAfter(node, 'onNodeMoved', updatePosition),
-                listenAfter(canvas.ds, 'onModified', updatePosition)
-            );
         }
-
-        // 添加DOM元素清理函数
-        assistant._eventCleanupFunctions.push(() => {
-            if (containerDiv && document.body.contains(containerDiv)) {
-                document.body.removeChild(containerDiv);
-            }
-        });
     }
 
-    /**
-     * 设置节点折叠状态监听
-     */
-    _setupNodeCollapseListener(assistant) {
-        if (!assistant?.node) return;
-
-        const node = assistant.node;
-
-        if (typeof node.collapse !== 'function') return;
-        assistant._eventCleanupFunctions.push(listenAfter(node, 'collapse', () => {
-            this.updateAssistantVisibility(assistant);
-        }));
-    }
-
-    /**
-     * 设置画布缩放监听
-     */
-    _setupCanvasScaleListener(assistant) {
-        if (!assistant?.node || !app.canvas) return;
-
-        const immediateUpdate = () => {
-            if (!assistant.isDestroyed && assistant.element && assistant.node && app.canvas?.ds) {
-                this.updateAssistantVisibility(assistant);
+    _positionInViewport(assistant, node, frame) {
+        const { canvas, vue, scale, width, height } = frame;
+        const element = assistant.element;
+        const style = element.style;
+        // Vue 由节点容器定位和裁剪。虚拟化卸载后只迁移原 DOM，保留按钮和正在进行的请求。
+        if (vue) {
+            if (assistant._renderMode === RENDER_MODE.VUE_NODES && element.isConnected) return true;
+            // 不在每次背景绘制时扫描整棵 DOM；初次挂载、容器刚丢失和低频帧再尝试。
+            const retry = frame.refresh || !assistant._renderMode ||
+                (assistant._renderMode === RENDER_MODE.VUE_NODES && assistant._inViewport);
+            const parent = retry && nodeMountService.findImageNodeContainer(node)?.container;
+            if (parent) {
+                Object.assign(style, { position: 'absolute', right: '6px', bottom: '6px', left: 'auto',
+                    top: 'auto', zIndex: '10', transform: 'none' });
+                element.classList.add('vue-node-mode');
+                assistant._left = assistant._bottom = undefined;
+                parent.appendChild(element);
+                assistant._renderMode = RENDER_MODE.VUE_NODES;
+                assistant.container.updateDimensions();
+                return true;
             }
-        };
-
-        // 监听画布的鼠标滚轮事件（缩放）
-        const wheelHandler = (e) => {
-            if (e.ctrlKey || e.metaKey) {
-                // 立即更新并安排延迟检查
-                immediateUpdate();
-                setTimeout(immediateUpdate, 50);
-            }
-        };
-
-        // 监听画布的触摸事件（移动端缩放）
-        const touchHandler = (e) => {
-            if (e.touches && e.touches.length === 2) {
-                // 立即更新并安排延迟检查
-                immediateUpdate();
-                setTimeout(immediateUpdate, 50);
-            }
-        };
-
-        // 添加事件监听器
-        const canvas = app.canvas.canvas;
-        if (canvas) {
-            canvas.addEventListener('wheel', wheelHandler, { passive: true });
-            canvas.addEventListener('touchmove', touchHandler, { passive: true });
+            // 尚未生成 Vue 容器时保留 LiteGraph 定位回退；重挂载后不显示悬空副本。
+            if (assistant._renderMode === RENDER_MODE.VUE_NODES) return false;
         }
+        if (!canvas.canvas || !node.getBounding || !canvas.convertOffsetToCanvas) return false;
+        const [x, y, w, h] = node.getBounding();
+        if (!frame.viewport) {
+            const rect = canvas.canvas.getBoundingClientRect();
+            frame.viewport = {
+                rect, left: Math.max(0, rect.left), top: Math.max(0, rect.top),
+                right: Math.min(width, rect.right ?? rect.left + rect.width),
+                bottom: Math.min(height, rect.bottom ?? rect.top + rect.height)
+            };
+        }
+        const { rect, right, bottom, left, top } = frame.viewport;
+        if (right <= left || bottom <= top) return false;
+        // LiteGraph 的 offset 是图坐标；先剔除屏外节点，避免分配坐标数组并调用转换函数。
+        const offset = canvas.ds.offset;
+        if (offset && ((x + w + offset[0]) * scale + rect.left < left ||
+            (x + offset[0]) * scale + rect.left > right ||
+            (y + h + offset[1]) * scale + rect.top < top ||
+            (y + offset[1]) * scale + rect.top > bottom)) return false;
+        const point = canvas.convertOffsetToCanvas([x + 6, y + h - 6]);
+        if (!point) return false;
+        const sx = rect.left + point[0];
+        const sy = rect.top + point[1];
+        if (!Number.isFinite(sx) || !Number.isFinite(sy) || sx - 6 * scale > right ||
+            sx + (w - 6) * scale < left || sy + 6 * scale < top || sy - (h - 6) * scale > bottom) return false;
 
-        // 共享现有缩放通知，不重写宿主的 scale 属性描述符。
-        // 保留定时兜底，兼容直接赋值缩放、图像变化和子图切换。
-        const unsubscribe = listenAfter(app.canvas.ds, 'onModified', immediateUpdate);
-        const scaleCheckInterval = setInterval(immediateUpdate, 50);
-        assistant._eventCleanupFunctions.push(() => {
-            unsubscribe();
-            if (canvas) {
-                canvas.removeEventListener('wheel', wheelHandler);
-                canvas.removeEventListener('touchmove', touchHandler);
-            }
-            clearInterval(scaleCheckInterval);
-        });
-        immediateUpdate();
+        if (assistant._renderMode !== RENDER_MODE.LITEGRAPH || !element.isConnected) {
+            if (element.parentElement !== document.body) document.body.appendChild(element);
+            Object.assign(style, { position: 'fixed', right: 'auto', top: 'auto', zIndex: '1', transform: '' });
+            element.classList.remove('vue-node-mode');
+            assistant._renderMode = RENDER_MODE.LITEGRAPH;
+            assistant.container.updateDimensions();
+        }
+        if (assistant._left !== sx) {
+            style.left = `${sx}px`;
+            assistant._left = sx;
+        }
+        if (assistant._bottom !== height - sy) {
+            style.bottom = `${height - sy}px`;
+            assistant._bottom = height - sy;
+        }
+        if (assistant._scale !== scale) {
+            style.setProperty('--assistant-scale', scale);
+            assistant._scale = scale;
+        }
+        return true;
     }
 
     /**
@@ -2162,40 +2038,10 @@ class ImageCaption {
      * 清理小助手实例
      * @param {string|null} nodeId - 节点ID，如果为null则清理所有实例
      * @param {boolean} silent - 是否静默清理（不输出日志）
+     * @param {object|null} removedNode - 删除回调的原节点，避免迟到事件清掉复用 ID 的新实例
      */
-    cleanup(nodeId = null, silent = false) {
-        // 如果正在切换工作流，完全清理图像小助手实例
-        if (window.PROMPT_ASSISTANT_WORKFLOW_SWITCHING) {
-            // 简化日志：工作流切换期间不逐条打印节点清理日志
-
-            if (nodeId === null) {
-                // 清理所有实例，并从集合中移除
-                const instanceCount = ImageCaption.instances.size;
-                if (instanceCount > 0) {
-                    ImageCaption.instances.forEach((assistant, id) => {
-                        this._cleanupSingleInstance(assistant);
-                    });
-                    // 清空实例集合
-                    ImageCaption.instances.clear();
-                }
-            } else {
-                // 清理特定节点实例
-                const searchId = String(nodeId);
-                const keysToDelete = Array.from(ImageCaption.instances.keys())
-                    .filter(key => key === searchId || key.startsWith(`${searchId}_`));
-
-                keysToDelete.forEach(key => {
-                    const assistant = ImageCaption.instances.get(key);
-                    if (assistant) {
-                        this._cleanupSingleInstance(assistant);
-                        ImageCaption.instances.delete(key);
-                    }
-                });
-            }
-
-            return;
-        }
-
+    cleanup(nodeId = null, silent = false, removedNode = null) {
+        if (window.PROMPT_ASSISTANT_WORKFLOW_SWITCHING) silent = true;
         try {
             if (nodeId === null) {
                 // 清理所有实例
@@ -2217,6 +2063,7 @@ class ImageCaption {
 
                 keysToDelete.forEach(key => {
                     const assistant = ImageCaption.instances.get(key);
+                    if (removedNode && assistant?._initialNode !== removedNode) return;
                     if (assistant) {
                         this._cleanupSingleInstance(assistant);
                         ImageCaption.instances.delete(key);
@@ -2266,11 +2113,6 @@ class ImageCaption {
                     }
                 });
                 assistant._timers = {};
-            }
-
-            if (assistant._imageDetectionTimer) {
-                clearTimeout(assistant._imageDetectionTimer);
-                assistant._imageDetectionTimer = null;
             }
 
             clearTimeout(assistant._autoCollapseTimer);

@@ -5,8 +5,8 @@
 > | **原作者** | [yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant) |
 > | **本仓库** | [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) |
 > | **基于上游** | `2.0.6`（commit `9e1c6f2`） |
-> | **本仓库版本** | [V2.4.0 正式版](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/releases/tag/v2.4.0) |
-> | **改了哪些** | [CHANGELOG.md](CHANGELOG.md)（可选 OpenAI Responses、模型输出上限、思考参数预览等） |
+> | **本仓库版本** | [V2.4.1 正式版](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/releases/tag/v2.4.1) |
+> | **改了哪些** | [CHANGELOG.md](CHANGELOG.md)（画布优化、标签保存保护、历史记录、模型协议与参数等） |
 > | **许可证** | [GPL-3.0](LICENSE) · 与上游一致，未添加任何额外限制 |
 > | **问题反馈** | 本改版的问题请提到 [本仓库 Issues](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues)，**请不要打扰原作者** |
 >
@@ -14,7 +14,7 @@
 
 ## 📦 安装（本改版）
 
-**手动安装**：[下载 V2.4.0 安装包](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/releases/download/v2.4.0/ComfyUI-Prompt-Assistant-Custom-v2.4.0.zip)，将压缩包内的 `ComfyUI-Prompt-Assistant-Custom` 文件夹解压到 `ComfyUI/custom_nodes/`，不要再嵌套一层。使用 ComfyUI 的 Python 环境安装插件目录内 `requirements.txt` 所列依赖，然后重启 ComfyUI 并强制刷新浏览器。
+**手动安装**：[下载 V2.4.1 安装包](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/releases/download/v2.4.1/ComfyUI-Prompt-Assistant-Custom-v2.4.1.zip)，将压缩包内的 `ComfyUI-Prompt-Assistant-Custom` 文件夹解压到 `ComfyUI/custom_nodes/`，不要再嵌套一层。使用 ComfyUI 的 Python 环境安装插件目录内 `requirements.txt` 所列依赖，然后重启 ComfyUI 并强制刷新所有已打开的 ComfyUI 标签页。
 
 **Git 安装**（方便后续拉取更新）：
 
@@ -36,7 +36,7 @@ git pull
 
 <div align="center">
 
-<h1 align="center">ComfyUI Prompt Assistant ✨ 提示词小助手 V2.4.0 <sub>（社区改版）</sub></h1>
+<h1 align="center">ComfyUI Prompt Assistant ✨ 提示词小助手 V2.4.1 <sub>（社区改版）</sub></h1>
 
 
 <a href="https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom"><img alt="改版仓库 stars" src="https://img.shields.io/github/stars/liangci-ai/ComfyUI-Prompt-Assistant-Custom?label=%E6%94%B9%E7%89%88stars&labelColor=%23FFFFFF&color=blue"></a>
@@ -55,7 +55,7 @@ git pull
 
 <h4 align="center">🎉🎉全新版本的提示词小助手上线啦！功能更强，响应速度更快！适配ComfyUI node2.0！🎉🎉</h4>
 
-> 本仓库版本 `2.4.0` = 上游 `2.0.6` + 本地改版。下面的更新日志先列**本改版**的新增内容，之后才是上游的历史更新记录。
+> 本改版从上游 `2.0.6` 开始独立维护，选择性吸收了 [上游 2.0.7](https://github.com/yawiii/ComfyUI-Prompt-Assistant/releases/tag/2.0.7) 的优化。下面先列**本改版**的更新，之后才是上游的历史记录。
 
 > 支持调用云端大模型API、本地Ollama大模型。实现提示词、Markdown节点、节点文档翻译；提示词优化、图像反推和视频反推；常用标签收藏、历史记录等功能。是一个全能all in one的提示词插件！
 
@@ -63,6 +63,8 @@ git pull
 ## **📣更新**
 
 ### 本改版（社区改版）更新日志
+
+**2.4.1（2027-01-02）**：图像助手合并画布更新，跳过屏外定位。删除节点、切换工作流或关闭助手不再主动删除历史记录。标签按完整分类路径编辑；保存时若检测到 CSV 已被修改，会拒绝覆盖。请先复制本次输入，刷新后在最新内容上重新修改。升级后请重启 ComfyUI，并强制刷新所有已打开的 ComfyUI 标签页。[完整更新日志](CHANGELOG.md)
 
 **2.4.0（2027-01-02）**：可按服务商选择 [OpenAI Responses](#responses-guide)，按模型设置[输出上限](#output-guide)和[思考参数风格](#thinking-guide)。保留原有设置和档位勾选，不自动切换协议。升级后重启 ComfyUI 并强制刷新浏览器。
 
@@ -621,7 +623,5 @@ API 管理器里新建/编辑一个通用服务商，在「接口协议」下拉
 ## **🎀特别感谢以下朋友！**
 
 感谢群友为V2.0.0版本提供规则模板：阿丹、CJL、诺曼底
-
-
 
 

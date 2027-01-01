@@ -9,7 +9,7 @@ import { PromptAssistant } from "./PromptAssistant.js";
 import { ImageCaption } from "./imageCaption.js";
 import { EventManager } from "../utils/eventManager.js";
 import { ResourceManager } from "../utils/resourceManager.js";
-import { HistoryCacheService, TagCacheService, TranslateCacheService, CACHE_CONFIG } from "../services/cache.js";
+import { HistoryCacheService, TagCacheService, TranslateCacheService } from "../services/cache.js";
 import { UIToolkit } from "../utils/UIToolkit.js";
 import { FEATURES, handleFeatureChange } from "../services/features.js";
 import { APIService } from "../services/api.js";
@@ -219,48 +219,33 @@ app.paServiceSelector = serviceSelector;
 
 // ---版本检查工具函数---
 
-// 版本检查状态缓存
-let versionCheckCache = {
-    checked: false,        // 是否已检查过
-    latestVersion: null,   // 最新版本号
-    hasUpdate: false       // 是否有更新
-};
+// 远程检查只在打开“关于”时进行，离线时仍直接显示安装版本。
+let latestVersionRequest;
+function fetchLatestVersion() {
+    return latestVersionRequest ??= fetch('https://cdn.jsdelivr.net/gh/liangci-ai/ComfyUI-Prompt-Assistant-Custom@main/pyproject.toml', { cache: 'no-cache' })
+        .then(response => response.ok ? response.text() : '')
+        .then(text => text.match(/^version\s*=\s*["'](\d+(?:\.\d+){1,3})["']/m)?.[1] || null)
+        .catch(() => null);
+}
 
-/**
- * 从 jsDelivr 获取最新版本号（通过读取 pyproject.toml）
- * 注意：本仓库是社区改版，版本检查对比的是**本仓库**的 main 分支，不是上游仓库。
- * @returns {Promise<string|null>} 返回最新版本号，格式如 "1.2.3"，失败返回 null
- */
-async function fetchLatestVersion() {
-    // 如果已经检查过，直接返回缓存结果
-    if (versionCheckCache.checked) {
-        return versionCheckCache.latestVersion;
+async function updateVersionBadge(badge) {
+    const current = await APIService.getPluginVersion();
+    if (!current) {
+        badge.textContent = 'V?';
+        badge.title = tUI('未找到版本号，徽标将无法正确显示');
+        return;
     }
-
-    try {
-        const response = await fetch('https://cdn.jsdelivr.net/gh/liangci-ai/ComfyUI-Prompt-Assistant-Custom@main/pyproject.toml', {
-            cache: 'no-cache'
-        });
-
-        if (!response.ok) {
-            logger.warn(`[版本检查] 请求失败: ${response.status}`);
-            versionCheckCache.checked = true;
-            return null;
-        }
-
-        const tomlContent = await response.text();
-        const versionMatch = tomlContent.match(/^version\s*=\s*["']([^"']+)["']/m);
-        const version = versionMatch ? versionMatch[1] : null;
-
-        // 缓存检查结果
-        versionCheckCache.checked = true;
-        versionCheckCache.latestVersion = version;
-
-        return version;
-    } catch (error) {
-        logger.warn(`[版本检查] 获取失败: ${error.message}`);
-        versionCheckCache.checked = true;
-        return null;
+    badge.textContent = `V${current}`;
+    badge.title = `${tUI('当前版本:')} ${current}`;
+    const latest = await fetchLatestVersion();
+    if (!latest) return;
+    const diff = compareVersion(latest, current);
+    if (diff > 0) {
+        badge.textContent = `${tUI('有新版本')} ${current} → ${latest}`;
+        badge.style.backgroundColor = '#a64b00';
+        badge.title += `\n${tUI('最新版本:')} ${latest}\n${tUI('点击前往下载')}`;
+    } else if (diff === 0) {
+        badge.title = `${tUI('当前已是最新版本:')} ${current}`;
     }
 }
 
@@ -1064,28 +1049,10 @@ export async function registerSettings() {
                                 // 获取清理前的缓存统计
                                 const beforeStats = {
                                     history: HistoryCacheService.getHistoryStats(),
-                                    tags: 0,
+                                    tags: TagCacheService.getTagStats().total,
                                     translate: TranslateCacheService.getTranslateCacheStats(),
                                     nodeHelpTranslate: 0 // 节点文档翻译缓存
                                 };
-
-                                // 统计所有标签数量
-                                const tagCacheKeys = Object.keys(localStorage)
-                                    .filter(key => key.startsWith(CACHE_CONFIG.TAG_KEY_PREFIX));
-
-                                // 计算所有缓存中的标签总数
-                                tagCacheKeys.forEach(key => {
-                                    try {
-                                        const cacheData = JSON.parse(localStorage.getItem(key));
-                                        if (cacheData && typeof cacheData === 'object') {
-                                            // 获取缓存中的标签数量
-                                            const tagCount = Object.keys(cacheData).length;
-                                            beforeStats.tags += tagCount;
-                                        }
-                                    } catch (e) {
-                                        // 移除错误日志，静默处理解析错误
-                                    }
-                                });
 
                                 // 统计节点文档翻译缓存数量
                                 try {
@@ -1123,13 +1090,13 @@ export async function registerSettings() {
                                 // 获取清理后的缓存统计
                                 const afterStats = {
                                     history: HistoryCacheService.getHistoryStats(),
-                                    tags: 0, // 清理后标签数应该为0
+                                    tags: TagCacheService.getTagStats().total,
                                     translate: TranslateCacheService.getTranslateCacheStats()
                                 };
 
                                 // 计算清理数量
                                 const clearedHistory = beforeStats.history.total - afterStats.history.total;
-                                const clearedTags = beforeStats.tags;
+                                const clearedTags = beforeStats.tags - afterStats.tags;
                                 const clearedTranslate = beforeStats.translate.total - afterStats.translate.total;
                                 const clearedNodeHelp = beforeStats.nodeHelpTranslate;
 
@@ -1201,61 +1168,11 @@ export async function registerSettings() {
                         versionLink.style.alignItems = "center";
                         versionLink.style.cursor = "pointer";
 
-                        const versionContainer = document.createElement("div");
-                        versionContainer.style.display = "flex";
-                        versionContainer.style.alignItems = "center";
-                        versionContainer.style.gap = "8px";
-                        versionLink.appendChild(versionContainer);
-
-                        // 版本徽标
-                        const versionBadge = document.createElement("img");
-                        versionBadge.alt = "Version";
-                        versionBadge.style.display = "block";
-                        versionBadge.style.height = "20px";
-
-                        // 从全局变量获取版本号
-                        if (!window.PromptAssistant_Version) {
-                            logger.error(tUI("未找到版本号，徽标将无法正确显示"));
-                            versionBadge.src = `https://img.shields.io/badge/%E7%89%88%E6%9C%AC-%E6%9C%AA%E7%9F%A5-red?style=flat`;
-                            versionContainer.appendChild(versionBadge);
-                        } else {
-                            const currentVersion = window.PromptAssistant_Version;
-                            versionBadge.src = `https://img.shields.io/badge/%E7%89%88%E6%9C%AC-${currentVersion}-green?style=flat`;
-                            versionContainer.appendChild(versionBadge);
-
-                            // 使用缓存检查版本，避免重复请求
-                            if (versionCheckCache.checked && versionCheckCache.hasUpdate) {
-                                // 已检查过且有更新，直接应用缓存的结果
-                                const latestVersion = versionCheckCache.latestVersion;
-                                const labelEncoded = encodeURIComponent(tUI("有新版本"));
-                                const messageEncoded = encodeURIComponent(`${currentVersion}→${latestVersion}`);
-                                versionBadge.src = `https://img.shields.io/badge/${labelEncoded}-${messageEncoded}-orange?style=flat&labelColor=555555`;
-                                versionBadge.style.cursor = "pointer";
-                                versionBadge.title = `${tUI("当前版本:")} ${currentVersion}\n${tUI("最新版本:")} ${latestVersion}\n${tUI("点击前往下载")}`;
-                            } else if (!versionCheckCache.checked) {
-                                // 首次检查，发起异步请求
-                                fetchLatestVersion().then(latestVersion => {
-                                    if (latestVersion && compareVersion(latestVersion, currentVersion) > 0) {
-                                        versionCheckCache.hasUpdate = true;
-                                        const labelEncoded = encodeURIComponent(tUI("有新版本"));
-                                        const messageEncoded = encodeURIComponent(`${currentVersion}→${latestVersion}`);
-                                        versionBadge.src = `https://img.shields.io/badge/${labelEncoded}-${messageEncoded}-orange?style=flat&labelColor=555555`;
-                                        versionBadge.style.cursor = "pointer";
-                                        versionBadge.title = `${tUI("当前版本:")} ${currentVersion}\n${tUI("最新版本:")} ${latestVersion}\n${tUI("点击前往下载")}`;
-                                        logger.log(`[版本检查] 发现新版本: ${currentVersion} → ${latestVersion}`);
-                                    } else if (latestVersion) {
-                                        versionBadge.title = `${tUI("当前已是最新版本:")} ${currentVersion}`;
-                                        logger.debug(`[版本检查] 当前版本: ${currentVersion}`);
-                                    }
-                                }).catch(error => {
-                                    logger.warn(`[版本检查] 出错: ${error.message}`);
-                                });
-                            } else {
-                                // 已检查过但没有更新
-                                versionBadge.title = `${tUI("当前已是最新版本:")} ${currentVersion}`;
-                            }
-                        }
-
+                        const versionBadge = document.createElement('span');
+                        versionBadge.style.cssText = 'padding:0 7px;border-radius:3px;background:#267343;color:white;font:12px/20px sans-serif;white-space:nowrap';
+                        versionBadge.textContent = 'V…';
+                        versionLink.appendChild(versionBadge);
+                        void updateVersionBadge(versionBadge);
                         cell.appendChild(versionLink);
 
                         // 本改版仓库徽标（社区改版：明确区分「本仓库」与「原作者仓库」）

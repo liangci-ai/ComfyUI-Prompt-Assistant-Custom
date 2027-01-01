@@ -8,7 +8,7 @@
    ========================================================================== */
 
 /* 输入框高亮闪烁 */
-@keyframes inputHighlight {
+@keyframes pa-inputHighlight {
     0% {
         background-color: transparent;
     }
@@ -23,7 +23,7 @@
 }
 
 /* 按钮呼吸效果 */
-@keyframes buttonBreathing {
+@keyframes pa-buttonBreathing {
     0% {
         transform: scale(1);
         box-shadow: 0 0 0 rgba(100, 100, 255, 0);
@@ -41,7 +41,7 @@
 }
 
 /* 状态提示浮动消失 */
-@keyframes tipFloatUp {
+@keyframes pa-tipFloatUp {
     0% {
         opacity: 1;
         transform: translate(-50%, -100%) translateY(-8px);
@@ -59,7 +59,7 @@
 }
 
 /* 状态提示缩放出现 */
-@keyframes tipScaleIn {
+@keyframes pa-tipScaleIn {
     0% {
         opacity: 0;
         transform: translate(-50%, -100%) translateY(-8px) scale(0.8);
@@ -77,7 +77,7 @@
 }
 
 /* 淡入淡出组合 */
-@keyframes clipFadeInUp {
+@keyframes pa-clipFadeInUp {
     from {
         opacity: 0;
         transform: translateY(-10px);
@@ -89,7 +89,7 @@
     }
 }
 
-@keyframes clipFadeInDown {
+@keyframes pa-clipFadeInDown {
     from {
         opacity: 0;
         transform: translateY(10px) scale(1);
@@ -101,7 +101,7 @@
     }
 }
 
-@keyframes clipFadeOutUp {
+@keyframes pa-clipFadeOutUp {
     from {
         opacity: 1;
         transform: translateY(0) scale(1);
@@ -113,7 +113,7 @@
     }
 }
 
-@keyframes clipFadeOutDown {
+@keyframes pa-clipFadeOutDown {
     from {
         opacity: 1;
         transform: translateY(0) scale(1);
@@ -125,7 +125,7 @@
     }
 }
 
-@keyframes clipFadeIn {
+@keyframes pa-clipFadeIn {
     from {
         opacity: 0;
     }
@@ -136,7 +136,7 @@
 }
 
 /* 标签内容渐显 */
-@keyframes tagContentFadeIn {
+@keyframes pa-tagContentFadeIn {
     from {
         opacity: 0;
         transform: translateY(-5px);
@@ -149,7 +149,7 @@
 }
 
 /* 对话框入场 */
-@keyframes dialogFadeIn {
+@keyframes pa-dialogFadeIn {
     from {
         opacity: 0;
         transform: translate(-50%, -50%) scale(0.9);
@@ -161,24 +161,13 @@
     }
 }
 
-/* Loading 旋转 */
-@keyframes spin {
-    from {
-        transform: rotate(0deg);
-    }
-
-    to {
-        transform: rotate(360deg);
-    }
-}
-
 /* ==========================================================================
    2. 通用工具类 (Utilities)
    ========================================================================== */
 
 /* 应用高亮动画 */
-.input-highlight {
-    animation: inputHighlight 0.2s ease-out;
+.pa-input-highlight {
+    animation: pa-inputHighlight 0.2s ease-out;
     background-color: transparent !important;
     /* 兜底：即使动画卡住，类名存在时也确保透明 */
     will-change: background-color;
@@ -190,7 +179,7 @@
    ========================================================================== */
 
 /* 标签内容包装器 (用于 tag.js) */
-.tag_content_wrapper {
+:where(.pa-settings-root, .tag_popup) .tag_content_wrapper {
     width: 100%;
     height: 100%;
     opacity: 0;
@@ -198,7 +187,7 @@
     transform: translateY(-5px);
 }
 
-.tag_content_wrapper.visible {
+:where(.pa-settings-root, .tag_popup) .tag_content_wrapper.visible {
     opacity: 1;
     transform: translateY(0);
 }
@@ -221,7 +210,7 @@
     height: 300px;
     padding: 20px;
     font-family: var(--litegraph-font, Arial, sans-serif);
-    animation: dialogFadeIn 0.2s ease-out;
+    animation: pa-dialogFadeIn 0.2s ease-out;
 }
 
 /* 关闭按钮 */
@@ -318,7 +307,7 @@
    5. Loading 组件
    ========================================================================== */
 
-.loading-container {
+:where(.pa-multi-listbox) .loading-container {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -327,17 +316,17 @@
     text-align: center;
 }
 
-.loading-spinner {
+:where(.pa-multi-listbox) .loading-spinner {
     width: 32px;
     height: 32px;
     border: 3px solid var(--p-divider-color);
     border-top-color: var(--p-primary-color);
     border-radius: 50%;
     margin-bottom: 12px;
-    animation: spin 0.8s linear infinite;
+    animation: pa-spin 0.8s linear infinite; /* 复用 uiComponents 的旋转动画 */
 }
 
-.loading-text {
+:where(.pa-multi-listbox) .loading-text {
     font-size: 14px;
     color: var(--p-text-muted-color);
     margin-top: 8px;

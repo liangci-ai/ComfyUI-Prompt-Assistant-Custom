@@ -1,7 +1,8 @@
 > # ⚠️ コミュニティ改変版（Fork）· 公式リポジトリではありません
 >
 > - **原作者:** [yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant)
-> - **このリポジトリ:** [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) — バージョン [2.4.0](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/releases/tag/v2.4.0)、上流 `2.0.6`（commit `9e1c6f2`）ベース
+> - **このリポジトリ:** [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) — [正式版 2.4.1](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/releases/tag/v2.4.1)、上流 `2.0.6`（commit `9e1c6f2`）ベース
+> - **2.4.1:** キャンバス更新の集約、履歴の保持、CSV 保存時の競合検出。更新後は ComfyUI を再起動し、すべてのタブを強制再読み込みしてください。競合時は再読み込み前に編集内容をコピーしてください。
 > - **[変更点](CHANGELOG.md):** `/v1/responses` に対応するサービスでは OpenAI Responses を選べます。既存の設定を維持し、プロトコルは自動で切り替えません。モデル設定には出力上限のプリセット（通常 12 種、追加 6 種）と推論レベル別のパラメータープレビューを追加しました。プレビューはモデルの対応状況を検証するものではありません。
 > - **ライセンス:** [GPL-3.0](LICENSE)。上流と同じで、追加の制限はありません。
 > - **不具合報告:** この改変版の問題は [このリポジトリの Issues](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues) へ。**原作者への連絡はご遠慮ください**。

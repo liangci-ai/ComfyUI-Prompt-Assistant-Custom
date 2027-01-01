@@ -395,12 +395,15 @@ class ResourceManager {
 
     // ---CSV标签系统---
 
+    // 兼容旧的 loadTagsCsv/saveTagsCsv 调用。版本只跟随原对象，不按文件名共享。
+    static #csvOrigins = new WeakMap();
+
     /**
      * 获取CSV文件列表
      */
     static async getTagFileList() {
         try {
-            const response = await fetch(APIService.getApiUrl('/config/tags_files'));
+            const response = await fetch(APIService.getApiUrl('/config/tags_files'), { cache: 'no-store' });
             const result = await response.json();
             if (result.success) {
                 return result.files || [];
@@ -418,7 +421,7 @@ class ResourceManager {
      */
     static async getSelectedTagFile() {
         try {
-            const response = await fetch(APIService.getApiUrl('/config/tags_selection'));
+            const response = await fetch(APIService.getApiUrl('/config/tags_selection'), { cache: 'no-store' });
             const result = await response.json();
             if (result.success) {
                 return result.selection?.selected_file || '用户标签.csv';
@@ -437,6 +440,7 @@ class ResourceManager {
         try {
             const response = await fetch(APIService.getApiUrl('/config/tags_selection'), {
                 method: 'POST',
+                cache: 'no-store',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ selected_file: filename })
             });
@@ -448,46 +452,71 @@ class ResourceManager {
         }
     }
 
-    /**
-     * 加载CSV标签数据
-     * @param {string} filename - CSV文件名
-     * @param {boolean} forceReload - 是否强制重新加载(当前总是重新加载)
-     */
-    static async loadTagsCsv(filename, forceReload = false) {
-        try {
-            const response = await fetch(APIService.getApiUrl(`/config/tags_csv/${filename}`));
-            const result = await response.json();
-            if (result.success) {
-                this.#tagCache = result.data;
-                const stats = this.#getTagStats(result.data);
-                logger.log(`CSV标签加载完成 | 文件:${filename} | 分类:${stats.categories} | 标签:${stats.tags}`);
-                return result.data;
-            }
-            logger.error(`加载CSV标签失败 | ${result.error}`);
-            return {};
-        } catch (error) {
-            logger.error(`加载CSV标签失败 | ${error.message}`);
-            return {};
+    static #csvError(code, message) {
+        return Object.assign(new Error(message), { code });
+    }
+
+    static #validateCsvData(data) {
+        if (!data || typeof data !== 'object' || Array.isArray(data)
+            || ![null, Object.prototype].includes(Object.getPrototypeOf(data))) {
+            throw this.#csvError('CSV_INVALID', 'CSV 标签数据无效');
+        }
+        for (const value of Object.values(data)) {
+            if (typeof value !== 'string') this.#validateCsvData(value);
         }
     }
 
-    /**
-     * 保存CSV标签数据
-     */
+    static async #csvRequest(filename, options) {
+        const url = APIService.getApiUrl(`/config/tags_csv/${encodeURIComponent(filename)}`);
+        const response = await fetch(url, { cache: 'no-store', ...options });
+        const result = await response.json();
+        if (!response.ok || result?.success !== true) {
+            const code = response.status === 409 ? 'CSV_CONFLICT' : result?.code || 'CSV_IO_ERROR';
+            throw this.#csvError(code, result?.error || `CSV 请求失败 (HTTP ${response.status})`);
+        }
+        if (typeof result.version !== 'string' || !result.version.trim()) {
+            throw this.#csvError('CSV_CONFLICT', '缺少 CSV 版本，请刷新页面后重试');
+        }
+        return result;
+    }
+
+    /** 每次读取都返回同一响应里的数据和版本，失败则抛出，不回退到缓存或空对象。 */
+    static async loadTagsSnapshot(filename) {
+        const { data, version } = await this.#csvRequest(filename);
+        this.#validateCsvData(data);
+        return { data, version };
+    }
+
+    /** version 必须来自调用方编辑的快照，冲突时绝不自动重读版本并覆盖。 */
+    static async saveTagsSnapshot(filename, data, version) {
+        if (typeof version !== 'string' || !version.trim()) {
+            throw this.#csvError('CSV_CONFLICT', '缺少 CSV 版本，请刷新页面后重试');
+        }
+        this.#validateCsvData(data);
+        const result = await this.#csvRequest(filename, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ data, version })
+        });
+        return { version: result.version };
+    }
+
+    static async loadTagsCsv(filename, forceReload = false) {
+        const { data, version } = await this.loadTagsSnapshot(filename);
+        this.#csvOrigins.set(data, { filename, version });
+        this.#tagCache = data;
+        return data;
+    }
+
     static async saveTagsCsv(filename, data) {
         try {
-            const response = await fetch(APIService.getApiUrl(`/config/tags_csv/${filename}`), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ data })
-            });
-            const result = await response.json();
-            if (result.success) {
-                logger.log(`CSV标签保存成功 | 文件:${filename}`);
-                return true;
+            const origin = this.#csvOrigins.get(data);
+            if (!origin || origin.filename !== filename) {
+                throw this.#csvError('CSV_CONFLICT', 'CSV 数据来源不匹配，请刷新后重试');
             }
-            logger.error(`保存CSV标签失败 | ${result.error}`);
-            return false;
+            const { version } = await this.saveTagsSnapshot(filename, data, origin.version);
+            this.#csvOrigins.set(data, { filename, version });
+            return true;
         } catch (error) {
             logger.error(`保存CSV标签失败 | ${error.message}`);
             return false;
@@ -498,17 +527,13 @@ class ResourceManager {
      * 获取收藏列表
      */
     static async getFavorites() {
-        try {
-            const response = await fetch(APIService.getApiUrl('/config/favorites'));
-            const result = await response.json();
-            if (result.success) {
-                return result.favorites || [];
-            }
-            return [];
-        } catch (error) {
-            logger.error(`获取收藏列表失败 | ${error.message}`);
-            return [];
+        const response = await fetch(APIService.getApiUrl('/config/favorites'), { cache: 'no-store' });
+        const result = await response.json();
+        if (!response.ok || result?.success !== true || result.favorites == null) {
+            throw new Error('获取收藏列表失败');
         }
+        // 兼容旧版空列表，但不能把网络异常当成没有收藏。
+        return Array.isArray(result.favorites) && !result.favorites.length ? {} : result.favorites;
     }
 
     /**

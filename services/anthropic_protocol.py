@@ -476,9 +476,6 @@ def fetch_models(base_url: str, api_key: str) -> Dict[str, Any]:
             }
         }
 
-    except httpx.TimeoutException:
-        return {"success": False, "error": "请求超时,请检查网络连接"}
-    except httpx.ConnectError:
-        return {"success": False, "error": "无法连接到服务,请检查Base URL"}
     except Exception as e:
-        return {"success": False, "error": f"获取模型列表失败: {str(e)}"}
+        from .network_errors import network_error
+        return {"success": False, "error": f"获取 Anthropic 模型列表失败：{network_error(e)}"}

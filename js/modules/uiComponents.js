@@ -7,23 +7,33 @@ import { app } from "../../../../scripts/app.js";
 import { logger } from '../utils/logger.js';
 import { tUI, localizeElement, observeLocalizedMutations } from "../utils/uiI18n.js";
 
-// ---动态 Z-Index 计算---
-/**
- * 获取 ComfyUI 设置弹窗的 z-index 值
- * 只针对 ComfyUI 的 p-dialog 元素进行查找，避免遍历所有 DOM 元素造成性能问题
- * @returns {number} ComfyUI 弹窗的 z-index 值，如果不存在则返回基础值
- */
-function getComfyUIDialogZIndex() {
-    // ComfyUI 使用 PrimeVue，设置弹窗的类名是 .p-dialog
-    const comfyDialog = document.querySelector('.p-dialog');
-    if (comfyDialog) {
-        const zIndex = parseInt(window.getComputedStyle(comfyDialog).zIndex, 10);
-        if (!isNaN(zIndex)) {
-            return zIndex;
+// PrimeVue 可能把层级设在 mask，Reka 可能设在 Portal 内的定位容器。
+// 只在打开浮层时检查候选弹窗及其祖先，不遍历画布节点，也不修改宿主层级。
+const hostDialogs = '[data-reka-dialog-content], [data-testid="settings-dialog"], .p-dialog, dialog[open], [role="dialog"], [role="alertdialog"]';
+const panelSelector = '.pa-settings-root:not(.modal-hide)';
+// 设置面板自身使用偏移 0；下拉、菜单、列表、确认气泡和提示依次叠放。
+const layerOffset = { modal: 0, dropdown: 5, menu: 10, listbox: 12, confirm: 15, tooltip: 20 };
+function getLayerZIndex(offset, anchor) {
+    let base = 10210;
+    for (const dialog of document.querySelectorAll(hostDialogs)) {
+        if (dialog.closest('.pa-settings-root, [hidden], [data-state="closed"]') || !dialog.getClientRects().length) continue;
+        let level = 0;
+        for (let el = dialog; el && el !== document.body; el = el.parentElement) {
+            const style = window.getComputedStyle(el);
+            if (style.visibility === 'hidden' || style.opacity === '0') {
+                level = 0;
+                break;
+            }
+            level = Math.max(level, Number(style.zIndex) || 0);
         }
+        base = Math.max(base, level + 10);
     }
-    // 如果没有找到 ComfyUI 弹窗，返回 CSS 变量定义的基础值
-    return 10200;
+    // 已打开的插件弹窗单独计入，避免将自己的 role=dialog 当成宿主不断抬高层级。
+    for (const panel of document.querySelectorAll(panelSelector)) {
+        base = Math.max(base, Number(panel.style.zIndex) + (offset === layerOffset.modal ? 2 : 0));
+    }
+    const owner = anchor?.closest('.pa-confirm-popup, .pa-multi-listbox-overlay, .pa-context-menu');
+    return Math.max(base + offset, (Number(owner?.style.zIndex) || 0) + 1);
 }
 
 /**
@@ -60,7 +70,7 @@ function keepPanelFocus(event) {
 
 function syncPanelFocus() {
     const needed = document.querySelector('.pa-settings-root') &&
-        document.querySelector('[data-reka-dialog-content], [data-testid="settings-dialog"], .p-dialog');
+        [...document.querySelectorAll(hostDialogs)].some(el => !el.closest('.pa-settings-root'));
     for (const type of ['focusout', 'focusin']) {
         if (needed) document.body.addEventListener(type, keepPanelFocus);
         else document.body.removeEventListener(type, keepPanelFocus);
@@ -229,7 +239,7 @@ export function createSettingsDialog(options) {
         if (!disableBackdropAndCloseOnClickOutside) {
             // 创建遮罩层
             overlay = document.createElement('div');
-            overlay.className = 'settings-modal-overlay';
+            overlay.className = 'settings-modal-overlay pa-settings-overlay';
             // 与弹窗同理：遮罩挂在 body 上，标注为可关闭层，避免点击遮罩时把底下的
             // ComfyUI 原生设置弹窗当成“外部点击”关掉（否则点关闭会连开着的设置框一起关）
             overlay.setAttribute('data-dismissable-layer', '');
@@ -260,7 +270,6 @@ export function createSettingsDialog(options) {
                 modal.style.width = 'min(90vw, 400px)';
             }
             modal.style.minHeight = 'auto';
-            // z-index 由 CSS 的 .settings-modal 和 .settings-modal-overlay 统一管理，不需要在 JS 中设置
         }
 
         // 表单修改状态
@@ -546,8 +555,8 @@ export function createSettingsDialog(options) {
 
         // 动态计算 z-index，确保始终在 ComfyUI 弹窗之上
         // 必须在 appendChild 之前设置，否则动画起始帧会使用 CSS 静态值
-        const parent = isConfirmDialog && [...document.querySelectorAll('.pa-settings-root:not(.modal-hide)')].at(-1);
-        const baseZIndex = Math.max(getComfyUIDialogZIndex() + 10, parent ? Number(parent.style.zIndex) + 2 : 0);
+        const parent = isConfirmDialog && [...document.querySelectorAll(panelSelector)].at(-1);
+        const baseZIndex = getLayerZIndex(layerOffset.modal);
         if (parent) {
             parent.inert = true;
             modal._paParent = parent;
@@ -571,6 +580,7 @@ export function createSettingsDialog(options) {
 
         // 添加显示动画
         requestAnimationFrame(() => {
+            if (modal.classList.contains('modal-hide')) return;
             modal.classList.add('modal-show');
             if (overlay) {
                 overlay.classList.add('overlay-show');
@@ -596,6 +606,7 @@ export function createSettingsDialog(options) {
  */
 export function closeModalWithAnimation(modal, overlay) {
     if (activeTip && modal.contains(activeTip.target)) activeTip.hide();
+    modal.dispatchEvent(new Event('pa-panel-close'));
     // 添加关闭动画类
     if (modal._paParent) modal._paParent.inert = false;
     modal.inert = true;
@@ -851,7 +862,6 @@ export function createSelectGroup(label, options, initialValue = null, config = 
     dropdownPanel.setAttribute('role', 'listbox');
     dropdownPanel.setAttribute('data-dismissable-layer', '');
     dropdownPanel.style.display = 'none'; // Initially hidden
-    // z-index 由 CSS 的 --settings-dropdown-z-index 变量管理
 
     const dropdownItemsWrapper = document.createElement('div');
     dropdownItemsWrapper.className = 'p-dropdown-items-wrapper';
@@ -1001,7 +1011,7 @@ export function createSelectGroup(label, options, initialValue = null, config = 
         dropdownPanel.style.left = rect.left + 'px';
         dropdownPanel.style.width = rect.width + 'px';
         // 动态计算 z-index，确保在 ComfyUI 弹窗之上
-        dropdownPanel.style.zIndex = getComfyUIDialogZIndex() + 15;
+        dropdownPanel.style.zIndex = getLayerZIndex(layerOffset.dropdown, dropdownContainer);
 
         dropdownPanel.classList.remove('p-hidden');
         // 强制重排，确保动画生效
@@ -1226,7 +1236,7 @@ export function createComboBoxGroup(label, options = [], initialValue = '', conf
         dropdownPanel.style.left = rect.left + 'px';
         dropdownPanel.style.width = rect.width + 'px';
         // 动态计算 z-index，确保在 ComfyUI 弹窗之上
-        dropdownPanel.style.zIndex = getComfyUIDialogZIndex() + 15;
+        dropdownPanel.style.zIndex = getLayerZIndex(layerOffset.dropdown, comboContainer);
 
         dropdownPanel.classList.remove('p-hidden');
         dropdownPanel.offsetHeight; // 强制重排
@@ -1800,6 +1810,7 @@ export function createConfirmPopup(options) {
     };
 
     // 将气泡框添加到 body
+    popup.style.zIndex = getLayerZIndex(layerOffset.confirm, target);
     document.body.appendChild(popup);
     localizeElement(popup);
 
@@ -1935,6 +1946,7 @@ export function showContextMenu(options) {
     });
 
     menu.appendChild(menuList);
+    menu.style.zIndex = getLayerZIndex(layerOffset.menu);
     document.body.appendChild(menu);
 
     // 定位菜单
@@ -2047,6 +2059,7 @@ export function createTooltip(options) {
         arrow.className = 'pa-tooltip-arrow';
         tooltip.appendChild(arrow);
 
+        tooltip.style.zIndex = getLayerZIndex(layerOffset.tooltip, target);
         document.body.appendChild(tooltip);
     };
 
@@ -2242,6 +2255,7 @@ export function createMultiSelectListbox(options) {
     // 数据存储
     let allItems = [];
     let selectedItems = new Set();
+    let closed = false;
 
     // 显示loading状态
     const showLoading = () => {
@@ -2259,10 +2273,11 @@ export function createMultiSelectListbox(options) {
             <div style="text-align: center; padding: 40px 20px;">
                 <div style="font-size: 48px; margin-bottom: 16px;">⚠️</div>
                 <div style="font-size: 14px; color: var(--p-text-color); margin-bottom: 8px;">${tUI('加载失败')}</div>
-                <div style="font-size: 13px; color: var(--p-red-500);">${message}</div>
+                <div class="pa-listbox-error" style="font-size: 13px; color: var(--p-red-500);"></div>
                 <div style="font-size: 12px; color: var(--p-text-muted-color); margin-top: 12px;">${tUI('你仍然可以在搜索框中手动输入模型名称')}</div>
             </div>
         `;
+        listContainer.querySelector('.pa-listbox-error').textContent = message;
         // 不禁用搜索框,允许用户手动输入模型名称
     };
 
@@ -2327,13 +2342,14 @@ export function createMultiSelectListbox(options) {
         showLoading();
         try {
             const items = await fetchItems();
+            if (closed) return;
             if (!items || !Array.isArray(items)) {
                 throw new Error(tUI('数据格式错误'));
             }
             allItems = items;
-            renderList();
+            renderList(searchInput.value);
         } catch (error) {
-            showError(error.message || tUI('未知错误'));
+            if (!closed) showError(error?.message || tUI('未知错误'));
         }
     };
 
@@ -2343,34 +2359,11 @@ export function createMultiSelectListbox(options) {
         updateCount(); // 输入时更新按钮状态
     });
 
-    // 取消按钮
-    cancelBtn.addEventListener('click', () => {
-        if (onCancel) {
-            onCancel();
-        }
-        close();
-    });
-
-    // 确定按钮
-    confirmBtn.addEventListener('click', () => {
-        const selected = Array.from(selectedItems);
-        const searchValue = searchInput.value; // 获取搜索框的值
-        onConfirm(selected, searchValue); // 将搜索框的值作为第二个参数传递
-        close();
-    });
-
     // 创建透明背景层
     const overlay = document.createElement('div');
+    overlay.className = 'pa-multi-listbox-overlay';
     overlay.setAttribute('data-dismissable-layer', '');
-    overlay.style.cssText = `
-        position: fixed;
-        pointer-events: auto;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        z-index: var(--settings-multi-listbox-z-index);
-    `;
+    overlay.style.zIndex = getLayerZIndex(layerOffset.listbox, triggerElement);
 
     overlay.appendChild(listbox);
     document.body.appendChild(overlay);
@@ -2395,29 +2388,29 @@ export function createMultiSelectListbox(options) {
     // 右对齐按钮
     listbox.style.right = `${viewportWidth - btnRect.right}px`;
 
-    // 关闭函数
-    const close = () => {
+    // 遮罩挂在 body 而非所属弹窗内，需要单独收尾。先清理再回调，避免异常时阻塞页面。
+    const owner = triggerElement.closest('.pa-settings-root');
+    const focusTimer = setTimeout(() => searchInput.focus(), 100);
+    const close = (confirmed = false) => {
+        if (closed) return;
+        closed = true;
+        clearTimeout(focusTimer);
+        owner?.removeEventListener('pa-panel-close', cancel);
         stopListboxLocalization();
-        if (overlay.parentNode) {
-            document.body.removeChild(overlay);
-        }
+        overlay.remove();
+        if (confirmed) onConfirm(Array.from(selectedItems), searchInput.value);
+        else onCancel?.();
     };
-
-    // 点击背景关闭
+    const cancel = () => close();
+    owner?.addEventListener('pa-panel-close', cancel);
+    cancelBtn.addEventListener('click', cancel);
+    confirmBtn.addEventListener('click', () => close(true));
     overlay.addEventListener('click', (e) => {
-        if (e.target === overlay) {
-            if (onCancel) {
-                onCancel();
-            }
-            close();
-        }
+        if (e.target === overlay) cancel();
     });
 
     // 初始化数据
     initialize();
-
-    // 聚焦搜索框
-    setTimeout(() => searchInput.focus(), 100);
 }
 
 /**
@@ -2493,10 +2486,10 @@ export function createSplitButton(options) {
     // 3. 下拉菜单
     const menuPanel = document.createElement('div');
     menuPanel.className = 'pa-context-menu pa-split-button-menu';
+    menuPanel.setAttribute('data-dismissable-layer', '');
     menuPanel.style.display = 'none';
     menuPanel.style.position = 'fixed';
     menuPanel.style.minWidth = '12rem';
-    // z-index 由 CSS 的 --settings-context-menu-z-index 变量管理
 
     const menuList = document.createElement('ul');
     menuList.className = 'pa-context-menu-list';
@@ -2555,6 +2548,7 @@ export function createSplitButton(options) {
             // 创建子菜单面板
             const submenuPanel = document.createElement('div');
             submenuPanel.className = 'pa-context-menu pa-context-submenu';
+            submenuPanel.setAttribute('data-dismissable-layer', '');
             submenuPanel.style.display = 'none';
             submenuPanel.style.position = 'fixed';
 
@@ -2580,7 +2574,7 @@ export function createSplitButton(options) {
                 clearTimeout(submenuTimeout);
                 submenuPanel.classList.remove('pa-context-menu-hide');
                 submenuPanel.style.display = 'block';
-                submenuPanel.style.zIndex = parseInt(menuPanel.style.zIndex || getComfyUIDialogZIndex()) + 5;
+                submenuPanel.style.zIndex = Number(parentPanel.style.zIndex) + 1;
                 submenuPanel.classList.add('pa-context-menu-show');
 
                 // 定位子菜单
@@ -2731,7 +2725,7 @@ export function createSplitButton(options) {
         renderMenu(); // Render fresh on open to catch state changes
         menuPanel.style.display = 'block';
         // 动态计算 z-index，确保在 ComfyUI 弹窗之上
-        menuPanel.style.zIndex = getComfyUIDialogZIndex() + 20;
+        menuPanel.style.zIndex = getLayerZIndex(layerOffset.menu, container);
         menuPanel.classList.add('pa-context-menu-show');
         updatePosition();
 

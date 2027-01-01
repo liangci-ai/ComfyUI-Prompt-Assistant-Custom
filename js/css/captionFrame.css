@@ -24,7 +24,7 @@
 }
 
 /* --- 标题栏视频信息样式 --- */
-.video-header-info {
+:where(.caption-frame-dialog) .video-header-info {
     flex: none;
     margin-left: auto;
     margin-right: 15px;
@@ -55,7 +55,7 @@
 }
 
 /* 视频容器：自适应占据剩余空间 */
-.video-container {
+:where(.caption-frame-dialog) .video-container {
     flex: 1 1 auto;
     /* 占据剩余高度 */
     width: 100%;
@@ -73,7 +73,7 @@
     box-sizing: border-box;
 }
 
-.video-container video {
+:where(.caption-frame-dialog) .video-container video {
     /* 强制视频适应容器，保持比例 */
     width: 100%;
     height: 100%;
@@ -83,11 +83,11 @@
 }
 
 /* --- 帧显示模式样式 --- */
-.frame-display-container {
+:where(.caption-frame-dialog) .frame-display-container {
     position: relative;
 }
 
-.frame-display-img {
+:where(.caption-frame-dialog) .frame-display-img {
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
@@ -95,7 +95,7 @@
 }
 
 /* 混合模式：视频播放元素 */
-.frame-video-player {
+:where(.caption-frame-dialog) .frame-video-player {
     max-width: 100%;
     max-height: 100%;
     object-fit: contain;
@@ -103,7 +103,7 @@
     /* 默认隐藏，播放时显示 */
 }
 
-.frame-loading-indicator {
+:where(.caption-frame-dialog) .frame-loading-indicator {
     position: absolute;
     top: 50%;
     left: 50%;
@@ -117,13 +117,13 @@
     z-index: 10;
 }
 
-.frame-loading-indicator .pi-spinner {
+:where(.caption-frame-dialog) .frame-loading-indicator .pi-spinner {
     font-size: 24px;
     color: var(--p-button-primary-background);
 }
 
 /* --- 统一时间轴组件样式 --- */
-.unified-timeline-container {
+:where(.caption-frame-dialog) .unified-timeline-container {
     position: relative;
     /* 增加高度：滑块头部 + 轨道 */
     height: 40px;
@@ -133,7 +133,7 @@
 }
 
 /* 标记轨道（底层）*/
-.frame-marker-track {
+:where(.caption-frame-dialog) .frame-marker-track {
     position: absolute;
     /* 轨道位于下方，给滑块头部留出空间 */
     top: 12px;
@@ -151,7 +151,7 @@
 }
 
 /* 自定义滑块（时间轴指针样式）*/
-.timeline-slider-thumb {
+:where(.caption-frame-dialog) .timeline-slider-thumb {
     position: absolute;
     /* 从轨道位置开始，不超出轨道 */
     top: 12px;
@@ -165,7 +165,7 @@
 }
 
 /* 滑块头部（圆点）- 与轨道上描边垂直居中对齐 */
-.timeline-slider-thumb::before {
+:where(.caption-frame-dialog) .timeline-slider-thumb::before {
     content: '';
     position: absolute;
     /* 圆点14px高，中心对齐上描边：-7px */
@@ -180,22 +180,22 @@
     transition: transform 0.1s, box-shadow 0.1s;
 }
 
-.timeline-slider-thumb:hover::before {
+:where(.caption-frame-dialog) .timeline-slider-thumb:hover::before {
     transform: translateX(-50%) scale(1.2);
     box-shadow: 0 0 10px var(--p-button-primary-background);
 }
 
-.timeline-slider-thumb.dragging {
+:where(.caption-frame-dialog) .timeline-slider-thumb.dragging {
     cursor: grabbing;
 }
 
-.timeline-slider-thumb.dragging::before {
+:where(.caption-frame-dialog) .timeline-slider-thumb.dragging::before {
     transform: translateX(-50%) scale(1.1);
     box-shadow: 0 0 12px var(--p-button-primary-background);
 }
 
 /* 视频内悬浮信息面板 */
-.video-info-overlay {
+:where(.caption-frame-dialog) .video-info-overlay {
     position: absolute;
     top: 15px;
     right: 15px;
@@ -212,7 +212,7 @@
 }
 
 /* 信息行样式 */
-.info-row {
+:where(.caption-frame-dialog) .info-row {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -222,13 +222,13 @@
     line-height: 1.4;
 }
 
-.info-label {
+:where(.caption-frame-dialog) .info-label {
     color: var(--color-muted);
     margin-right: 8px;
 }
 
 /* 控制区域容器 */
-.controls-container {
+:where(.caption-frame-dialog) .controls-container {
     flex-shrink: 0;
     /* 固定高度，不随父容器压缩 */
     background: var(--p-dialog-background);
@@ -247,7 +247,7 @@
 }
 
 /* 按钮组容器 */
-.playback-controls {
+:where(.caption-frame-dialog) .playback-controls {
     display: flex;
     gap: 8px;
     /* 按钮之间的间距 */
@@ -256,7 +256,7 @@
 }
 
 /* 选帧列表区域 */
-.frame-list-container {
+:where(.caption-frame-dialog) .frame-list-container {
     flex-shrink: 0;
     /* 固定高度 */
     background: color-mix(in srgb, var(--secondary-background), transparent 30%);
@@ -267,7 +267,7 @@
     overflow-y: auto;
 }
 
-.frame-list-header {
+:where(.caption-frame-dialog) .frame-list-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -277,7 +277,7 @@
     color: #aaa;
 }
 
-.frame-tags {
+:where(.caption-frame-dialog) .frame-tags {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
@@ -286,7 +286,7 @@
 }
 
 /* 帧标签基础样式 */
-.frame-tag {
+:where(.caption-frame-dialog) .frame-tag {
     /* 默认背景，会被覆盖 */
     background: transparent;
     padding: 4px 8px;
@@ -301,26 +301,26 @@
 }
 
 /* 单帧标签 - 蓝色 */
-.frame-tag.frame-tag-single {
+:where(.caption-frame-dialog) .frame-tag.frame-tag-single {
     background: var(--p-button-primary-background);
     border-color: var(--p-button-primary-background);
 }
 
-.frame-tag.frame-tag-single:hover {
+:where(.caption-frame-dialog) .frame-tag.frame-tag-single:hover {
     background: var(--p-button-primary-hover-background);
 }
 
 /* 范围帧标签 - 绿色 */
-.frame-tag.frame-tag-range {
+:where(.caption-frame-dialog) .frame-tag.frame-tag-range {
     background: var(--p-green-600);
     border-color: var(--p-green-600);
 }
 
-.frame-tag.frame-tag-range:hover {
+:where(.caption-frame-dialog) .frame-tag.frame-tag-range:hover {
     background: color-mix(in srgb, var(--p-green-600) 80%, black);
 }
 
-.frame-tag .remove-frame {
+:where(.caption-frame-dialog) .frame-tag .remove-frame {
     cursor: pointer;
     color: var(--p-button-secondary-color);
     font-weight: bold;
@@ -329,7 +329,7 @@
     opacity: 0.7;
 }
 
-.frame-tag .remove-frame:hover {
+:where(.caption-frame-dialog) .frame-tag .remove-frame:hover {
     opacity: 1;
 }
 
@@ -343,7 +343,7 @@
 }
 
 /* 单帧标记 - 上尖下圆角 */
-.frame-marker {
+:where(.caption-frame-dialog) .frame-marker {
     position: absolute;
     bottom: 0;
     width: 8px;
@@ -358,18 +358,18 @@
     user-select: none;
 }
 
-.frame-marker:hover {
+:where(.caption-frame-dialog) .frame-marker:hover {
     background: var(--p-button-primary-hover-background);
 }
 
-.frame-marker:active {
+:where(.caption-frame-dialog) .frame-marker:active {
     cursor: grabbing;
     opacity: 0.8;
     filter: drop-shadow(0 0 6px var(--p-button-primary-background));
 }
 
 /* 临时标记 - 绿色闪烁 */
-.frame-marker-temp {
+:where(.caption-frame-dialog) .frame-marker-temp {
     position: absolute;
     bottom: 0;
     width: 8px;
@@ -381,11 +381,11 @@
     clip-path: polygon(50% 0%, 100% 30%, 100% 100%, 0% 100%, 0% 30%);
     border-radius: 0 0 3px 3px;
     /* 闪烁动画 */
-    animation: blink 1s ease-in-out infinite;
+    animation: pa-blink 1s ease-in-out infinite;
 }
 
 /* 闪烁动画关键帧 */
-@keyframes blink {
+@keyframes pa-blink {
 
     0%,
     100% {
@@ -398,7 +398,7 @@
 }
 
 /* 范围标记 */
-.frame-marker-range {
+:where(.caption-frame-dialog) .frame-marker-range {
     position: absolute;
     bottom: 0;
     height: 100%;
@@ -411,16 +411,16 @@
     user-select: none;
 }
 
-.frame-marker-range:hover {
+:where(.caption-frame-dialog) .frame-marker-range:hover {
     background: color-mix(in srgb, var(--p-green-600) 35%, transparent);
 }
 
-.frame-marker-range:active {
+:where(.caption-frame-dialog) .frame-marker-range:active {
     opacity: 0.9;
 }
 
 /* 范围手柄 */
-.range-handle {
+:where(.caption-frame-dialog) .range-handle {
     position: absolute;
     top: 0;
     bottom: 0;
@@ -429,20 +429,20 @@
     z-index: 1;
 }
 
-.range-handle-left {
+:where(.caption-frame-dialog) .range-handle-left {
     left: -4px;
 }
 
-.range-handle-right {
+:where(.caption-frame-dialog) .range-handle-right {
     right: -4px;
 }
 
-.range-handle:hover {
+:where(.caption-frame-dialog) .range-handle:hover {
     background: color-mix(in srgb, var(--p-green-600) 50%, transparent);
 }
 
 /* 拖动跟随标签 */
-.drag-label {
+:where(.caption-frame-dialog) .drag-label {
     position: absolute;
     top: -30px;
     transform: translateX(-50%);

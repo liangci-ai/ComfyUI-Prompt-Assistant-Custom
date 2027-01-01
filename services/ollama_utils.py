@@ -108,8 +108,8 @@ def extract_final_answer_from_reasoning(reasoning: str) -> str:
 
 def describe_ollama_empty_content(content: str, reasoning: str) -> str:
     if reasoning and not (content or "").strip():
-        return "Ollama model only returned reasoning content without a final answer"
-    return "Ollama model returned empty content"
+        return "Ollama 仅返回思考内容，未返回正文，请检查思考档位和输出上限。"
+    return "Ollama 返回空内容，请检查模型、接口地址和输出上限。"
 
 
 def finalize_ollama_content(
