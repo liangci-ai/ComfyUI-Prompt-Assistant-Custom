@@ -8,12 +8,12 @@
 
 ---
 
-## [2.4.0] — 2027-01-01（本地，未发布）
+## [2.4.0](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/releases/tag/v2.4.0) — 2027-01-02
 
 * **输出上限**：模型参数面板提供 12 个常用预设和 6 个「更多档位」，也可手填正整数。「跟随服务商默认」保留手动值，但不发送上限，忽略全局覆盖和「总是发送」；「自定义输出上限」优先使用全局正数，设为 `0` 则按模型配置。Anthropic Messages 必填 `max_tokens`。发送上限时，OpenAI 官方 Chat 使用 `max_completion_tokens`，Responses 使用 `max_output_tokens`。兼容性降级重试保留已发送的上限。
 * **可选 OpenAI Responses**：手动选择 `/v1/responses`，支持文本、单图、多图和视频抽帧，发送 `store: false`。服务商页的 Responses 流式选项控制 SSE 流式或 JSON 非流式；图像反推节点改按请求模式。不会自动切换协议，不提供连续对话或工具代理。
 * **思考参数**：保留已有档位勾选和设置。按协议提供「不发送思考参数」、OpenRouter、Claude 自适应或预算、Gemini 等级或预算、Qwen 预算、GLM、Responses 等风格。自定义 JSON 以中文档位名（如 `高`）或 `max`、`ultra` 为键，仅接受当前协议允许的思考字段。
-* **预览**：点击思考参数风格旁的 **!** 查看每档首选字段、档位合并和未知渠道提示。预览不调用模型，不保证服务商接受这些参数。[配置示例](README.md#responses-guide)
+* **预览**：点击思考参数风格旁的 **!** 查看每档首选字段、档位合并、思考预算冲突和未知渠道提示。预览不调用模型，不保证服务商接受这些参数。兼容性重试成功后会提示本次移除的字段。[配置示例](README.md#responses-guide)
 
 ## [2.3.0] — 2026-12-29
 

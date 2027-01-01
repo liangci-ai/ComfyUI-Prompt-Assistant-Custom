@@ -1,7 +1,7 @@
 > # ⚠️ Community fork — not the official repository
 >
 > - **Original author:** [yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant)
-> - **This repository:** [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) — version `2.4.0` (local, unreleased), based on upstream `2.0.6` (commit `9e1c6f2`)
+> - **This repository:** [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) — version [2.4.0](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/releases/tag/v2.4.0), based on upstream `2.0.6` (commit `9e1c6f2`)
 > - **[What changed](CHANGELOG.md):** Select OpenAI Responses only if your provider supports `/v1/responses`. The plugin keeps your settings and does not switch protocols automatically. Model settings now offer 12 + 6 output presets and a per-level reasoning preview. The preview does not test model support.
 > - **License:** [GPL-3.0](LICENSE), same as upstream; no additional restrictions.
 > - **Issues:** please report problems of **this fork** to [this repo's Issues](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues) — do not bother the original author.

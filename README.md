@@ -5,7 +5,7 @@
 > | **原作者** | [yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant) |
 > | **本仓库** | [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) |
 > | **基于上游** | `2.0.6`（commit `9e1c6f2`） |
-> | **本仓库版本** | `2.4.0`（本地，未发布） |
+> | **本仓库版本** | [V2.4.0 正式版](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/releases/tag/v2.4.0) |
 > | **改了哪些** | [CHANGELOG.md](CHANGELOG.md)（可选 OpenAI Responses、模型输出上限、思考参数预览等） |
 > | **许可证** | [GPL-3.0](LICENSE) · 与上游一致，未添加任何额外限制 |
 > | **问题反馈** | 本改版的问题请提到 [本仓库 Issues](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues)，**请不要打扰原作者** |
@@ -13,6 +13,10 @@
 > 这是个人自用的改版，不是官方仓库、也未经原作者背书。下方的视频教程、交流群等链接属于**原作者**的资源，本改版作者不维护这些资源，也不代表原作者的立场。
 
 ## 📦 安装（本改版）
+
+**手动安装**：[下载 V2.4.0 安装包](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/releases/download/v2.4.0/ComfyUI-Prompt-Assistant-Custom-v2.4.0.zip)，将压缩包内的 `ComfyUI-Prompt-Assistant-Custom` 文件夹解压到 `ComfyUI/custom_nodes/`，不要再嵌套一层。使用 ComfyUI 的 Python 环境安装插件目录内 `requirements.txt` 所列依赖，然后重启 ComfyUI 并强制刷新浏览器。
+
+**Git 安装**（方便后续拉取更新）：
 
 ```bash
 cd ComfyUI/custom_nodes
@@ -60,7 +64,7 @@ git pull
 
 ### 本改版（社区改版）更新日志
 
-**2.4.0（2027-01-01，本地未发布）**：可按服务商选择 [OpenAI Responses](#responses-guide)，按模型设置[输出上限](#output-guide)和[思考参数风格](#thinking-guide)。保留原有设置和档位勾选，不自动切换协议。升级后重启 ComfyUI 并强制刷新浏览器。
+**2.4.0（2027-01-02）**：可按服务商选择 [OpenAI Responses](#responses-guide)，按模型设置[输出上限](#output-guide)和[思考参数风格](#thinking-guide)。保留原有设置和档位勾选，不自动切换协议。升级后重启 ComfyUI 并强制刷新浏览器。
 
 **2.3.0（2026-12-29）**：在「设置 → ✨提示词小助手 → 使用说明」点击「打开使用说明」，可搜索节点参数和配置路径。图像反推支持按节点、模型或全局选择请求模式。模型参数面板新增 `max`、`ultra` 档位；点击「思考参数风格」旁的 **!** 可预览各档位拟发送的参数，不调用模型。[思考档位说明](#thinking-guide) · [完整更新日志](CHANGELOG.md)
 
@@ -617,7 +621,6 @@ API 管理器里新建/编辑一个通用服务商，在「接口协议」下拉
 ## **🎀特别感谢以下朋友！**
 
 感谢群友为V2.0.0版本提供规则模板：阿丹、CJL、诺曼底
-
 
 
 
