@@ -5,7 +5,7 @@ from typing import Any, Callable, Dict, Optional
 
 import httpx
 
-from .core import HTTPClientPool
+from .core import HTTPClientPool, notify_parameter_fallback
 from .ollama_utils import (
     build_ollama_final_answer_retry_payload,
     collect_ollama_message_parts,
@@ -202,6 +202,7 @@ class OllamaNativeAdapter:
                     retry_payload = build_ollama_final_answer_retry_payload(request_payload)
                     if 'think' not in request_payload:
                         retry_payload.pop('think', None)
+                    request_payload = retry_payload
                     if not monitor_task.done():
                         monitor_task.cancel()
                     await asyncio.gather(monitor_task, return_exceptions=True)
@@ -209,6 +210,8 @@ class OllamaNativeAdapter:
                     monitor_task = asyncio.create_task(monitor_interrupts(req_task))
                     result = await req_task
 
+                if result.get('success') and 'think' in payload and 'think' not in request_payload:
+                    notify_parameter_fallback({'think'})
                 if not result.get("success") and not getattr(pbar, "_closed", False):
                     pbar.error(result.get("error", "Unknown Ollama error"))
                 return result

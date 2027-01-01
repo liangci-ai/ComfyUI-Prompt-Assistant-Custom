@@ -23,6 +23,7 @@ Anthropic /v1/messages 协议的请求，并把 Anthropic 的 SSE 事件流翻�
 
 import json
 import re
+from urllib.parse import urlsplit
 from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
@@ -36,17 +37,20 @@ _TEMPERATURE_MAX = 1.0
 # max_tokens 是必填项。用户没设或设成 0 时的兜底值。
 _DEFAULT_MAX_TOKENS = 2048
 
-# 思考型模型（模型名含 thinking）的 max_tokens 下限。
-# 思考会先消耗一部分 token，给太小会出现"思考完就被截断、正文为空"，
-# 表现为插件报"响应内容为空"。
-_THINKING_MIN_MAX_TOKENS = 4096
-
 # 允许出现在请求体里的字段白名单。Anthropic 对未知字段是严格拒绝的，
 # 所以宁可漏发也不要多发。
 _ALLOWED_PAYLOAD_KEYS = {
     "model", "messages", "system", "max_tokens", "stream",
     "temperature", "top_p", "top_k", "stop_sequences", "metadata", "thinking",
 }
+
+
+def _model_base(url: str) -> str:
+    base = url.rstrip('/')
+    parts = urlsplit(base)
+    if parts.hostname == 'api.anthropic.com' and not parts.path:
+        return base + '/v1'
+    return base
 
 
 def parse_api_url(raw_url: str) -> str:
@@ -74,14 +78,7 @@ def parse_api_url(raw_url: str) -> str:
     if '/messages' in url:
         return url.rstrip('/')
 
-    url = url.rstrip('/')
-
-    # 规则3：官方域名兜底补 /v1（第三方中转的路径千奇百怪，不做猜测）
-    if 'api.anthropic.com' in url and '/v1' not in url:
-        url = url + '/v1'
-
-    # 规则4：常规拼接
-    return url + '/messages'
+    return _model_base(url) + '/messages'
 
 
 def build_headers(api_key: str) -> Dict[str, str]:
@@ -270,10 +267,6 @@ def build_payload(
     if resolved_max_tokens <= 0:
         resolved_max_tokens = _DEFAULT_MAX_TOKENS
 
-    # 思考型模型抬高下限，防止"只输出思考、正文为空"
-    if 'thinking' in (model or '').lower():
-        resolved_max_tokens = max(resolved_max_tokens, _THINKING_MIN_MAX_TOKENS)
-
     payload: Dict[str, Any] = {
         "model": model,
         "messages": converted,
@@ -445,7 +438,7 @@ def fetch_models(base_url: str, api_key: str) -> Dict[str, Any]:
         if clean.endswith('/messages'):
             clean = clean[:-len('/messages')].rstrip('/')
 
-        url = f"{clean}/models"
+        url = _model_base(clean) + '/models'
         headers = build_headers(api_key)
         headers["Accept"] = "application/json"
 

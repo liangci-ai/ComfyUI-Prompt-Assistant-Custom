@@ -2805,14 +2805,36 @@ body.column-resizing * {
     flex-wrap: wrap;
 }
 
-/* ---最大Token数快捷档位--- */
+/* Model output limit: two compact rows, with six additional exact limits on demand. */
+.model-params-form .pa-token-field { width: 162px; max-width: 100%; }
+.pa-token-field:has(input:disabled) { opacity: .58; }
 .pa-token-presets {
-    display: flex;
-    gap: 6px;
+    display: grid;
+    gap: 9px;
     flex: 0 0 100%;
-    width: 100%;
-    margin-top: 2px;
+    min-width: 0;
+    font-size: 13px;
+    container-type: inline-size;
+}
+.pa-token-presets [hidden] { display: none; }
+.pa-token-modes, .pa-token-actions {
+    display: flex;
     flex-wrap: wrap;
+    gap: 8px 18px;
+    align-items: center;
+}
+.pa-token-modes label { display: inline-flex; gap: 6px; align-items: center; cursor: pointer; }
+.pa-token-modes label:has(:disabled) { opacity: .55; cursor: default; }
+.pa-token-modes input { margin: 0; width: 15px; height: 15px; accent-color: var(--p-primary-500, #4285e8); }
+.pa-token-modes button { margin-inline-start: auto; }
+.pa-token-presets :is(.pa-token-guide, .pa-caption-hint) { margin: 0; }
+.pa-token-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.pa-token-grid button { padding-inline: 2px; font-variant-numeric: tabular-nums; }
+.pa-token-more::after { content: ' ▾'; }
+.pa-token-more[aria-expanded="true"]::after { content: ' ▴'; }
+.pa-token-presets button:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+@container (width < 380px) {
+    .pa-token-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 .pa-token-preset {
@@ -4359,13 +4381,13 @@ th .pa-trans-text {
 }
 .model-params-form .pa-model-thinking-style { min-width: 0; }
 .pa-model-thinking-style .pa-model-thinking-levels-title { display: flex; align-items: center; gap: 7px; }
-.pa-model-thinking-style .pa-style-info {
+.pa-model-thinking-style .pa-style-info, .pa-token-modes .pa-token-info {
     display: inline-grid; place-items: center; width: 20px; height: 20px;
     font: 700 14px/1 sans-serif; padding: 0; border: 1px solid currentColor;
     border-radius: 50%; cursor: pointer; color: var(--p-primary-400, #75baff);
     background: transparent;
 }
-.pa-style-info:is(:hover, :focus-visible, [aria-expanded="true"]) {
+:is(.pa-style-info, .pa-token-info):is(:hover, :focus-visible, [aria-expanded="true"]) {
     outline: 2px solid color-mix(in srgb, currentColor 35%, transparent);
     background: color-mix(in srgb, currentColor 14%, transparent);
 }
@@ -4380,6 +4402,25 @@ th .pa-trans-text {
 .pa-style-guide dl { display: grid; grid-template-columns: minmax(70px, 26%) minmax(0, 1fr); margin-block: 8px; }
 .pa-style-guide :is(dt, dd) { margin: 0; padding: 5px 3px; border-top: 1px solid color-mix(in srgb, currentColor 12%, transparent); }
 .pa-style-guide dd { font: 12px/1.6 Consolas, monospace; user-select: text; }
+.pa-style-guide strong { white-space: pre-line; margin-top: 0; }
+.pa-model-thinking-style .pa-style-guide dl { grid-template-columns: minmax(68px, 22%) minmax(0, 1fr); }
+.pa-style-guide dd small { display: block; font: 12px/1.5 var(--font-family, sans-serif); opacity: .8; }
+.pa-style-guide .pa-preview-warning { color: var(--p-orange-400, #f5ac60); font-weight: 600; opacity: 1; }
+.pa-style-custom { text-align: start; font: 12px/1.5 var(--font-family, sans-serif); }
+.pa-style-custom p { white-space: normal; margin: 8px 0 5px; }
+.pa-style-custom textarea {
+    display: block; width: 100%; height: 9rem; box-sizing: border-box; resize: vertical; user-select: text;
+    padding: 8px; margin-bottom: 6px; border-radius: 7px; border: 1px solid var(--border-default, #555);
+    background: var(--p-inputtext-background, #252525); color: var(--p-text-color, #eee);
+    font: 12px/1.5 Consolas, monospace;
+}
+.pa-style-custom button:disabled { opacity: .5; cursor: default; }
+.pa-responses-stream:not([hidden]) {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; font-size: 13px; cursor: pointer;
+    line-height: 1.5; margin: -10px 0 22px; padding-inline: 4px;
+}
+.pa-responses-stream small { opacity: .8; font-size: 12px; white-space: normal; }
+.pa-responses-stream input { accent-color: var(--p-primary-500, #4a9eff); }
 .model-params-form .pa-thinking-level-tag { padding-inline: 9px; }
 .model-params-form .pa-thinking-level-tag:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 

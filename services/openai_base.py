@@ -9,7 +9,8 @@ import time
 import asyncio
 import httpx
 from typing import Optional, Dict, Any, List, Callable
-from .core import BaseAPIService, HTTPClientPool
+from urllib.parse import urlsplit
+from .core import BaseAPIService, HTTPClientPool, notify_parameter_fallback
 from .ollama_utils import wait_before_ollama_unload
 from ..utils.common import (
     format_api_error, ProgressBar, log_complete, log_error,
@@ -24,7 +25,7 @@ from .thinking_control import build_thinking_suppression
 #
 # 「最大Token数」既可以在 API 管理器里按模型单独设，也可以在 ComfyUI 设置弹窗的
 # 提示词小助手分组里设一个全局值（PromptAssistant.Settings.VisionMaxTokens）。
-# 全局值 > 0 时优先生效，= 0 时用模型自己的配置；两边都没有就落到默认值。
+# 模型明确选择跟随服务商时省略可选上限；自定义模式沿用全局值 > 模型值 > 兜底。
 # 这里不再对上限做任何硬钳制（旧版本视觉分支曾 min(max_tokens, 1500)）。
 # ---------------------------------------------------------------------------
 _COMFY_SETTINGS_CACHE: Dict[str, Any] = {"path": None, "mtime": 0.0, "data": {}}
@@ -81,6 +82,24 @@ def _setting_bool(key: str, default: bool = False) -> bool:
     return default
 
 
+def http_options(service):
+    """All five text/vision entry points must use the same wire protocol."""
+    service = service or {}
+    kind = service.get('type')
+    if kind == 'responses':
+        return {'protocol': kind, 'responses_stream': service.get('responses_stream') is not False}
+    return {'protocol': kind if kind in ('anthropic', 'gemini') else 'openai'}
+
+
+def model_token_limit(service, kind, model, configured):
+    """None means omit the wire field, not 'supply a fallback'. Keep LLM/VLM lists separate."""
+    service = service or {}
+    entry = next((m for m in service.get(kind + '_models') or [] if m.get('name') == model), {})
+    if service.get('type') != 'anthropic' and entry.get('max_tokens_mode') == 'provider':
+        return None
+    return configured if configured is not None else 0
+
+
 def resolve_max_tokens(model_max_tokens: Any, is_vision_task: bool) -> int:
     """决定本次请求真正发送的 max_tokens（不再有硬上限）。"""
     # 1) 设置弹窗里的全局值优先
@@ -102,6 +121,15 @@ def always_send_max_tokens() -> bool:
     """未开启「高级参数」时是否也发送 max_tokens。"""
     # 默认开启：不显式传 max_tokens 时，不少服务商只会给 2048/4096，长内容会被悄悄截断
     return _setting_bool(SETTING_ALWAYS_SEND_MAX_TOKENS, True)
+
+
+def optional_output_limit(configured, vision, send_limit):
+    """For standard requests with optional limits. An explicit provider choice wins."""
+    if configured is None:
+        return None
+    if send_limit or always_send_max_tokens() or _setting_int(SETTING_VISION_MAX_TOKENS) > 0:
+        return resolve_max_tokens(configured, vision)
+    return None
 
 
 class OpenAICompatibleService(BaseAPIService):
@@ -144,7 +172,8 @@ class OpenAICompatibleService(BaseAPIService):
                 # 已包含完整端点，直接返回（移除末尾斜杠）
                 return url.rstrip('/')
         
-        if 'api.openai.com' in url and '/v1' not in url:
+        parts = urlsplit(url.rstrip('/'))
+        if parts.hostname == 'api.openai.com' and not parts.path:
             url = url.rstrip('/') + '/v1'
         
         # 规则3：常规模式 - 需要拼接 /chat/completions
@@ -159,7 +188,7 @@ class OpenAICompatibleService(BaseAPIService):
         
         Level 0: 完整请求 (按用户设置发送)
         Level 1: 移除思维链参数 (thinking, enable_thinking, reasoning_effort, 等)
-        Level 2: 最小可用集 (仅 model, messages, stream)
+        Level 2: 去除采样等可选字段，保留用户已发送的输出上限
         """
         if level <= 0:
             return payload.copy()
@@ -177,8 +206,8 @@ class OpenAICompatibleService(BaseAPIService):
             filtered.pop(k, None)
             
         if level >= 2:
-            # Level 2: 最小可用集 - 仅保留必选参数
-            core_keys = ["model", "messages", "stream"]
+            # Never silently turn a capped request into an uncapped retry.
+            core_keys = ["model", "messages", "stream", "max_tokens", "max_completion_tokens"]
             filtered = {k: filtered[k] for k in core_keys if k in filtered}
             
         return filtered
@@ -219,7 +248,7 @@ class OpenAICompatibleService(BaseAPIService):
         messages: List[Dict[str, Any]],
         temperature: float = 0.7,
         top_p: float = 0.9,
-        max_tokens: int = 2000,
+        max_tokens: Optional[int] = 2000,
         thinking_extra: Optional[Dict[str, Any]] = None,
         enable_advanced_params: bool = False,
         stream_callback: Optional[Callable[[str], None]] = None,
@@ -233,6 +262,7 @@ class OpenAICompatibleService(BaseAPIService):
         caption_policy=None,
         ollama_compatible=False,
         ollama_unload: bool = True,
+        responses_stream: bool = True,
     ) -> Dict[str, Any]:
         """
         使用HTTP直连调用/chat/completions接口
@@ -241,6 +271,7 @@ class OpenAICompatibleService(BaseAPIService):
         参数:
             enable_advanced_params: 是否发送高级参数(temperature/top_p/max_tokens)
             protocol: 请求协议。'openai' = OpenAI /chat/completions（默认）；
+                      'responses' = OpenAI /v1/responses；
                       'anthropic' = Anthropic Messages /v1/messages；
                       'gemini' = Google Gemini 原生 /v1beta/models/{model}:streamGenerateContent。
                       仅影响"URL / 请求头 / 请求体 / 流式解析"这四处，
@@ -257,6 +288,9 @@ class OpenAICompatibleService(BaseAPIService):
         is_gemini = (protocol or 'openai').lower() == 'gemini'
         if is_gemini:
             from . import gemini_protocol
+        is_responses = protocol == 'responses'
+        if is_responses:
+            from . import responses_protocol
         
         try:
             # 清理输入参数
@@ -264,12 +298,17 @@ class OpenAICompatibleService(BaseAPIService):
             api_key = cls._sanitize_config_str(api_key)
             
             # 构建请求URL
-            url = cls.parse_api_url(base_url)
-            if is_anthropic:
+            if is_responses:
+                url = responses_protocol.parse_api_url(base_url)
+            elif is_anthropic:
                 url = anthropic_protocol.parse_api_url(base_url)
             elif is_gemini:
                 # Gemini 的地址里必须带模型名，所以这里要传 model
                 url = gemini_protocol.parse_api_url(base_url, model)
+            else:
+                if urlsplit(base_url).path.rstrip('/').endswith('/responses'):
+                    return {'success': False, 'error': '此地址使用 /responses，请在 API 管理器中选择 OpenAI Responses 协议。'}
+                url = cls.parse_api_url(base_url)
             
             # 预处理：合并System Prompts (Level 0 默认应用)
             merged_messages = cls._merge_system_prompts(messages)
@@ -281,11 +320,17 @@ class OpenAICompatibleService(BaseAPIService):
                 "stream": True
             }
             
-            # 视觉任务(图像/视频反推)对于某些模型严格要求带有 max_tokens，否则会触发 openai_error，兼容 V1
+            # 旧版视觉任务默认带上限，除非模型明确选择跟随服务商。
             is_vision_task = task_type in [TASK_IMAGE_CAPTION, TASK_VIDEO_CAPTION] if task_type else False
 
-            # 本次请求真正发送的 max_tokens：设置弹窗全局值 > 模型配置 > 兜底，无上限钳制
-            resolved_max_tokens = caption_policy.limit if caption_policy else resolve_max_tokens(max_tokens, is_vision_task)
+            if caption_policy:
+                resolved_max_tokens = caption_policy.limit
+            elif is_anthropic:
+                resolved_max_tokens = resolve_max_tokens(max_tokens, is_vision_task)
+            else:
+                budget = ((thinking_extra or {}).get('thinking') or {}).get('budget_tokens')
+                resolved_max_tokens = optional_output_limit(
+                    max_tokens, is_vision_task, enable_advanced_params or is_vision_task or is_gemini or bool(budget))
 
             # 开启「高级参数」或视觉任务时发送采样参数；另外允许用设置项让普通请求也总是带上
             # max_tokens（部分服务商默认值很小，不显式传就会被提前截断）。
@@ -294,16 +339,11 @@ class OpenAICompatibleService(BaseAPIService):
                     initial_payload.pop('stream')  # Chat Completions 默认为 JSON
                 if caption_policy.advanced:
                     initial_payload.update(temperature=temperature, top_p=top_p)
-                if caption_policy.limit:
-                    initial_payload['max_tokens'] = caption_policy.limit
             elif enable_advanced_params or is_vision_task:
                 initial_payload["temperature"] = temperature
                 initial_payload["top_p"] = top_p
+            if resolved_max_tokens is not None:
                 initial_payload["max_tokens"] = resolved_max_tokens
-            elif always_send_max_tokens():
-                initial_payload["max_tokens"] = resolved_max_tokens
-
-            
 
             # 添加思维链控制参数
             if thinking_extra:
@@ -325,23 +365,27 @@ class OpenAICompatibleService(BaseAPIService):
                 thinking = (thinking_extra or {}).get('thinking') or {}
                 if thinking.get('type') in ('enabled', 'adaptive', 'disabled'):
                     initial_payload['thinking'] = thinking
-                    if thinking.get('type') == 'adaptive' and thinking_extra.get('output_config'):
-                        initial_payload['output_config'] = thinking_extra['output_config']
+                if (thinking_extra or {}).get('output_config'):
+                    initial_payload['output_config'] = thinking_extra['output_config']
 
             # Budget-based gateways also require room for the final answer.
             thinking = initial_payload.get('thinking') or {}
-            if thinking.get('budget_tokens'):
-                limit = initial_payload.setdefault('max_tokens', resolved_max_tokens)
-                if thinking['budget_tokens'] >= limit:
-                    return {'success': False, 'error': f"思考预算 {thinking['budget_tokens']} 必须小于最大 Token 数 {limit}，请提高上限或降低思考档位"}
+            limit = initial_payload.get('max_tokens')
+            if thinking.get('budget_tokens') and limit is not None and thinking['budget_tokens'] >= limit:
+                return {'success': False, 'error': f"思考预算 {thinking['budget_tokens']} 必须小于最大 Token 数 {limit}，请提高上限或降低思考档位"}
             if thinking.get('budget_tokens') or thinking.get('type') == 'adaptive':
                 initial_payload.pop('temperature', None)
                 initial_payload.pop('top_p', None)
 
-            # Gemini 原生协议：整体改用 contents/parts 请求体。
-            # 思维链走 generationConfig.thinkingConfig（由 thinking_control 生成），
-            # 不再是 OpenAI 生态的 reasoning_effort / enable_thinking 等字段。
-            if is_gemini:
+            # Responses 和 Gemini 使用各自的请求结构，不透传 Chat 字段。
+            if is_responses:
+                initial_payload = responses_protocol.build_payload(
+                    model=model, messages=merged_messages, temperature=temperature, top_p=top_p,
+                    max_tokens=resolved_max_tokens, thinking=thinking_extra or {},
+                    enable_advanced_params=enable_advanced_params,
+                    stream=caption_policy.mode == 'standard' if caption_policy else responses_stream,
+                    minimal=bool(caption_policy and caption_policy.mode == 'minimal'))
+            elif is_gemini:
                 initial_payload = gemini_protocol.build_payload(
                     model=model,
                     messages=merged_messages,
@@ -352,11 +396,9 @@ class OpenAICompatibleService(BaseAPIService):
                     is_vision_task=is_vision_task and not caption_policy,
                     thinking=thinking_extra,
                 )
-                if caption_policy and not caption_policy.limit:
-                    generation = initial_payload.get('generationConfig', {})
-                    generation.pop('maxOutputTokens', None)
-                    if not generation:
-                        initial_payload.pop('generationConfig', None)
+            elif not is_anthropic and 'max_tokens' in initial_payload and urlsplit(url).hostname == 'api.openai.com':
+                # Official Chat Completions: o-series rejects the legacy field. Other gateways keep their dialect.
+                initial_payload['max_completion_tokens'] = initial_payload.pop('max_tokens')
             
             # 构建请求头
             headers = {"Content-Type": "application/json"}
@@ -410,11 +452,14 @@ class OpenAICompatibleService(BaseAPIService):
             
             # 三级降级重试循环 (Level 0 -> Level 2)
             for retry_level in range(3):
-                current_payload = cls._filter_payload(initial_payload, retry_level)
-                if is_anthropic:
+                if is_responses:
+                    current_payload = responses_protocol.filter_payload(initial_payload, retry_level)
+                elif is_anthropic:
                     current_payload = anthropic_protocol.filter_payload(initial_payload, retry_level)
                 elif is_gemini:
                     current_payload = gemini_protocol.filter_payload(initial_payload, retry_level)
+                else:
+                    current_payload = cls._filter_payload(initial_payload, retry_level)
 
                 if current_payload == previous_payload:
                     continue  # Do not repeat an identical rejected request.
@@ -430,7 +475,7 @@ class OpenAICompatibleService(BaseAPIService):
                     removed_keys = set(initial_payload.keys()) - set(current_payload.keys())
                     if is_gemini:
                         removed_keys.update(set(initial_payload.get('generationConfig', {})) - set(current_payload.get('generationConfig', {})))
-                    removed_str = ", ".join(removed_keys) if removed_keys else "无参数变动"
+                    removed_str = ", ".join(sorted(removed_keys)) if removed_keys else "无参数变动"
                     print(f"\n{WARN_PREFIX} ⚠️ {last_failure_label}，触发Level-{retry_level}降级重试 | 服务:{provider_display_name} | 移除参数:[{removed_str}]", flush=True)
                     
                     # 关键修复：停止旧的进度条后再创建新的，防止线程泄漏
@@ -485,9 +530,10 @@ class OpenAICompatibleService(BaseAPIService):
                             completed = False
 
                             # JSON 与 SSE 共用认证、取消、进度、过滤及响应错误处理。
-                            is_json = (caption_policy and not is_gemini and not is_anthropic and
-                                       (caption_policy.mode != 'standard' or 'application/json' in response.headers.get('content-type', ''))
-                                       and 'text/event-stream' not in response.headers.get('content-type', ''))
+                            mime = response.headers.get('content-type', '').lower()
+                            is_json = (not is_gemini and not is_anthropic and 'text/event-stream' not in mime
+                                       and ('application/json' in mime or not current_payload.get('stream')))
+                            parser = responses_protocol.ResponsesParser() if is_responses else None
                             async def response_lines():
                                 if is_json:
                                     yield (await response.aread()).decode('utf-8-sig')
@@ -501,7 +547,8 @@ class OpenAICompatibleService(BaseAPIService):
                                     raise asyncio.CancelledError()
                                 
                                 if line.strip() in ('data: [DONE]', 'data:[DONE]'):
-                                    completed = True
+                                    if not is_responses:
+                                        completed = True
                                     break
                                 if not line.strip() or line.startswith((':', 'event:', 'id:', 'retry:')):
                                     continue
@@ -512,6 +559,35 @@ class OpenAICompatibleService(BaseAPIService):
                                     continue
                                 strict = bool(caption_policy and (is_event or line.lstrip().startswith(('{', '['))))
                                 
+                                # Responses snapshots and deltas are reconciled per attempt.
+                                if is_responses:
+                                    try:
+                                        parsed = parser.feed(line)
+                                    except (ValueError, TypeError, KeyError, AttributeError):
+                                        return {'success': False, 'error': 'Responses 数据损坏，未输出不完整的结果。'}
+                                    if not parsed:
+                                        continue
+                                    if parsed.get('error'):
+                                        stream_error = str(parsed['error'])[:500]
+                                        break  # Only parameter errors before any output qualify for retry.
+                                    if parsed.get('stop_reason'):
+                                        return {'success': False, 'error': f"Responses 未完成输出：{parsed['stop_reason']}"}
+                                    text = parsed.get('content') or ''
+                                    reasoning_content += parsed.get('reasoning') or ''
+                                    if text:
+                                        if caption_policy and not is_json and not caption_policy.first_text:
+                                            caption_policy.first_text = time.perf_counter()
+                                        full_content += text
+                                        if stream_callback:
+                                            stream_callback(text)
+                                    count = len(full_content) + len(reasoning_content)
+                                    if count:
+                                        pbar.set_generating(count)
+                                        pbar.update(count)
+                                    if parsed.get('complete'):
+                                        completed = True
+                                        break
+                                    continue
                                 # --- Anthropic Messages 协议：命名事件流解析 ---
                                 if is_anthropic:
                                     try:
@@ -665,7 +741,7 @@ class OpenAICompatibleService(BaseAPIService):
                                     "should_retry": is_retryable_stream_error and not (full_content or reasoning_content)
                                 }
                             
-                            if caption_policy and full_content and not completed:
+                            if (caption_policy or is_responses) and full_content and not completed:
                                 return {'success': False, 'error': '未收到结束标记，未输出可能不完整的结果。请检查网络或切换至标准（非流式）。'}
                             final_content = full_content
                             if not full_content.strip():
@@ -737,6 +813,8 @@ class OpenAICompatibleService(BaseAPIService):
 
                 # 检查结果
                 if result["success"]:
+                    if retry_level:
+                        notify_parameter_fallback(removed_keys)
                     # Ollama 服务成功后尝试卸载模型
                     if ollama_compatible:
                         unload = caption_policy.unload if caption_policy else ollama_unload

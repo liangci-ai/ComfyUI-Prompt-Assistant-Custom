@@ -2,9 +2,8 @@
 from dataclasses import dataclass
 from time import perf_counter
 
-from .openai_base import (_comfy_user_settings, _setting_bool, _setting_int,
-                          SETTING_VISION_MAX_TOKENS, always_send_max_tokens, resolve_max_tokens)
-from .thinking_control import THINKING_LEVEL_DEFAULT, THINKING_LEVEL_OFF, resolve_thinking_params, service_style
+from .openai_base import _comfy_user_settings, _setting_bool, optional_output_limit, resolve_max_tokens
+from .thinking_control import THINKING_LEVEL_DEFAULT, model_thinking_params, service_style
 from ..utils.common import WARN_PREFIX
 
 
@@ -22,13 +21,12 @@ def caption_mode(node_value, model_value):
     return 'standard'
 
 
-def caption_limit(provider, model_limit, advanced, minimal):
-    if minimal:
+def caption_limit(provider, model_limit, advanced, minimal, token_mode='custom'):
+    if minimal or (token_mode == 'provider' and provider != 'anthropic'):
         return None
-    if (advanced or provider == 'anthropic' or always_send_max_tokens()
-            or _setting_int(SETTING_VISION_MAX_TOKENS) > 0):
+    if provider == 'anthropic':
         return resolve_max_tokens(model_limit, True)
-    return None
+    return optional_output_limit(model_limit or 0, True, advanced)
 
 
 caption_style = service_style
@@ -67,13 +65,15 @@ class CaptionPolicy:
             print(f'{WARN_PREFIX} {reason}，本次忽略「{level}」，由服务商决定')
             level = THINKING_LEVEL_DEFAULT
         style = caption_style(service, config['model'], config.get('thinking_style'))
-        params = resolve_thinking_params(provider, config['model'], level=level, style=style,
-                                         protocol='openai' if style == 'effort' else provider, disable_thinking=level == THINKING_LEVEL_OFF)
+        if style == 'none':
+            level = THINKING_LEVEL_DEFAULT
+        params = model_thinking_params(service, config['model'], level, style, config.get('thinking_custom'))
         if level != THINKING_LEVEL_DEFAULT and not params:
             print(f'{WARN_PREFIX} 当前风格没有「{level}」的可用参数，不能保证服务端执行该档位')
         advanced = not minimal and bool(service.get('enable_advanced_params'))
-        limit = caption_limit(provider, config.get('max_tokens'), advanced, minimal)
-        if not limit and (params.get('thinking') or {}).get('budget_tokens'):
+        token_mode = config.get('max_tokens_mode', 'custom')
+        limit = caption_limit(provider, config.get('max_tokens'), advanced, minimal, token_mode)
+        if not limit and token_mode != 'provider' and (params.get('thinking') or {}).get('budget_tokens'):
             limit = resolve_max_tokens(config.get('max_tokens'), True)
         return cls(mode, level, params, limit,
                    advanced, service.get('filter_thinking_output', True), config.get('auto_unload', True),

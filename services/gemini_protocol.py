@@ -19,17 +19,14 @@ Google Gemini 原生协议适配层（/v1beta/models/{model}:streamGenerateConte
 
 import json
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 import httpx
 
 DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
 
-# 用户没设 max_tokens 时的兜底值。Gemini 不传 maxOutputTokens 时默认值偏小，
-# 长描述会被截断，所以这里显式给一个较大的值。
+# 仅用于无效的旧数值。显式跟随服务商时不补字段。
 _DEFAULT_MAX_OUTPUT_TOKENS = 8192
-
-# 多图/长文本任务的最小输出预算
-_VISION_MIN_OUTPUT_TOKENS = 4096
 
 
 def _strip_known_suffixes(url: str) -> str:
@@ -51,6 +48,14 @@ def _strip_known_suffixes(url: str) -> str:
     elif clean.endswith("/models"):
         clean = clean[: -len("/models")]
     return clean.rstrip("/")
+
+
+def _model_base(raw_url: str) -> str:
+    base = _strip_known_suffixes(raw_url or DEFAULT_BASE_URL)
+    parts = urlsplit(base)
+    if parts.hostname == 'generativelanguage.googleapis.com' and not parts.path:
+        return base + '/v1beta'
+    return base
 
 
 def _normalize_model(model: str) -> str:
@@ -89,10 +94,7 @@ def parse_api_url(raw_url: str, model: str = "") -> str:
             url += ("&" if "?" in url else "?") + "alt=sse"
         return url
 
-    base = _strip_known_suffixes(url)
-
-    if "generativelanguage.googleapis.com" in base and "/v1beta" not in base and "/v1/" not in base:
-        base = base + "/v1beta"
+    base = _model_base(url)
 
     model_name = _normalize_model(model)
     if not model_name:
@@ -221,7 +223,7 @@ def build_payload(
     messages: List[Dict[str, Any]],
     temperature: float = 0.7,
     top_p: float = 0.9,
-    max_tokens: int = 2000,
+    max_tokens: Optional[int] = 2000,
     enable_advanced_params: bool = False,
     is_vision_task: bool = False,
     thinking: Optional[Dict[str, Any]] = None,
@@ -235,16 +237,13 @@ def build_payload(
     """
     system_text, contents = convert_messages(messages)
 
-    try:
-        resolved_max = int(max_tokens) if max_tokens else _DEFAULT_MAX_OUTPUT_TOKENS
-    except (TypeError, ValueError):
-        resolved_max = _DEFAULT_MAX_OUTPUT_TOKENS
-    if resolved_max <= 0:
-        resolved_max = _DEFAULT_MAX_OUTPUT_TOKENS
-    if is_vision_task:
-        resolved_max = max(resolved_max, _VISION_MIN_OUTPUT_TOKENS)
-
-    generation_config: Dict[str, Any] = {"maxOutputTokens": resolved_max}
+    generation_config: Dict[str, Any] = {}
+    if max_tokens is not None:
+        try:
+            resolved_max = int(max_tokens)
+        except (TypeError, ValueError):
+            resolved_max = 0
+        generation_config['maxOutputTokens'] = resolved_max if resolved_max > 0 else _DEFAULT_MAX_OUTPUT_TOKENS
 
     if enable_advanced_params or is_vision_task:
         try:
@@ -261,10 +260,9 @@ def build_payload(
         if isinstance(thinking_config, dict) and thinking_config:
             generation_config["thinkingConfig"] = dict(thinking_config)
 
-    payload: Dict[str, Any] = {
-        "contents": contents,
-        "generationConfig": generation_config,
-    }
+    payload: Dict[str, Any] = {"contents": contents}
+    if generation_config:
+        payload['generationConfig'] = generation_config
     if system_text:
         payload["systemInstruction"] = {"parts": [{"text": system_text}]}
 
@@ -296,7 +294,7 @@ def filter_payload(payload: Dict[str, Any], level: int) -> Dict[str, Any]:
         generation_config.pop("temperature", None)
         generation_config.pop("topP", None)
     if level >= 3:
-        generation_config = {"maxOutputTokens": generation_config.get("maxOutputTokens", _DEFAULT_MAX_OUTPUT_TOKENS)}
+        generation_config = {k: v for k, v in generation_config.items() if k == 'maxOutputTokens'}
 
     if generation_config:
         filtered["generationConfig"] = generation_config
@@ -393,10 +391,7 @@ def fetch_models(base_url: str, api_key: str) -> Dict[str, Any]:
     返回结构与其它协议一致：{"success": bool, "models": {"llm": [...], "vlm": [...]}}
     """
     try:
-        base = _strip_known_suffixes(base_url) if base_url else DEFAULT_BASE_URL
-        if "generativelanguage.googleapis.com" in base and "/v1beta" not in base and "/v1/" not in base:
-            base = base + "/v1beta"
-
+        base = _model_base(base_url)
         url = f"{base}/models?pageSize=1000"
         headers = build_headers(api_key)
         headers["Accept"] = "application/json"

@@ -3,6 +3,7 @@
 支持动态API获取和预定义模型列表
 """
 import httpx
+from urllib.parse import urlsplit
 from typing import Dict, List
 
 # 导入统一的日志前缀
@@ -94,7 +95,7 @@ def get_models_from_service(base_url: str, api_key: str, service_type: str) -> D
             from .anthropic_protocol import fetch_models as _fetch_anthropic_models
             return _fetch_anthropic_models(base_url, api_key)
         
-        if service_type == 'openai_compatible' and not api_key:
+        if service_type in ('openai_compatible', 'responses') and not api_key:
             return {
                 "success": False,
                 "error": "请填写API Key"
@@ -103,6 +104,9 @@ def get_models_from_service(base_url: str, api_key: str, service_type: str) -> D
         # 根据服务类型调用不同的获取方法
         if service_type == 'ollama':
             return _fetch_ollama_models(base_url)
+        elif service_type == 'responses':
+            from .responses_protocol import models_url
+            return _fetch_openai_compatible_models(base_url, api_key, url=models_url(base_url))
         else:  # openai_compatible
             return _fetch_openai_compatible_models(base_url, api_key)
             
@@ -114,10 +118,15 @@ def get_models_from_service(base_url: str, api_key: str, service_type: str) -> D
         }
 
 
-def _fetch_openai_compatible_models(base_url: str, api_key: str) -> Dict:
+def _fetch_openai_compatible_models(base_url: str, api_key: str, *, url=None) -> Dict:
     """获取OpenAI兼容API的模型列表"""
     try:
-        url = f"{base_url.rstrip('/')}/models"
+        if url is None:
+            base = base_url.strip().removesuffix('#').rstrip('/').removesuffix('/chat/completions')
+            parts = urlsplit(base)
+            if parts.hostname == 'api.openai.com' and not parts.path:
+                base += '/v1'
+            url = base + '/models'
         headers = {
             "Authorization": f"Bearer {api_key}",
             "Accept": "application/json",
@@ -278,5 +287,3 @@ def _get_zhipu_models() -> Dict:
             "vlm": ZHIPU_MODELS.copy()
         }
     }
-
-

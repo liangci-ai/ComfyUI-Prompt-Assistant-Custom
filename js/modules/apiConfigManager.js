@@ -23,6 +23,134 @@ import { refreshAllThinkingLevelOptions } from "../node/thinkingLevelOptions.js"
 
 // Sortable库已通过script标签加载，直接使用全局变量
 
+const PROTOCOLS = [
+    { value: 'openai_compatible', text: 'OpenAI Chat Completions (/chat/completions)' },
+    { value: 'responses', text: 'OpenAI Responses (/responses)' },
+    { value: 'anthropic', text: 'Anthropic Messages (/v1/messages)' },
+    { value: 'gemini', text: 'Google Gemini 原生 (/v1beta/models/{model}:generateContent)' },
+];
+
+function appendOutputLimit(form, service, model) {
+    const common = [1024, 2048, 4096, 8192, 12000, 16000, 24000, 32000, 48000, 64000, 96000, 128000];
+    const extra = [16384, 32768, 65536, 131072, 256000, 262144];
+    const required = service.type === 'anthropic';
+    const saved = String(model.max_tokens ?? 4096);
+    const { group, input } = createInputGroup('最大输出 Token 数', '', 'number');
+    group.classList.add('pa-token-field');
+    input.min = '1';
+    input.step = '1';
+    input.dataset.fieldName = 'max_tokens';
+    input.title = tUI('部分模型的思考和正文共用额度。图像反推的精简模式不发送此上限。');
+    const controls = document.createElement('div');
+    controls.className = 'pa-token-presets';
+    const modes = document.createElement('div');
+    modes.className = 'pa-token-modes';
+    const radio = (value, text) => {
+        const label = document.createElement('label');
+        const field = document.createElement('input');
+        field.type = 'radio';
+        field.name = 'pa-output-mode';
+        field.dataset.fieldName = 'max_tokens_mode';
+        field.value = value;
+        label.append(field, tUI(text));
+        modes.append(label);
+        return field;
+    };
+    const custom = radio('custom', '自定义输出上限');
+    const provider = radio('provider', '跟随服务商默认');
+    provider.disabled = required;
+    const button = (text, className) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = className;
+        btn.textContent = tUI(text);
+        return btn;
+    };
+    const help = button('!', 'pa-token-info');
+    help.title = tUI('最大输出 Token 数');
+    help.setAttribute('aria-label', help.title);
+    help.setAttribute('aria-expanded', 'false');
+    modes.append(help);
+    const guide = document.createElement('div');
+    guide.className = 'pa-style-guide pa-token-guide';
+    guide.hidden = true;
+    const priority = tUI('自定义时，全局正数优先。跟随服务商时保留自定义值，但不发送上限，忽略全局覆盖和「总是发送」。');
+    for (const text of [
+        tUI('这是单次生成的上限，不是上下文窗口或目标长度。通常可填任意正整数，无需按倍数对齐。超限时服务商可能拒绝或截断。'),
+        input.title, priority,
+    ]) {
+        const line = document.createElement('p');
+        line.textContent = text;
+        guide.append(line);
+    }
+    help.onclick = () => {
+        guide.hidden = !guide.hidden;
+        help.setAttribute('aria-expanded', String(!guide.hidden));
+        sync();
+    };
+    const hint = document.createElement('div');
+    hint.className = 'pa-caption-hint';
+    hint.setAttribute('aria-live', 'polite');
+    const grid = document.createElement('div');
+    grid.className = 'pa-token-grid';
+    const more = button('更多档位', 'pa-token-preset pa-token-more');
+    const reset = button('恢复默认', 'pa-token-preset pa-token-preset-reset');
+    reset.title = tUI('恢复为模型当前保存的最大Token数');
+    const actions = document.createElement('div');
+    actions.className = 'pa-token-actions';
+    actions.append(more, reset);
+    controls.append(modes, guide, hint, grid, actions);
+    form.append(group, controls);
+
+    let manual = saved;
+    let expanded = false;
+    const sync = () => {
+        const follow = provider.checked;
+        input.disabled = follow;
+        group.querySelectorAll('button').forEach(b => { b.disabled = follow; });
+        grid.hidden = more.hidden = follow;
+        const global = Number(app.ui?.settings?.getSettingValue?.('PromptAssistant.Settings.VisionMaxTokens'));
+        const messages = [];
+        if (required) messages.push(tUI('Anthropic Messages 必须指定输出上限。'));
+        if (follow && guide.hidden) messages.push(priority);
+        if (!follow && global > 0) messages.push(`${tUI('全局最大Token数')}：${global}`);
+        hint.hidden = !messages.length;
+        hint.textContent = messages.join(' ');
+        form.dispatchEvent(new Event('pa-limit-change'));
+        more.setAttribute('aria-expanded', String(expanded));
+        for (const btn of grid.children) {
+            const value = Number(btn.dataset.tokenValue);
+            const active = input.valueAsNumber === value;
+            btn.hidden = !expanded && extra.includes(value);
+            btn.classList.toggle('active', active);
+            btn.setAttribute('aria-pressed', String(active));
+        }
+    };
+    for (const value of [...common, ...extra]) {
+        const btn = button(String(value), 'pa-token-preset');
+        btn.dataset.tokenValue = String(value);
+        btn.onclick = () => {
+            input.value = input.valueAsNumber === value ? manual || saved : String(value);
+            sync();
+        };
+        grid.append(btn);
+    }
+    const remember = () => { manual = input.value; sync(); };
+    input.addEventListener('input', remember);
+    input.addEventListener('change', remember); // 自定义上下箭头触发 change
+    modes.addEventListener('change', sync);
+    more.onclick = () => { expanded = !expanded; sync(); };
+    const restore = () => {
+        custom.checked = required || model.max_tokens_mode !== 'provider';
+        provider.checked = !custom.checked;
+        manual = input.value = saved;
+        expanded = false;
+        sync();
+    };
+    reset.onclick = restore;
+    restore();
+}
+
 class APIConfigManager {
     // 预置服务商ID列表（不可编辑/删除）
     static PRESET_SERVICE_IDS = ['zhipu', 'xFlow', 'ollama'];
@@ -663,7 +791,7 @@ class APIConfigManager {
         subTabContent.className = 'service-sub-content';
 
         // 获取通用服务商（OpenAI 兼容 + Anthropic + Gemini 原生都归在通用服务商标签页下）
-        const genericServices = this.services.filter(s => s.type === 'openai_compatible' || s.type === 'anthropic' || s.type === 'gemini');
+        const genericServices = this.services.filter(s => PROTOCOLS.some(p => p.value === s.type));
 
         // 创建服务商标签
         genericServices.forEach((service, index) => {
@@ -1016,23 +1144,32 @@ class APIConfigManager {
         // ---接口协议选择---
         // 决定用哪种协议格式发请求：
         //   openai_compatible → POST {base_url}/chat/completions，Authorization: Bearer
+        //   responses         → POST {base_url}/responses，Authorization: Bearer
         //   anthropic         → POST {base_url}/messages，x-api-key + anthropic-version
         //   gemini            → POST {base_url}/models/{model}:streamGenerateContent，x-goog-api-key
         // Ollama 有独立的原生分支，不在这里提供切换。
         let protocolSelect = null;
         if (service.type !== 'ollama') {
-            const protocolOptions = [
-                { value: 'openai_compatible', text: 'OpenAI 兼容 (/chat/completions)' },
-                { value: 'anthropic', text: 'Anthropic / Claude (/v1/messages)' },
-                { value: 'gemini', text: 'Google Gemini 原生 (/v1beta/models/{model}:generateContent)' }
-            ];
-            const currentProtocol = (
-                service.type === 'anthropic' || service.type === 'gemini'
-                    ? service.type
-                    : 'openai_compatible'
-            );
+            const protocolOptions = PROTOCOLS;
+            const currentProtocol = protocolOptions.find(p => p.value === service.type)?.value || 'openai_compatible';
             protocolSelect = createSelectGroup('接口协议', protocolOptions, currentProtocol);
             protocolSelect.group.title = tUI('按服务商开放的接口选择，而不是按模型名称选择；协议决定请求路径、鉴权和消息格式。');
+            const streamRow = document.createElement('label');
+            streamRow.className = 'pa-responses-stream';
+            streamRow.hidden = currentProtocol !== 'responses';
+            const stream = document.createElement('input');
+            stream.type = 'checkbox';
+            stream.checked = service.responses_stream !== false;
+            stream.addEventListener('change', async () => {
+                stream.disabled = true;
+                const value = stream.checked;
+                if (!await this._updateService(service.id, { responses_stream: value })) stream.checked = !value;
+                stream.disabled = false;
+            });
+            const hint = document.createElement('small');
+            hint.textContent = tUI('关闭后使用非流式 JSON。图像反推节点单独按请求模式执行。');
+            streamRow.append(stream, tUI('Responses 流式输出'), hint);
+            protocolSelect.streamRow = streamRow;
 
             // 预置服务商的协议固定，不允许修改
             if (service.id === 'zhipu' || service.id === 'xFlow') {
@@ -1052,6 +1189,7 @@ class APIConfigManager {
                             protocolSelect.updateOptions(protocolOptions, previous);
                         } else {
                             service.type = newType;
+                            streamRow.hidden = newType !== 'responses';
                         }
                     } finally {
                         protocolSelect.select.disabled = false;
@@ -1062,7 +1200,7 @@ class APIConfigManager {
         }
 
         if (protocolSelect) {
-            card.appendChild(protocolSelect.group);
+            card.append(protocolSelect.group, protocolSelect.streamRow);
         }
         card.appendChild(baseUrlInput.group);
         card.appendChild(apiKeyInput.group);
@@ -1481,7 +1619,7 @@ class APIConfigManager {
             target: tagElement,
             message: `模型参数设置`,
             icon: 'pi-cog',
-            position: 'top',
+            position: 'right',
             confirmLabel: '保存',
             cancelLabel: '取消',
             renderFormContent: (formContainer) => {
@@ -1531,7 +1669,7 @@ class APIConfigManager {
                 tempInput.input.step = '0.1';
                 tempInput.input.value = selectedModel.temperature ?? 0.7;
                 tempInput.input.dataset.fieldName = 'temperature';
-                tempInput.group.style.width = '135px';
+                tempInput.group.style.width = '155px';
                 formContainer.appendChild(tempInput.group);
 
                 // 核采样 (Top-P)
@@ -1542,94 +1680,10 @@ class APIConfigManager {
                 topPInput.input.step = '0.1';
                 topPInput.input.value = selectedModel.top_p ?? 0.9;
                 topPInput.input.dataset.fieldName = 'top_p';
-                topPInput.group.style.width = '135px';
+                topPInput.group.style.width = '120px';
                 formContainer.appendChild(topPInput.group);
 
-                // 最大Token数（不再封顶 8192，可填任意值；真正能输出多少由服务商与模型决定）
-                const maxTokensInput = createInputGroup('最大Token数', '≥1，不设上限', 'number');
-                // 不设上下限：想填多大就填多大，真正的输出上限由服务商/模型决定；
-                // 也不强制按 256/1024 对齐，手动输入的任意正整数都保留
-                maxTokensInput.input.removeAttribute('min');
-                maxTokensInput.input.removeAttribute('max');
-                maxTokensInput.input.step = '1';
-                // 思考 token 也算在 max_tokens 里，提前说清楚，避免「思考吃满额度、正文为空」
-                maxTokensInput.input.title = tUI('部分模型的思考和正文共用额度。图像反推的精简模式不发送此上限。');
-                maxTokensInput.input.value = selectedModel.max_tokens ?? 4096;
-                maxTokensInput.input.dataset.fieldName = 'max_tokens';
-                maxTokensInput.group.style.width = '135px';
-                formContainer.appendChild(maxTokensInput.group);
-
-                // 常用档位：各家模型的上限基本都是 2 的整数次幂，点一下就能填进去；
-                // 仍然可以手打任意整数（不强制按 256/1024 对齐）
-                const tokenPresets = [1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144];
-                const presetRow = document.createElement('div');
-                presetRow.className = 'pa-token-presets';
-
-                const syncPresetActive = () => {
-                    const current = parseInt(maxTokensInput.input.value);
-                    presetRow.querySelectorAll('.pa-token-preset').forEach((btn) => {
-                        const value = parseInt(btn.dataset.tokenValue);
-                        btn.classList.toggle('active', !isNaN(current) && current === value);
-                    });
-                };
-
-                // 记住用户手动输入的值：点掉已选中的档位时回到这个数，而不是回到模型默认值
-                let lastManualTokenValue = String(maxTokensInput.input.value ?? '');
-                const isPresetValue = (num) => tokenPresets.includes(num);
-                // 直接显示原始数字（1K=1024 容易引起误会，用户要的就是「数字档位」）
-                const formatPresetLabel = (value) => String(value);
-
-                tokenPresets.forEach((value) => {
-                    const btn = document.createElement('button');
-                    btn.type = 'button';
-                    btn.className = 'pa-token-preset';
-                    btn.dataset.tokenValue = String(value);
-                    btn.textContent = formatPresetLabel(value);
-                    btn.title = `${tUI('最大Token数')}: ${value}`;
-                    btn.addEventListener('click', () => {
-                        const current = parseInt(maxTokensInput.input.value, 10);
-                        if (current === value) {
-                            // 再次点击已选中的档位 = 取消选中，回到手动输入的值
-                            maxTokensInput.input.value = lastManualTokenValue !== ''
-                                ? lastManualTokenValue
-                                : String(selectedModel.max_tokens ?? 4096);
-                        } else {
-                            // 选中档位前，先把「当前手动值」记下来（如果当前本身就是某个档位，就不覆盖）
-                            if (!isPresetValue(current)) {
-                                lastManualTokenValue = String(maxTokensInput.input.value ?? '');
-                            }
-                            maxTokensInput.input.value = String(value);
-                        }
-                        maxTokensInput.input.dispatchEvent(new Event('input', { bubbles: true }));
-                        syncPresetActive();
-                    });
-                    presetRow.appendChild(btn);
-                });
-
-                // 「恢复默认」：回到这个模型已保存的最大Token数（而不是回到你刚点过的档位）
-                const resetTokenBtn = document.createElement('button');
-                resetTokenBtn.type = 'button';
-                resetTokenBtn.className = 'pa-token-preset pa-token-preset-reset';
-                resetTokenBtn.textContent = tUI('恢复默认');
-                resetTokenBtn.title = tUI('恢复为模型当前保存的最大Token数');
-                resetTokenBtn.addEventListener('click', () => {
-                    const restored = String(selectedModel.max_tokens ?? 4096);
-                    maxTokensInput.input.value = restored;
-                    lastManualTokenValue = restored;
-                    maxTokensInput.input.dispatchEvent(new Event('input', { bubbles: true }));
-                    syncPresetActive();
-                });
-                presetRow.appendChild(resetTokenBtn);
-
-                maxTokensInput.input.addEventListener('input', () => {
-                    const num = parseInt(maxTokensInput.input.value, 10);
-                    if (!isPresetValue(num)) {
-                        lastManualTokenValue = String(maxTokensInput.input.value ?? '');
-                    }
-                    syncPresetActive();
-                });
-                formContainer.appendChild(presetRow);
-                syncPresetActive();
+                appendOutputLimit(formContainer, service, selectedModel);
 
                 // ---- 模型级「思考档位」勾选 ----
                 // 档位一律给全（默认/关闭/低/中/高/超高/max/ultra），不做任何自动识别：
@@ -1720,49 +1774,40 @@ class APIConfigManager {
                 styleHint.textContent = tUI('自动按接口和模型选择参数，不保证服务商支持每一档。');
                 styleSection.appendChild(styleHint);
 
-                const THINKING_STYLE_OPTIONS = [
-                    { id: 'auto', label: '自动（按接口和模型）' },
-                    { id: 'effort', label: 'reasoning_effort（OpenAI/GPT-5、多数兼容网关）' },
-                    { id: 'siliconflow', label: 'SiliconFlow · enable_thinking / reasoning_effort' },
-                    { id: 'deepseek', label: 'DeepSeek · thinking.type + reasoning_effort' },
-                    { id: 'anthropic', label: 'Claude · thinking / output_config' },
-                    { id: 'gemini', label: 'Gemini thinkingConfig（仅原生 Gemini）' },
-                    { id: 'switch', label: 'thinking.type 开关（GLM/DeepSeek 原生）' },
-                    { id: 'qwen', label: 'enable_thinking（Qwen/通义）' },
-                    { id: 'ollama', label: 'think（Ollama）' },
-                ];
-
                 const styleSelect = document.createElement('select');
                 styleSelect.className = 'pa-thinking-style-select';
-                const nativeStyle = ['gemini', 'anthropic', 'ollama'].includes(service.type);
                 styleSelect.setAttribute('aria-label', tUI('思考参数风格'));
-                THINKING_STYLE_OPTIONS.forEach((item) => {
-                    if (!nativeStyle && ['gemini', 'ollama'].includes(item.id)) return;
-                    const option = document.createElement('option');
-                    option.value = item.id;
-                    option.textContent = tUI(item.label);
-                    styleSelect.appendChild(option);
-                });
-
-                let selectedStyle = (typeof selectedModel.thinking_style === 'string' && selectedModel.thinking_style)
-                    ? selectedModel.thinking_style
-                    : 'auto';
-                if (!Array.from(styleSelect.options).some(item => item.value === selectedStyle)) {
-                    selectedStyle = 'auto';
-                }
-                styleSelect.value = selectedStyle;
-                styleSelect.title = styleHint.textContent;
-                if (nativeStyle) {
-                    // 显示本协议实际使用的风格；不改写切换协议之前保存的选择。
-                    styleSelect.disabled = true;
-                    styleSelect.value = service.type === 'ollama' && /\/v1(?:\/|$)/.test(service.base_url || '')
-                        ? 'effort' : service.type;
-                    styleHint.textContent = styleSelect.title = tUI('原生服务按接口协议固定风格，不会覆盖之前的兼容接口设置。');
-                }
-                styleSelect.addEventListener('change', () => {
-                    selectedStyle = styleSelect.value;
-                });
+                let selectedStyle = selectedModel.thinking_style || 'auto';
+                styleSelect.disabled = true;
+                styleSelect.add(new Option('…', selectedStyle));
                 styleSection.appendChild(styleSelect);
+                const custom = document.createElement('div');
+                custom.className = 'pa-style-custom';
+                custom.hidden = true;
+                const editor = document.createElement('textarea');
+                editor.setAttribute('aria-label', tUI('自定义（按档位填写 JSON）'));
+                editor.dir = 'ltr';
+                editor.spellcheck = false;
+                editor.maxLength = 8192;
+                const savedCustom = selectedModel.thinking_custom ? JSON.stringify(selectedModel.thinking_custom, null, 2) : '';
+                editor.value = savedCustom;
+                const example = document.createElement('button');
+                example.type = 'button';
+                example.className = 'pa-token-preset';
+                example.textContent = tUI('填入示例');
+                const instructions = document.createElement('p');
+                instructions.textContent = tUI('键名使用中文档位或 max、ultra。仅允许当前协议的思考字段；未填写的档位不发送。');
+                custom.append(instructions, editor, example);
+                styleSection.append(custom);
+                const invalid = tUI('自定义参数无效或与当前协议不符，不发送。');
+                const readCustom = () => {
+                    if (selectedStyle !== 'custom' || styleSelect.disabled) return undefined;
+                    try {
+                        const parsed = JSON.parse(editor.value);
+                        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+                    } catch { /* Explain invalid JSON without echoing the input. */ }
+                    throw new Error(invalid);
+                };
 
                 const guide = document.createElement('div');
                 guide.className = 'pa-style-guide';
@@ -1772,48 +1817,128 @@ class APIConfigManager {
                     p.textContent = tUI(text);
                     guide.appendChild(p);
                 };
-                paragraph('上方开关只决定节点能选哪些档。风格决定怎样把档位写入请求，不会修改模型能力。默认不发思考参数；关闭只尝试抑制，过滤思维链只影响返回文本。');
-                paragraph('优先选自动。原生协议使用各自字段；兼容接口按服务地址和模型匹配，未知网关尝试 reasoning_effort。仅当服务商文档指定其他字段时手动切换。');
                 const summary = document.createElement('strong');
                 const note = document.createElement('p');
                 const list = document.createElement('dl');
                 list.dir = 'ltr';
-                guide.append(summary, note, list);
+                const modeNotice = document.createElement('p');
+                modeNotice.className = 'pa-preview-warning';
+                modeNotice.textContent = tUI('精简模式：只发模型与消息，思考、采样和 Token 上限均不发送。节点可覆盖。');
+                guide.append(summary, note, modeNotice, list);
+                paragraph('上方开关只决定节点能选哪些档。风格决定怎样把档位写入请求，不会修改模型能力。默认不发思考参数；关闭只尝试抑制，过滤思维链只影响返回文本。');
                 paragraph('这是标准请求的首选参数，不是联网检测。相同参数代表档位合并；max、ultra 不保证更强。服务商可能忽略或拒绝，兼容重试可能移除参数。图像精简模式全部省略。');
                 styleSection.appendChild(guide);
 
-                let revision = 0;
-                const preview = async () => {
+                let revision = 0, timer, current;
+                const render = () => {
+                    modeNotice.hidden = !formContainer.querySelector('.pa-caption-policy.is-minimal');
+                    if (guide.hidden || !current) return;
+                    const global = Number(app.ui?.settings?.getSettingValue?.('PromptAssistant.Settings.VisionMaxTokens'));
+                    const follow = formContainer.querySelector('[data-field-name=max_tokens_mode]:checked').value === 'provider';
+                    const always = app.ui?.settings?.getSettingValue?.('PromptAssistant.Settings.AlwaysSendMaxTokens') ?? true;
+                    const sendsLimit = global > 0 || always || service.enable_advanced_params || service.type === 'anthropic'
+                        || (modelType === 'llm' && service.type === 'gemini');
+                    const limit = follow ? null : global > 0 ? global : formContainer.querySelector('[data-field-name=max_tokens]').valueAsNumber;
+                    const protocol = PROTOCOLS.find(p => p.value === service.type)?.text || (current.family === 'chat' ? 'Ollama /v1' : 'Ollama');
+                    const auto = styleSelect.value === 'auto' ? `${tUI('自动（按接口和模型）')} → ` : '';
+                    summary.textContent = `${modelName} · ${tUI(protocol)}\n${auto}${tUI(current.style_label)}`;
+                    const codes = current.diagnostic_codes || {};
+                    const unknown = Object.values(codes).some(code => code === 'unknown' || code === 'unknown_merged');
+                    note.textContent = unknown ? tUI('第三方或未知接口，支持情况需向服务商确认。') : '';
+                    note.hidden = !unknown;
+                    list.replaceChildren();
+                    for (const [level, params] of Object.entries(current.preview)) {
+                        const dt = document.createElement('dt');
+                        const dd = document.createElement('dd');
+                        dt.textContent = tUI(level === '关闭' ? '关闭思考' : level);
+                        dd.textContent = Object.keys(params).length ? JSON.stringify(params) : tUI('不发送思考参数');
+                        const budget = params.thinking?.budget_tokens ?? params.thinkingConfig?.thinkingBudget ?? params.thinking_budget;
+                        const warning = (sendsLimit || params.thinking?.budget_tokens) && limit > 0 && budget > 0 && budget >= limit;
+                        const code = codes[level];
+                        const status = document.createElement('small');
+                        status.dir = 'auto';
+                        status.classList.toggle('pa-preview-warning', !!warning || ['unsupported', 'invalid', 'off', 'oss'].includes(code));
+                        if (warning) status.textContent = `${tUI('思考预算达到或超过输出上限')} (${budget} ≥ ${limit})`;
+                        else if (code === 'merged' || code === 'unknown_merged') {
+                            const same = Object.keys(current.preview).filter(k => k !== level && JSON.stringify(current.preview[k]) === JSON.stringify(params));
+                            status.textContent = `= ${same.map(k => tUI(k === '关闭' ? '关闭思考' : k)).join(' / ')}`;
+                            status.title = tUI(current.diagnostics[level]);
+                        } else if (!['unknown', 'default', 'preview'].includes(code)) status.textContent = tUI(current.diagnostics[level]);
+                        if (status.textContent) dd.append(status);
+                        list.append(dt, dd);
+                    }
+                };
+                const preview = async (initial = false) => {
                     const id = ++revision;
-                    if (guide.hidden) return;
+                    clearTimeout(timer);
+                    current = null;
                     summary.textContent = tUI('思考参数风格') + ' …';
                     note.textContent = '';
                     list.replaceChildren();
                     const query = new URLSearchParams({ raw: '1', by_id: '1', kind: modelType,
-                        value: `${service.id}/${modelName}`, style: styleSelect.value });
+                        value: `${service.id}/${modelName}`, style: selectedStyle });
                     try {
-                        const response = await fetch(`${APIService.getApiUrl('/thinking_levels')}?${query}`, { cache: 'no-store', signal: AbortSignal.timeout(6000) });
-                        const data = await response.json();
-                        if (revision !== id || !guide.isConnected || guide.hidden) return;
-                        if (!response.ok || !data.preview) throw new Error('No local preview');
-                        summary.textContent = `${modelName} · ${tUI(data.style_label)}`;
-                        note.textContent = tUI(data.note);
-                        for (const [level, params] of Object.entries(data.preview)) {
-                            const dt = document.createElement('dt');
-                            const dd = document.createElement('dd');
-                            dt.textContent = tUI(level === '关闭' ? '关闭思考' : level);
-                            dd.textContent = Object.keys(params).length ? JSON.stringify(params) : tUI('不发送思考参数');
-                            list.append(dt, dd);
+                        const options = { cache: 'no-store', signal: AbortSignal.timeout(6000) };
+                        if (!initial && selectedStyle === 'custom') {
+                            options.method = 'POST';
+                            options.headers = { 'Content-Type': 'application/json' };
+                            options.body = JSON.stringify({ thinking_custom: readCustom() });
                         }
-                    } catch {
-                        if (id === revision) summary.textContent = tUI('暂时无法预览，请确认已重启 ComfyUI。');
+                        const response = await fetch(`${APIService.getApiUrl('/thinking_levels')}?${query}`, options);
+                        const data = await response.json();
+                        if (revision !== id || !guide.isConnected) return;
+                        if (response.status === 400) throw new Error(invalid);
+                        if (!response.ok || !data.preview || !data.options?.length || !data.diagnostics) throw new Error('No local preview');
+                        if (initial) {
+                            styleSelect.replaceChildren(...data.options.map(item => new Option(tUI(item.label), item.id)));
+                            // A protocol switch must not erase a saved style from another protocol.
+                            styleSelect.value = data.options.some(item => item.id === selectedStyle) ? selectedStyle : 'auto';
+                            styleSelect.disabled = false;
+                            editor.placeholder = JSON.stringify(data.example, null, 2);
+                        }
+                        custom.hidden = styleSelect.value !== 'custom';
+                        example.disabled = !!editor.value.trim();
+                        const mismatch = Object.values(data.diagnostic_codes || {}).includes('invalid');
+                        styleHint.textContent = mismatch ? invalid : styleSelect.value !== selectedStyle
+                            ? tUI('原风格不适用于当前协议，暂用自动，保留原设置。') : tUI(data.note);
+                        current = data;
+                        render();
+                    } catch (error) {
+                        if (id === revision) summary.textContent = styleHint.textContent = error.message === invalid
+                            ? invalid : tUI('暂时无法预览，请确认已重启 ComfyUI。');
                     }
                 };
-                styleSelect.addEventListener('change', preview);
+                styleSelect.addEventListener('change', () => {
+                    selectedStyle = styleSelect.value;
+                    custom.hidden = selectedStyle !== 'custom';
+                    if (!custom.hidden && !editor.value.trim()) {
+                        ++revision;
+                        current = null;
+                        list.replaceChildren();
+                        styleHint.textContent = summary.textContent = instructions.textContent;
+                        note.textContent = '';
+                        example.disabled = false;
+                    } else preview();
+                });
+                editor.addEventListener('input', () => {
+                    ++revision;
+                    current = null;
+                    list.replaceChildren();
+                    example.disabled = !!editor.value.trim();
+                    clearTimeout(timer);
+                    timer = setTimeout(() => { if (editor.isConnected && !custom.hidden) preview(); }, 300);
+                });
+                example.onclick = () => {
+                    if (!editor.value.trim()) editor.value = editor.placeholder;
+                    preview();
+                };
+                formContainer.addEventListener('pa-limit-change', render);
+                formContainer.querySelector('[data-field-name=caption_mode]')?.addEventListener('change', render);
                 help.addEventListener('click', () => {
                     guide.hidden = !guide.hidden;
                     help.setAttribute('aria-expanded', String(!guide.hidden));
-                    preview();
+                    render();
+                    if (!guide.hidden && styleSelect.disabled) preview(true);
                     requestAnimationFrame(() => {
                         const panel = styleSection.closest('.pa-confirm-popup-content');
                         if (panel && !guide.hidden) panel.scrollTop += styleTitle.getBoundingClientRect().top - panel.getBoundingClientRect().top - 12;
@@ -1822,6 +1947,7 @@ class APIConfigManager {
 
                 formContainer.appendChild(thinkingSection);
                 formContainer.appendChild(styleSection);
+                preview(true);
 
                 formContainer.__paThinkingState = {
                     get levels() {
@@ -1830,6 +1956,11 @@ class APIConfigManager {
                     get style() {
                         return selectedStyle;
                     },
+                    get custom() {
+                        // Preserve a saved profile from a different protocol when editing unrelated settings.
+                        if (selectedModel.thinking_style === 'custom' && editor.value === savedCustom) return undefined;
+                        return readCustom();
+                    },
                 };
             },
             onConfirm: async (formContainer) => {
@@ -1837,7 +1968,10 @@ class APIConfigManager {
                     // 获取表单数据
                     const temperature = parseFloat(formContainer.querySelector('[data-field-name="temperature"]').value);
                     const top_p = parseFloat(formContainer.querySelector('[data-field-name="top_p"]').value);
-                    const max_tokens = Number(formContainer.querySelector('[data-field-name="max_tokens"]').value);
+                    const max_tokens_mode = formContainer.querySelector('[data-field-name="max_tokens_mode"]:checked').value;
+                    const entered = formContainer.querySelector('[data-field-name="max_tokens"]').valueAsNumber;
+                    const max_tokens = max_tokens_mode === 'provider' && (!Number.isSafeInteger(entered) || entered < 1)
+                        ? selectedModel.max_tokens ?? 4096 : entered;
                     const mode = formContainer.querySelector('[data-field-name="caption_mode"]');
 
                     // 验证数据
@@ -1880,13 +2014,15 @@ class APIConfigManager {
                         ? (formContainer.__paThinkingState.style || 'auto')
                         : 'auto';
 
-                    // 使用self代替this来调用方法
+                    const thinkingCustom = formContainer.__paThinkingState?.custom;
                     await self._updateModelParams(service.id, modelType, modelName, {
                         temperature,
                         top_p,
                         max_tokens,
+                        max_tokens_mode,
                         thinking_levels: thinkingLevels,
                         thinking_style: thinkingStyle,
+                        ...(thinkingCustom !== undefined ? { thinking_custom: thinkingCustom } : {}),
                         ...(mode && !mode.disabled ? { caption_mode: mode.value } : {}),
                     });
 
@@ -1894,8 +2030,10 @@ class APIConfigManager {
                     selectedModel.temperature = temperature;
                     selectedModel.top_p = top_p;
                     selectedModel.max_tokens = max_tokens;
+                    selectedModel.max_tokens_mode = max_tokens_mode;
                     selectedModel.thinking_levels = thinkingLevels;
                     selectedModel.thinking_style = thinkingStyle;
+                    if (thinkingCustom !== undefined) selectedModel.thinking_custom = thinkingCustom;
                     if (mode && !mode.disabled) selectedModel.caption_mode = mode.value;
 
                     // 清掉档位缓存并刷新画布上的节点，让新设置立刻生效

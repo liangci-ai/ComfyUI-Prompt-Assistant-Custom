@@ -7,7 +7,7 @@ VLM服务 - 重构版本
 import time
 import asyncio
 from typing import Optional, Dict, Any, List, Callable
-from .openai_base import OpenAICompatibleService
+from .openai_base import OpenAICompatibleService, model_token_limit, optional_output_limit, http_options
 from .thinking_filter import postprocess_model_output
 from ..utils.common import (
     format_api_error, preprocess_image, prepare_images_for_api, check_multi_image_support, ProgressBar,
@@ -57,7 +57,7 @@ class VisionService(OpenAICompatibleService):
         images_b64: List[str],
         temperature: float,
         top_p: float,
-        max_tokens: int,
+        max_tokens: Optional[int],
         base_url: str,
         stream_callback: Optional[Callable[[str], None]] = None,
         request_id: Optional[str] = None,
@@ -158,9 +158,9 @@ class VisionService(OpenAICompatibleService):
             if enable_advanced_params:
                 options["temperature"] = temperature
                 options["top_p"] = top_p
-                options["num_predict"] = max_tokens
-            if caption_policy and caption_policy.limit:
-                options['num_predict'] = caption_policy.limit
+            limit = caption_policy.limit if caption_policy else optional_output_limit(max_tokens, True, enable_advanced_params)
+            if limit is not None:
+                options['num_predict'] = limit
             
             payload["options"] = options
             
@@ -259,7 +259,7 @@ class VisionService(OpenAICompatibleService):
             messages = [{'role': 'system', 'content': prompt}, {'role': 'user', 'content': content}]
             result = await VisionService._http_request_chat_completions(
                 api_key=config['api_key'], messages=messages, provider_display_name=service.get('name') or config['provider'],
-                protocol=kind if kind in ('anthropic', 'gemini') else 'openai',
+                **http_options(service),
                 ollama_compatible=kind == 'ollama', **options)
         if not result.get('success'):
             return result
@@ -331,6 +331,7 @@ class VisionService(OpenAICompatibleService):
             from ..config_manager import config_manager
             service = config_manager.get_service(provider)
             disable_thinking_enabled, thinking_extra = service_thinking(service, model, 'vlm', thinking_level)
+            max_tokens = model_token_limit(service, 'vlm', model, max_tokens)
 
             # 预处理图像（按节点传来的压缩模式；关闭时原样透传）
             _sizes_local: list = []
@@ -455,7 +456,7 @@ class VisionService(OpenAICompatibleService):
                 filter_thinking_output=effective_filter_thinking_output,
                 ollama_compatible=(service or {}).get('type') == 'ollama',
                 ollama_unload=(custom_provider_config or service or {}).get('auto_unload', True),
-                protocol=({'anthropic': 'anthropic', 'gemini': 'gemini'}.get((service or {}).get('type'), 'openai'))
+                **http_options(service)
             )
 
             if result["success"]:
@@ -538,6 +539,7 @@ class VisionService(OpenAICompatibleService):
             from ..config_manager import config_manager
             service = config_manager.get_service(provider)
             disable_thinking_enabled, thinking_extra = service_thinking(service, model, 'vlm', thinking_level)
+            max_tokens = model_token_limit(service, 'vlm', model, max_tokens)
 
             # 智能推断上限（节点层已做截断，此处作为服务层最后防线，静默处理）
             from ..utils.common import get_model_max_images
@@ -674,7 +676,7 @@ class VisionService(OpenAICompatibleService):
                 filter_thinking_output=effective_filter_thinking_output,
                 ollama_compatible=(service or {}).get('type') == 'ollama',
                 ollama_unload=(custom_provider_config or service or {}).get('auto_unload', True),
-                protocol=({'anthropic': 'anthropic', 'gemini': 'gemini'}.get((service or {}).get('type'), 'openai'))
+                **http_options(service)
             )
 
             if result["success"]:

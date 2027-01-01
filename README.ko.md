@@ -1,8 +1,8 @@
 > # ⚠️ 커뮤니티 수정판(Fork) · 공식 저장소가 아닙니다
 >
 > - **원작자:** [yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant)
-> - **이 저장소:** [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) — 버전 `2.3.0`, 업스트림 `2.0.6`(commit `9e1c6f2`) 기반
-> - **변경 사항:** [CHANGELOG.md](CHANGELOG.md) (이미지 압축 스위치, max_tokens 설정, 설정 대화상자 UI 수정, 툴팁 전면 개정, 12개 언어 로케일 동기화 등)
+> - **이 저장소:** [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) — 버전 `2.4.0`(미출시 로컬 버전), 업스트림 `2.0.6`(commit `9e1c6f2`) 기반
+> - **[변경 사항](CHANGELOG.md):** 제공업체가 `/v1/responses`를 지원하는 경우 OpenAI Responses를 선택할 수 있습니다. 기존 설정은 유지되며 프로토콜은 자동으로 전환되지 않습니다. 모델 설정에서 출력 한도 프리셋(기본 12개, 추가 6개)과 추론 단계별 매개변수 미리보기를 제공합니다. 미리보기는 모델의 지원 여부를 검사하지 않습니다.
 > - **라이선스:** [GPL-3.0](LICENSE). 업스트림과 동일하며 추가 제한은 없습니다.
 > - **문제 신고:** 이 수정판의 문제는 [이 저장소의 Issues](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues)에 올려 주세요. **원작자에게 연락하지 마세요.**
 > - 아래의 튜토리얼·커뮤니티 링크는 **원작자**의 자료이며, 이 수정판 관리자가 운영하지 않습니다.

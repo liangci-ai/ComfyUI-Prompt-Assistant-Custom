@@ -71,9 +71,9 @@ class BaseNode:
 
         service_keys = ('id', 'name', 'type', 'base_url', 'enable_advanced_params',
                         'filter_thinking_output', 'disable_thinking', 'thinking_style',
-                        'requires_api_key', 'api_key_required', 'auth_required')
-        model_keys = ('name', 'is_default', 'temperature', 'top_p', 'max_tokens',
-                      'thinking_style', 'thinking_levels')
+                        'responses_stream', 'requires_api_key', 'api_key_required', 'auth_required')
+        model_keys = ('name', 'is_default', 'temperature', 'top_p', 'max_tokens', 'max_tokens_mode',
+                      'thinking_style', 'thinking_levels', 'thinking_custom')
         service_id, model_name = cls.parse_service_model(value)
         if value:
             if not service_id or service_id == 'baidu':

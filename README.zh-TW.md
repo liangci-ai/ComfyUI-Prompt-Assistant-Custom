@@ -1,8 +1,8 @@
 > # ⚠️ 社群改版倉庫（Fork）· 非官方
 >
 > - **原作者**：[yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant)
-> - **本倉庫**：[liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) —— 版本 `2.3.0`，基於上游 `2.0.6`（commit `9e1c6f2`）
-> - **改了什麼**：[CHANGELOG.md](CHANGELOG.md)（圖片壓縮開關、max_tokens 控制、設定視窗 UI 修復、懸停說明重寫、12 語言在地化同步……）
+> - **本倉庫**：[liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) —— 版本 `2.4.0`（本機版，尚未發布），基於上游 `2.0.6`（commit `9e1c6f2`）
+> - **[改了什麼](CHANGELOG.md)**：服務商支援 `/v1/responses` 時可選 OpenAI Responses。保留既有設定，不會自動切換協定。模型設定提供 12 個常用及 6 個額外的輸出上限預設值，並可逐檔預覽思考參數；預覽不會驗證模型是否支援。
 > - **授權**：[GPL-3.0](LICENSE)，與上游一致，未附加任何額外限制。
 > - **問題回報**：本改版的問題請提到 [本倉庫 Issues](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues)，**請不要打擾原作者**。
 > - 下方的教學影片、交流群等連結屬於**原作者**的資源，本改版維護者不參與維護。

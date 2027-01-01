@@ -7,7 +7,7 @@ LLM服务 - 重构版本
 import time
 import asyncio
 from typing import Optional, Dict, Any, List, Callable
-from .openai_base import OpenAICompatibleService
+from .openai_base import OpenAICompatibleService, model_token_limit, optional_output_limit, http_options
 from .thinking_filter import postprocess_model_output
 from ..utils.common import (
     format_api_error, ProgressBar, log_complete, log_error,
@@ -59,7 +59,7 @@ class LLMService(OpenAICompatibleService):
         messages: List[Dict[str, str]],
         temperature: float,
         top_p: float,
-        max_tokens: int,
+        max_tokens: Optional[int],
         base_url: str,
         stream_callback: Optional[Callable[[str], None]] = None,
         request_id: Optional[str] = None,
@@ -163,7 +163,9 @@ class LLMService(OpenAICompatibleService):
             if enable_advanced_params:
                 options["temperature"] = temperature
                 options["top_p"] = top_p
-                options["num_predict"] = max_tokens
+            limit = optional_output_limit(max_tokens, False, enable_advanced_params)
+            if limit is not None:
+                options['num_predict'] = limit
             
             payload["options"] = options
             
@@ -306,6 +308,7 @@ class LLMService(OpenAICompatibleService):
             from ..config_manager import config_manager
             service = config_manager.get_service(provider)
             disable_thinking_enabled, thinking_extra = service_thinking(service, model, 'llm', thinking_level)
+            max_tokens = model_token_limit(service, 'llm', model, max_tokens)
 
             # 构建消息
             lang_content = "请用中文回答" if LLMService._is_chinese(prompt) else "Please answer in English."
@@ -413,7 +416,7 @@ class LLMService(OpenAICompatibleService):
                 filter_thinking_output=effective_filter_thinking_output,
                 ollama_compatible=(service or {}).get('type') == 'ollama',
                 ollama_unload=(custom_provider_config or service or {}).get('auto_unload', True),
-                protocol=({'anthropic': 'anthropic', 'gemini': 'gemini'}.get((service or {}).get('type'), 'openai'))
+                **http_options(service)
             )
 
             if result["success"]:
@@ -499,6 +502,7 @@ class LLMService(OpenAICompatibleService):
             
             # 检测是否关闭思维链
             disable_thinking_enabled, thinking_extra = service_thinking(service, model, 'llm', thinking_level)
+            max_tokens = model_token_limit(service, 'llm', model, max_tokens)
 
             # 正确修复(BUG-06): 从规则管理器读取用户自定义翻译提示词
             # translate_prompts 配置中包含 {src_lang}/{dst_lang} 占位符，运行时动态替换
@@ -654,7 +658,7 @@ class LLMService(OpenAICompatibleService):
                 filter_thinking_output=effective_filter_thinking_output,
                 ollama_compatible=(service or {}).get('type') == 'ollama',
                 ollama_unload=(custom_provider_config or service or {}).get('auto_unload', True),
-                protocol=({'anthropic': 'anthropic', 'gemini': 'gemini'}.get((service or {}).get('type'), 'openai'))
+                **http_options(service)
             )
 
             if result["success"]:

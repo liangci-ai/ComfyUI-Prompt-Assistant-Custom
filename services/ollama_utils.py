@@ -165,18 +165,9 @@ def build_ollama_final_answer_retry_payload(payload: Dict[str, Any]) -> Dict[str
         retry_payload["think"] = False
 
     options = dict(retry_payload.get("options") or {})
-    if use_soft_retry:
-        try:
-            current_num_predict = int(options.get("num_predict", 512))
-        except (TypeError, ValueError):
-            current_num_predict = 512
-        options["num_predict"] = min(max(current_num_predict, 512), 768)
-    else:
-        if "num_predict" in options:
-            try:
-                options["num_predict"] = max(int(options["num_predict"]), 2048)
-            except (TypeError, ValueError):
-                options["num_predict"] = 2048
+    # Preserve provider defaults and never raise an explicit output cap on retry.
+    if use_soft_retry and isinstance(options.get('num_predict'), int):
+        options['num_predict'] = min(options['num_predict'], 768)
     retry_payload["options"] = options
 
     if use_soft_retry:

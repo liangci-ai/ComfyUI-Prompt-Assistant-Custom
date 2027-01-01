@@ -131,6 +131,7 @@ async def get_translate_config(request):
 
 
 @PromptServer.instance.routes.get(f'{API_PREFIX}/thinking_levels')
+@PromptServer.instance.routes.post(f'{API_PREFIX}/thinking_levels')
 async def get_thinking_levels(request):
     """
     查询某个「服务名/模型名」支持哪些思考档位。
@@ -146,7 +147,7 @@ async def get_thinking_levels(request):
         value: 形如 "智谱/glm-4.6" 的服务/模型字符串（节点下拉框的原始值）
         raw:   1/true/yes 时忽略模型级勾选，只返回全集（编辑模型参数时用）
     """
-    from .services.thinking_control import get_thinking_capability
+    from .services.thinking_control import get_thinking_capability, thinking_preview, validate_custom_for_service
 
     value = (request.query.get('value') or '').strip()
     from .services.caption_policy import caption_style, caption_mode
@@ -181,10 +182,17 @@ async def get_thinking_levels(request):
     # raw=1：只返回模型本身的能力，忽略模型级自定义勾选。
     # API 管理器编辑「模型参数」时用它拿到完整可选项。
     if raw:
-        # No upstream call or credentials: preview uses the same resolver as the request.
-        from .services.thinking_control import _params_for_style
-        capability['preview'] = {lv: _params_for_style(capability['style'], lv, model_name)
-                                 for lv in capability['levels']}
+        # Keep unsaved JSON out of URLs and access logs. Never call a provider for previews.
+        custom = selected.get('thinking_custom')
+        if getattr(request, 'method', 'GET') == 'POST':
+            try:
+                data = await request.json()
+            except (ValueError, RecursionError):
+                return web.json_response({'error': 'JSON 无效'}, status=400)
+            if not isinstance(data, dict) or not validate_custom_for_service(service, data.get('thinking_custom')):
+                return web.json_response({'error': '自定义参数无效或与当前协议不符，不发送。'}, status=400)
+            custom = data['thinking_custom']
+        capability.update(thinking_preview(service, model_name, choice or selected.get('thinking_style'), custom))
         capability.update({
             "value": value,
             "service": service_name,
@@ -192,7 +200,7 @@ async def get_thinking_levels(request):
             "provider": provider,
             "protocol": protocol,
         })
-        return web.json_response(capability)
+        return web.json_response(capability, headers={'Cache-Control': 'no-store'})
 
     # 模型级「思考档位」自定义（在 API 管理器 → 右键模型 → 修改模型参数设置 里勾选）。
     # 勾选过的话，节点下拉框只显示这些档位；没勾选过（或全部取消）则显示全部档位。
@@ -730,7 +738,7 @@ async def update_model_parameter_api(request):
         model_name = data.get('model_name')
         parameter_name = data.get('parameter_name')
         parameter_value = data.get('parameter_value')
-        from .services.thinking_control import THINKING_LEVELS, THINKING_STYLES
+        from .services.thinking_control import THINKING_LEVELS, THINKING_STYLES, validate_custom_for_service
         from .services.caption_policy import REQUEST_MODES
         # Older clients submit a single value. Both paths must validate the same fields.
         params = data.get('parameters') if 'parameters' in data else (
@@ -740,8 +748,10 @@ async def update_model_parameter_api(request):
         checks = {
             'temperature': lambda x: number(x, 2), 'top_p': lambda x: number(x, 1),
             'max_tokens': lambda x: type(x) is int and x > 0,
+            'max_tokens_mode': lambda x: x in ('custom', 'provider'),
             'thinking_levels': lambda x: isinstance(x, list) and all(v in THINKING_LEVELS for v in x),
             'thinking_style': lambda x: x in [s['id'] for s in THINKING_STYLES],
+            'thinking_custom': lambda x: validate_custom_for_service(config_manager.get_service(service_id) or {}, x),
             'caption_mode': lambda x: model_type == 'vlm' and isinstance(x, str) and x in REQUEST_MODES,
         }
         if (model_type not in ('llm', 'vlm') or not model_name or not isinstance(params, dict)

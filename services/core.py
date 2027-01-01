@@ -12,6 +12,20 @@ from typing import Dict, Optional, Any, Tuple
 import re
 
 
+def notify_parameter_fallback(removed):
+    """Only send field names, never values, prompts, credentials or the endpoint."""
+    if not removed:
+        return
+    try:
+        from server import PromptServer
+        server = PromptServer.instance
+        server.send_sync('prompt_assistant.warning', {
+            'type': 'parameter_fallback', 'removed': sorted(removed),
+        }, sid=getattr(server, 'client_id', None))
+    except Exception:
+        pass  # A detached GUI must not affect an otherwise successful request.
+
+
 @lru_cache(maxsize=8)
 def _verified_context(trust_env, ca_file, ca_dir):
     # 让 HTTPX 自己选择 CA；代理和默认 transport 共用已校验的证书上下文。

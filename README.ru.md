@@ -1,8 +1,8 @@
 > # ⚠️ Пользовательский форк — не официальный репозиторий
 >
 > - **Автор оригинала:** [yawiii](https://github.com/yawiii) · [yawiii/ComfyUI-Prompt-Assistant](https://github.com/yawiii/ComfyUI-Prompt-Assistant)
-> - **Этот репозиторий:** [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) — версия `2.3.0`, основано на upstream `2.0.6` (commit `9e1c6f2`)
-> - **Что изменено:** [CHANGELOG.md](CHANGELOG.md) (переключатель сжатия изображений, настройки max_tokens, исправления UI диалога настроек, переписанные подсказки, синхронизация локалей 12 языков и др.)
+> - **Этот репозиторий:** [liangci-ai/ComfyUI-Prompt-Assistant-Custom](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom) — версия `2.4.0` (локальная, не опубликована) на основе upstream `2.0.6` (commit `9e1c6f2`)
+> - **[Что изменено](CHANGELOG.md):** Выбирайте OpenAI Responses, только если провайдер поддерживает `/v1/responses`. Прежние настройки сохраняются, протокол автоматически не меняется. В настройках модели доступны 12 основных и 6 дополнительных значений лимита вывода, а также предпросмотр параметров для каждого уровня рассуждения. Предпросмотр не проверяет поддержку параметров моделью.
 > - **Лицензия:** [GPL-3.0](LICENSE), как и у upstream; дополнительных ограничений нет.
 > - **Ошибки:** проблемы именно этого форка сообщайте в [Issues этого репозитория](https://github.com/liangci-ai/ComfyUI-Prompt-Assistant-Custom/issues) — **не беспокойте автора оригинала**.
 > - Ссылки на уроки и сообщество ниже принадлежат **автору оригинала**; сопровождающий форка их не ведёт.

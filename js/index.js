@@ -164,7 +164,19 @@ app.registerExtension({
         app.registerExtension._injectUniversalHooks = this._injectUniversalHooks.bind(this);
 
         // --- 监听后端警告事件 (如帧数截断) ---
+        let lastFallback = '', lastFallbackTime = 0;
         app.api.addEventListener("prompt_assistant.warning", ({ detail }) => {
+            if (detail?.type === 'parameter_fallback' && Array.isArray(detail.removed)) {
+                const fields = detail.removed.join(', ');
+                const now = Date.now();
+                if (fields === lastFallback && now - lastFallbackTime < 8000) return;
+                lastFallback = fields;
+                lastFallbackTime = now;
+                app.extensionManager?.toast?.add({
+                    severity: 'warn', summary: tUI('已降级重试并成功'),
+                    detail: `${tUI('本次请求已移除参数')}：${fields}`, life: 8000,
+                });
+            }
             if (detail?.type === "frame_truncated") {
                 const summary = tUI("帧数已截断", "⚠️ Frames Truncated");
                 const detailMsg = tUI("帧数截断详情", "Model supports max {max} frames, {truncated} frame(s) ignored")

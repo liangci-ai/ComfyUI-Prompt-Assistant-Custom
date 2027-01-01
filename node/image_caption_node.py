@@ -306,8 +306,9 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
                 minimal = mode == 'minimal' and svc.get('type') not in ('gemini', 'anthropic', 'ollama')
                 settings = (svc.get('type'), svc.get('enable_advanced_params'), svc.get('filter_thinking_output'),
                              cfg['base_url'], cfg['model'], cfg['temperature'], cfg['top_p'], cfg['thinking_style'],
-                            tuple(cfg['thinking_levels']), mode,
-                            caption_limit(svc.get('type'), cfg['max_tokens'], svc.get('enable_advanced_params'), minimal))
+                            tuple(cfg['thinking_levels']), repr(cfg['thinking_custom']), mode, cfg['max_tokens_mode'],
+                            caption_limit(svc.get('type'), cfg['max_tokens'], svc.get('enable_advanced_params'),
+                                          minimal, cfg['max_tokens_mode']))
             except ValueError:
                 pass  # 配置不完整时由 execute 给出明确错误
         if rule and not custom_rule:
@@ -468,8 +469,10 @@ class ImageCaptionNode(VLMNodeBase, io.ComfyNode):
             'api_key': service.get('api_key', ''),
             'temperature': target_model.get('temperature', 0.7),
             'max_tokens': target_model.get('max_tokens', 8192),
+            'max_tokens_mode': target_model.get('max_tokens_mode', 'custom'),
             'thinking_levels': target_model.get('thinking_levels') or [],
             'thinking_style': target_model.get('thinking_style') or 'auto',
+            'thinking_custom': target_model.get('thinking_custom') or {},
             'caption_mode': target_model.get('caption_mode', 'inherit'),
             'top_p': target_model.get('top_p', 0.9),
         }

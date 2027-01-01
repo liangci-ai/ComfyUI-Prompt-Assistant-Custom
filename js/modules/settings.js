@@ -1433,7 +1433,7 @@ export async function registerSettings() {
                     attrs: { min: 0, max: 262144, step: 256 },
                     sortOrder: 10,
                     defaultValue: 0,
-                    tooltip: '0 跟随模型；正数优先于模型上限。精简模式不发送上限。部分服务的思考与正文共用额度，实际限制由服务商决定。',
+                    tooltip: '自定义时，全局正数优先。跟随服务商时保留自定义值，但不发送上限，忽略全局覆盖和「总是发送」。',
                     onChange: (value) => {
                         const number = Math.max(0, Math.floor(Number(value) || 0));
                         logger.log(`全局最大Token数覆盖 - 已设为 ${number === 0 ? "不覆盖（跟随各模型配置）" : number}`);
@@ -1448,7 +1448,8 @@ export async function registerSettings() {
                     category: ["✨提示词小助手", "配置", "输出与截断"],
                     type: "boolean",
                     defaultValue: true,
-                    tooltip: '高级参数关闭时仍发送最大 Token 数，避免长输出被截断。图像反推标准模式下，全局正数或协议必填时始终发送；精简模式始终省略。',
+                    tooltip: tUI('高级参数关闭时仍发送最大 Token 数，避免长输出被截断。图像反推标准模式下，全局正数或协议必填时始终发送；精简模式始终省略。')
+                        + ' ' + tUI('自定义时，全局正数优先。跟随服务商时保留自定义值，但不发送上限，忽略全局覆盖和「总是发送」。'),
                     onChange: (value) => {
                         logger.log(`总是发送最大Token数 - 已${value ? "启用" : "禁用"}`);
                     }

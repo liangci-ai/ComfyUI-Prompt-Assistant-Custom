@@ -1112,7 +1112,7 @@ class ConfigManager:
         创建新的服务商
         
         参数:
-            service_type: 服务类型 ('openai_compatible'、'anthropic' 或 'ollama')
+            service_type: 服务类型 ('openai_compatible'、'responses'、'anthropic'、'gemini' 或 'ollama')
             name: 服务商名称（如果为空，自动生成）
             base_url: Base URL
             api_key: API Key（明文存储）
@@ -1200,6 +1200,10 @@ class ConfigManager:
             "openai_compatible": {
                 "name_prefix": "通用服务",
                 "id_prefix": "service"
+            },
+            "responses": {
+                "name_prefix": "Responses 服务",
+                "id_prefix": "responses"
             },
             "anthropic": {
                 "name_prefix": "Claude服务",
@@ -1410,11 +1414,14 @@ class ConfigManager:
             if 'auto_unload' in kwargs and service.get('type') == 'ollama':
                 service['auto_unload'] = kwargs['auto_unload']
             
-            # 接口协议切换（OpenAI 兼容 <-> Anthropic Messages <-> Gemini 原生）
-            # 只允许在通用协议之间切换，避免把 ollama 服务改坏
-            if 'type' in kwargs and kwargs['type'] in ('openai_compatible', 'anthropic', 'gemini'):
-                if service.get('type') in ('openai_compatible', 'anthropic', 'gemini'):
-                    service['type'] = kwargs['type']
+            # 协议只由用户选择，不按模型名改写已有服务或 Ollama。
+            protocols = ('openai_compatible', 'responses', 'anthropic', 'gemini')
+            if kwargs.get('type') in protocols and service.get('type') in protocols:
+                service['type'] = kwargs['type']
+            if 'responses_stream' in kwargs:
+                if type(kwargs['responses_stream']) is not bool:
+                    return False
+                service['responses_stream'] = kwargs['responses_stream']
             
             if 'disable_thinking' in kwargs:
                 service['disable_thinking'] = kwargs['disable_thinking']
